@@ -1,0 +1,1494 @@
+--[[
+	CHILLZ ADMIN  -  original build
+	Luau / Roblox executor script. Mobile + PC.
+	Sidebar dock on the right, tap the "C" to collapse, hold + drag the "C" to move it.
+	RightShift (PC) hides / shows everything.
+	Auto execute on rejoin: set SOURCE_URL below, or save this script as <workspace>/ChillzAdmin/main.lua.
+	Config: <workspace>/ChillzAdmin/config.json
+]]
+
+local Players          = game:GetService("Players")
+local RunService       = game:GetService("RunService")
+local UIS              = game:GetService("UserInputService")
+local TweenService     = game:GetService("TweenService")
+local HttpService      = game:GetService("HttpService")
+local TeleportService  = game:GetService("TeleportService")
+local Stats            = game:GetService("Stats")
+local SoundService     = game:GetService("SoundService")
+local Workspace        = game:GetService("Workspace")
+local CoreGui          = game:GetService("CoreGui")
+local MarketplaceService = game:GetService("MarketplaceService")
+
+-- auto execute on rejoin
+-- FILL: raw url of this script (github raw / pastebin raw). Leave "" to load from MAIN_FILE instead
+-- (save this script to <workspace>/ChillzAdmin/main.lua once).
+local SOURCE_URL = ""
+local MAIN_FILE = "ChillzAdmin/main.lua"
+
+local genv = (getgenv and getgenv()) or _G
+if genv.ChillzAdmin and genv.ChillzAdmin.Destroy then
+	pcall(genv.ChillzAdmin.Destroy)
+end
+
+local LP = Players.LocalPlayer
+local function getCam() return Workspace.CurrentCamera end
+
+local conns = {}
+local function bind(sig, fn)
+	local c = sig:Connect(fn)
+	conns[#conns + 1] = c
+	return c
+end
+
+---------------------------------------------------------------- config
+local DIR, FILE = "ChillzAdmin", "ChillzAdmin/config.json"
+local cfg = {
+	theme = "Midnight",
+	scale = 1,
+	island = true,
+	volume = 0.5,
+	favs = { clicktp = true, fly = true, noclip = true },
+	autoexec = false,
+}
+pcall(function()
+	if isfile and isfile(FILE) then
+		local d = HttpService:JSONDecode(readfile(FILE))
+		for k, v in pairs(d) do cfg[k] = v end
+	end
+end)
+local saveQueued = false
+local function save()
+	if saveQueued then return end
+	saveQueued = true
+	task.delay(0.5, function()
+		saveQueued = false
+		pcall(function()
+			if not writefile then return end
+			if makefolder and isfolder and not isfolder(DIR) then makefolder(DIR) end
+			writefile(FILE, HttpService:JSONEncode(cfg))
+		end)
+	end)
+end
+
+---------------------------------------------------------------- theme
+local THEMES = {
+	Midnight = Color3.fromRGB(124, 134, 255),
+	Ocean    = Color3.fromRGB(64, 156, 255),
+	Rose     = Color3.fromRGB(255, 92, 142),
+	Mint     = Color3.fromRGB(58, 222, 160),
+	Amber    = Color3.fromRGB(255, 176, 46),
+}
+local THEME_ORDER = { "Midnight", "Ocean", "Rose", "Mint", "Amber" }
+local function accent() return THEMES[cfg.theme] or THEMES.Midnight end
+
+local C = {
+	bg   = Color3.fromRGB(17, 17, 19),
+	card = Color3.fromRGB(30, 30, 34),
+	card2 = Color3.fromRGB(44, 44, 50),
+	text = Color3.fromRGB(245, 245, 247),
+	sub  = Color3.fromRGB(143, 143, 154),
+	off  = Color3.fromRGB(66, 66, 74),
+	good = Color3.fromRGB(70, 214, 120),
+	warn = Color3.fromRGB(255, 196, 64),
+	bad  = Color3.fromRGB(255, 84, 84),
+}
+
+local refreshers = {}
+local function onAccent(fn) refreshers[#refreshers + 1] = fn; fn() end
+local function applyAccent() for _, fn in ipairs(refreshers) do pcall(fn) end end
+
+---------------------------------------------------------------- ui helpers
+local function new(class, props, children)
+	local o = Instance.new(class)
+	local parent
+	for k, v in pairs(props or {}) do
+		if k == "Parent" then parent = v else o[k] = v end
+	end
+	for _, c in ipairs(children or {}) do c.Parent = o end
+	if parent then o.Parent = parent end
+	return o
+end
+local function corner(r) return new("UICorner", { CornerRadius = UDim.new(0, r) }) end
+local function pad(l, t, r, b)
+	return new("UIPadding", {
+		PaddingLeft = UDim.new(0, l), PaddingTop = UDim.new(0, t),
+		PaddingRight = UDim.new(0, r), PaddingBottom = UDim.new(0, b),
+	})
+end
+local function label(parent, text, size, color, bold, props)
+	size = size or 13
+	local p = {
+		Parent = parent, BackgroundTransparency = 1, Text = text, TextSize = size,
+		TextColor3 = color or C.text,
+		Font = bold and Enum.Font.GothamBold or Enum.Font.Gotham,
+		TextXAlignment = Enum.TextXAlignment.Left,
+		TextTruncate = Enum.TextTruncate.AtEnd,
+		Size = UDim2.new(1, 0, 0, size + 4),
+	}
+	for k, v in pairs(props or {}) do p[k] = v end
+	return new("TextLabel", p)
+end
+local function card(parent, h)
+	return new("Frame", {
+		Parent = parent, Size = UDim2.new(1, 0, 0, h),
+		BackgroundColor3 = C.card, BorderSizePixel = 0,
+	}, { corner(12) })
+end
+local function section(parent, text)
+	return label(parent, text, 11, C.sub, true, { Size = UDim2.new(1, 0, 0, 18), TextYAlignment = Enum.TextYAlignment.Bottom })
+end
+local function scroller(parent, y)
+	y = y or 0
+	local s = new("ScrollingFrame", {
+		Parent = parent, BackgroundTransparency = 1, BorderSizePixel = 0,
+		Position = UDim2.fromOffset(0, y), Size = UDim2.new(1, 0, 1, -y),
+		ScrollBarThickness = 3, ScrollBarImageColor3 = C.off,
+		CanvasSize = UDim2.new(), AutomaticCanvasSize = Enum.AutomaticSize.Y,
+		ElasticBehavior = Enum.ElasticBehavior.Never,
+		ScrollingDirection = Enum.ScrollingDirection.Y,
+	})
+	new("UIListLayout", { Parent = s, Padding = UDim.new(0, 6), SortOrder = Enum.SortOrder.LayoutOrder })
+	new("UIPadding", {
+		Parent = s, PaddingLeft = UDim.new(0, 10), PaddingRight = UDim.new(0, 12),
+		PaddingTop = UDim.new(0, 4), PaddingBottom = UDim.new(0, 12),
+	})
+	local n = 0
+	s.ChildAdded:Connect(function(c)
+		if c:IsA("GuiObject") and c.LayoutOrder == 0 then n = n + 1; c.LayoutOrder = n end
+	end)
+	return s
+end
+
+local function addToggle(scroll, text, default, cb)
+	local row = card(scroll, 46)
+	label(row, text, 13, C.text, true, {
+		Position = UDim2.fromOffset(12, 0), Size = UDim2.new(1, -72, 1, 0),
+		TextYAlignment = Enum.TextYAlignment.Center,
+	})
+	local track = new("TextButton", {
+		Parent = row, AnchorPoint = Vector2.new(1, 0.5), Position = UDim2.new(1, -10, 0.5, 0),
+		Size = UDim2.fromOffset(46, 28), Text = "", AutoButtonColor = false,
+		BackgroundColor3 = C.off, BorderSizePixel = 0,
+	}, { corner(14) })
+	local knob = new("Frame", {
+		Parent = track, Size = UDim2.fromOffset(22, 22), Position = UDim2.fromOffset(3, 3),
+		BackgroundColor3 = Color3.new(1, 1, 1), BorderSizePixel = 0,
+	}, { corner(11) })
+	local state = default and true or false
+	local function paint(anim)
+		local pos = state and UDim2.fromOffset(21, 3) or UDim2.fromOffset(3, 3)
+		local col = state and accent() or C.off
+		if anim then
+			TweenService:Create(knob, TweenInfo.new(0.15), { Position = pos }):Play()
+			TweenService:Create(track, TweenInfo.new(0.15), { BackgroundColor3 = col }):Play()
+		else
+			knob.Position = pos
+			track.BackgroundColor3 = col
+		end
+	end
+	onAccent(function() paint(false) end)
+	local api = {}
+	function api.set(v, silent)
+		state = v and true or false
+		paint(true)
+		if not silent then cb(state) end
+	end
+	function api.get() return state end
+	track.Activated:Connect(function() api.set(not state) end)
+	return api
+end
+
+local function addSlider(scroll, text, min, max, default, step, cb)
+	local row = card(scroll, 56)
+	label(row, text, 13, C.text, true, { Position = UDim2.fromOffset(12, 6), Size = UDim2.new(1, -90, 0, 16) })
+	local val = label(row, "", 12, C.sub, false, {
+		Position = UDim2.new(1, -78, 0, 6), Size = UDim2.fromOffset(66, 16),
+		TextXAlignment = Enum.TextXAlignment.Right,
+	})
+	local hit = new("TextButton", {
+		Parent = row, Position = UDim2.fromOffset(14, 26), Size = UDim2.new(1, -28, 0, 26),
+		BackgroundTransparency = 1, Text = "",
+	})
+	local track = new("Frame", {
+		Parent = hit, AnchorPoint = Vector2.new(0, 0.5), Position = UDim2.fromScale(0, 0.5),
+		Size = UDim2.new(1, 0, 0, 6), BackgroundColor3 = C.off, BorderSizePixel = 0,
+	}, { corner(3) })
+	local fill = new("Frame", {
+		Parent = track, Size = UDim2.fromScale(0, 1), BackgroundColor3 = accent(), BorderSizePixel = 0,
+	}, { corner(3) })
+	local knob = new("Frame", {
+		Parent = track, AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0, 0.5),
+		Size = UDim2.fromOffset(20, 20), BackgroundColor3 = Color3.new(1, 1, 1),
+		BorderSizePixel = 0, ZIndex = 2,
+	}, { corner(10) })
+	local value = default
+	local function show(v)
+		local a = math.clamp((v - min) / (max - min), 0, 1)
+		fill.Size = UDim2.fromScale(a, 1)
+		knob.Position = UDim2.fromScale(a, 0.5)
+		val.Text = tostring(v)
+	end
+	local function setFromX(x)
+		local a = math.clamp((x - track.AbsolutePosition.X) / math.max(track.AbsoluteSize.X, 1), 0, 1)
+		local v = min + (max - min) * a
+		v = math.floor(v / step + 0.5) * step
+		v = math.clamp(tonumber(string.format("%.3f", v)), min, max)
+		if v ~= value then
+			value = v
+			show(v)
+			cb(v)
+		end
+	end
+	local dragging = false
+	hit.InputBegan:Connect(function(i)
+		if i.UserInputType == Enum.UserInputType.MouseButton1 or i.UserInputType == Enum.UserInputType.Touch then
+			dragging = true
+			scroll.ScrollingEnabled = false
+			setFromX(i.Position.X)
+			local ch
+			ch = i.Changed:Connect(function()
+				if i.UserInputState == Enum.UserInputState.End then
+					dragging = false
+					scroll.ScrollingEnabled = true
+					ch:Disconnect()
+				end
+			end)
+		end
+	end)
+	bind(UIS.InputChanged, function(i)
+		if dragging and (i.UserInputType == Enum.UserInputType.MouseMovement or i.UserInputType == Enum.UserInputType.Touch) then
+			setFromX(i.Position.X)
+		end
+	end)
+	onAccent(function() fill.BackgroundColor3 = accent() end)
+	show(default)
+	return { set = function(v) value = v; show(v) end }
+end
+
+local function addButton(scroll, text, cb)
+	local b = new("TextButton", {
+		Parent = scroll, Size = UDim2.new(1, 0, 0, 42), BackgroundColor3 = C.card2,
+		Text = text, TextColor3 = C.text, Font = Enum.Font.GothamBold, TextSize = 13,
+		AutoButtonColor = true, BorderSizePixel = 0,
+	}, { corner(12) })
+	b.Activated:Connect(cb)
+	return b
+end
+
+local function textBox(parent, placeholder, pos, size)
+	return new("TextBox", {
+		Parent = parent, Position = pos, Size = size, BackgroundColor3 = C.card,
+		BorderSizePixel = 0, PlaceholderText = placeholder, PlaceholderColor3 = C.sub,
+		Text = "", TextColor3 = C.text, Font = Enum.Font.Gotham, TextSize = 13,
+		ClearTextOnFocus = false, TextXAlignment = Enum.TextXAlignment.Left,
+	}, { corner(10), pad(12, 0, 12, 0) })
+end
+
+local function segmented(parent, pos, size, options, onSelect)
+	local f = new("Frame", { Parent = parent, Position = pos, Size = size, BackgroundColor3 = C.card, BorderSizePixel = 0 }, { corner(10) })
+	local btns, sel = {}, options[1]
+	local function paint()
+		for name, b in pairs(btns) do
+			local on = (name == sel)
+			b.BackgroundTransparency = on and 0 or 1
+			b.TextColor3 = on and C.text or C.sub
+		end
+	end
+	for i, name in ipairs(options) do
+		local b = new("TextButton", {
+			Parent = f, BackgroundColor3 = C.card2, BorderSizePixel = 0, AutoButtonColor = false,
+			Text = name, Font = Enum.Font.GothamBold, TextSize = 12,
+			Position = UDim2.new((i - 1) / #options, 3, 0, 3), Size = UDim2.new(1 / #options, -6, 1, -6),
+		}, { corner(8) })
+		b.Activated:Connect(function() sel = name; paint(); onSelect(name) end)
+		btns[name] = b
+	end
+	paint()
+	return f
+end
+
+---------------------------------------------------------------- gui root
+local gui = new("ScreenGui", {
+	Name = "ChillzAdmin", ResetOnSpawn = false, IgnoreGuiInset = true,
+	DisplayOrder = 999, ZIndexBehavior = Enum.ZIndexBehavior.Sibling,
+})
+pcall(function()
+	if gethui then gui.Parent = gethui() else gui.Parent = CoreGui end
+end)
+if not gui.Parent then gui.Parent = LP:WaitForChild("PlayerGui") end
+
+-- dynamic island (fps / ping) + toast
+local island = new("Frame", {
+	Parent = gui, Name = "Island", AnchorPoint = Vector2.new(0.5, 0),
+	Position = UDim2.new(0.5, 0, 0, 6), Size = UDim2.fromOffset(176, 30),
+	BackgroundColor3 = C.bg, BorderSizePixel = 0, Visible = cfg.island,
+}, { corner(15), new("UIStroke", { Color = C.card2, Thickness = 1 }) })
+local center = Enum.TextXAlignment.Center
+local fpsL = label(island, "-- FPS", 12, C.text, true, {
+	Size = UDim2.new(0.5, 0, 1, 0), TextXAlignment = center, TextYAlignment = Enum.TextYAlignment.Center })
+local pingL = label(island, "-- ms", 12, C.text, true, {
+	Position = UDim2.fromScale(0.5, 0), Size = UDim2.new(0.5, 0, 1, 0),
+	TextXAlignment = center, TextYAlignment = Enum.TextYAlignment.Center })
+
+local toast = new("TextLabel", {
+	Parent = gui, AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0, 42),
+	AutomaticSize = Enum.AutomaticSize.XY, Size = UDim2.fromOffset(0, 28),
+	BackgroundColor3 = C.bg, BorderSizePixel = 0, Text = "", TextColor3 = C.text,
+	Font = Enum.Font.GothamMedium, TextSize = 12, TextWrapped = true, Visible = false,
+}, { corner(14), pad(14, 6, 14, 6), new("UISizeConstraint", { MaxSize = Vector2.new(320, 200) }),
+	new("UIStroke", { Color = C.card2, Thickness = 1 }) })
+local toastSeq = 0
+local function notify(msg)
+	toastSeq = toastSeq + 1
+	local my = toastSeq
+	toast.Text = tostring(msg)
+	toast.Visible = true
+	task.delay(2.6, function() if toastSeq == my then toast.Visible = false end end)
+end
+
+---------------------------------------------------------------- state + features
+local S = {
+	ws = 16, wsOn = false, jp = 50, jpOn = false,
+	fly = false, flySpeed = 60, noclip = false, infjump = false, clicktp = false,
+	fov = 70, fovOn = false, grav = 196.2, gravOn = false,
+}
+local ui = {}
+
+local function hum()
+	local c = LP.Character
+	return c and c:FindFirstChildOfClass("Humanoid")
+end
+local function rootPart()
+	local c = LP.Character
+	return c and c:FindFirstChild("HumanoidRootPart")
+end
+
+local function rayParams()
+	local p = RaycastParams.new()
+	p.FilterDescendantsInstances = { LP.Character }
+	p.FilterType = Enum.RaycastFilterType.Exclude
+	return p
+end
+local function isMobile() return UIS.TouchEnabled and not UIS.MouseEnabled end
+
+-- click tp item (mobile): equip it from the hotbar, then tap the world
+local tpTool
+local function dropTpTool()
+	if tpTool then pcall(function() tpTool:Destroy() end); tpTool = nil end
+end
+local function giveTpTool()
+	dropTpTool()
+	if not (S.clicktp and isMobile()) then return end
+	local bp = LP:FindFirstChildOfClass("Backpack") or LP:WaitForChild("Backpack", 5)
+	if not (bp and S.clicktp) then return end
+	local t = new("Tool", {
+		Name = "Click TP", ToolTip = "Equip, then tap the world to teleport",
+		RequiresHandle = false, CanBeDropped = false,
+	})
+	local tapPos, tapAt, tapConn = nil, 0, nil
+	local function untap() if tapConn then tapConn:Disconnect(); tapConn = nil end end
+	t.Equipped:Connect(function()
+		untap()
+		tapConn = UIS.TouchTapInWorld:Connect(function(pos, processed)
+			if not processed then tapPos, tapAt = pos, os.clock() end
+		end)
+	end)
+	t.Unequipped:Connect(untap)
+	t.Destroying:Connect(untap)
+	t.Activated:Connect(function()
+		local r = rootPart()
+		if not r then return end
+		-- Mouse.Hit follows the tap while a tool is equipped; TouchTapInWorld raycast is the fallback
+		local m = LP:GetMouse()
+		pcall(function() m.TargetFilter = LP.Character end)
+		local pos = m.Target and m.Hit.Position
+		if not pos and tapPos and os.clock() - tapAt < 0.5 then
+			local c = getCam()
+			local ray = c:ScreenPointToRay(tapPos.X, tapPos.Y)
+			local hit = Workspace:Raycast(ray.Origin, ray.Direction * 2000, rayParams())
+			pos = hit and hit.Position
+		end
+		if pos then r.CFrame = CFrame.new(pos + Vector3.new(0, 3, 0)) end
+	end)
+	t.Parent = bp
+	tpTool = t
+end
+
+local F = {}
+local function flag(key, uiKey, v)
+	S[key] = v and true or false
+	if ui[uiKey] then ui[uiKey].set(S[key], true) end
+end
+function F.ws(v)
+	flag("wsOn", "wsT", v)
+	if not S.wsOn then local h = hum(); if h then h.WalkSpeed = 16 end end
+end
+function F.jp(v)
+	flag("jpOn", "jpT", v)
+	if not S.jpOn then local h = hum(); if h then h.JumpPower = 50 end end
+end
+function F.grav(v)
+	flag("gravOn", "gravT", v)
+	if not S.gravOn then Workspace.Gravity = 196.2 end
+end
+function F.fov(v)
+	flag("fovOn", "fovT", v)
+	if not S.fovOn then local c = getCam(); if c then c.FieldOfView = 70 end end
+end
+function F.noclip(v) flag("noclip", "noclipT", v) end
+function F.infjump(v) flag("infjump", "jumpT", v) end
+function F.clicktp(v)
+	flag("clicktp", "tpT", v)
+	task.spawn(giveTpTool)
+	notify("Click TP " .. (S.clicktp and (isMobile() and "on  -  equip the item in your hotbar" or "on") or "off"))
+end
+
+local flyBV, flyBG
+function F.fly(v)
+	flag("fly", "flyT", v)
+	if flyBV then flyBV:Destroy(); flyBV = nil end
+	if flyBG then flyBG:Destroy(); flyBG = nil end
+	local h, r = hum(), rootPart()
+	if h then h.PlatformStand = false end
+	if S.fly and h and r then
+		flyBV = new("BodyVelocity", { Parent = r, MaxForce = Vector3.new(1e9, 1e9, 1e9), Velocity = Vector3.zero })
+		flyBG = new("BodyGyro", { Parent = r, MaxTorque = Vector3.new(1e9, 1e9, 1e9), P = 9e4, CFrame = r.CFrame })
+		h.PlatformStand = true
+	end
+end
+
+local function findPlayer(q)
+	q = string.lower(q or "")
+	if q == "" then return nil end
+	for _, p in ipairs(Players:GetPlayers()) do
+		if p ~= LP and (string.lower(p.Name):sub(1, #q) == q or string.lower(p.DisplayName):sub(1, #q) == q) then
+			return p
+		end
+	end
+end
+local viewBtns = {}
+local function refreshViewBtns()
+	for pl, b in pairs(viewBtns) do b.Text = (S.viewing == pl) and "Stop" or "View" end
+end
+local function viewPlayer(p)
+	local c = getCam()
+	if p and S.viewing ~= p and p.Character then
+		local h = p.Character:FindFirstChildOfClass("Humanoid")
+		if h then
+			S.viewing = p; c.CameraSubject = h; refreshViewBtns()
+			notify("Viewing " .. p.DisplayName); return
+		end
+	end
+	if p and S.viewing == p then notify("Stopped viewing") end
+	S.viewing = nil
+	c.CameraSubject = hum()
+	refreshViewBtns()
+end
+local function gotoPlayer(p)
+	local r, t = rootPart(), p and p.Character and p.Character:FindFirstChild("HumanoidRootPart")
+	if r and t then r.CFrame = t.CFrame * CFrame.new(0, 0, 3); notify("Teleported to " .. p.DisplayName)
+	else notify("Can't reach that player") end
+end
+
+local function fetchServers()
+	local url = ("https://games.roblox.com/v1/games/%d/servers/Public?sortOrder=Asc&limit=100"):format(game.PlaceId)
+	local ok, res = pcall(function() return HttpService:JSONDecode(game:HttpGet(url)) end)
+	if ok and type(res) == "table" and res.data then return res.data end
+	return nil, tostring(res)
+end
+local function joinServer(id)
+	local ok, err = pcall(function() TeleportService:TeleportToPlaceInstance(game.PlaceId, id, LP) end)
+	if not ok then notify("Teleport failed") warn(err) end
+end
+local function hop()
+	notify("Finding a server...")
+	task.spawn(function()
+		local list = fetchServers()
+		if not list then notify("Server list failed"); return end
+		local pool = {}
+		for _, s in ipairs(list) do
+			if s.id ~= game.JobId and s.playing < s.maxPlayers - 1 then pool[#pool + 1] = s end
+		end
+		if #pool == 0 then notify("No open server found"); return end
+		joinServer(pool[math.random(1, #pool)].id)
+	end)
+end
+
+---------------------------------------------------------------- auto execute on rejoin
+-- queue_on_teleport runs the loader after rejoin / serverhop / any teleport.
+-- The loader reads config.json first, so turning the toggle off stops it even though the queue can't be cancelled.
+local queueTp = queue_on_teleport or queueonteleport
+	or (syn and syn.queue_on_teleport) or (fluxus and fluxus.queue_on_teleport)
+local aeQueued = false
+local function loaderSource()
+	local lines = {
+		"if not game:IsLoaded() then game.Loaded:Wait() end",
+		"task.wait(1)",
+		("local okc, d = pcall(function() return game:GetService('HttpService'):JSONDecode(readfile(%q)) end)"):format(FILE),
+		"if okc and type(d) == 'table' and d.autoexec == false then return end",
+	}
+	if SOURCE_URL ~= "" then
+		lines[#lines + 1] = ("local oks, src = pcall(function() return game:HttpGet(%q) end)"):format(SOURCE_URL)
+		lines[#lines + 1] = "if oks and type(src) == 'string' and #src > 0 then local f = loadstring(src); if f then return f() end end"
+	end
+	lines[#lines + 1] = ("if isfile and isfile(%q) then local f = loadstring(readfile(%q)); if f then return f() end end"):format(MAIN_FILE, MAIN_FILE)
+	return table.concat(lines, "\n")
+end
+local function autoexecReady()
+	if not queueTp then return false, "Executor has no queue_on_teleport" end
+	if SOURCE_URL == "" and not (isfile and isfile(MAIN_FILE)) then
+		return false, "Set SOURCE_URL, or save the script to " .. MAIN_FILE
+	end
+	return true
+end
+local function setAutoexec(v, silent)
+	v = v and true or false
+	if v then
+		local ok, why = autoexecReady()
+		if ok and not aeQueued then
+			local qs, qe = pcall(queueTp, loaderSource())
+			if qs then aeQueued = true else ok, why = false, "queue_on_teleport failed"; warn("[ChillzAdmin] " .. tostring(qe)) end
+		end
+		if not ok then
+			cfg.autoexec = false; save()
+			if ui.aeT then ui.aeT.set(false, true) end
+			notify(why)
+			return
+		end
+	end
+	cfg.autoexec = v
+	save()
+	if ui.aeT then ui.aeT.set(v, true) end
+	if not silent then notify("Auto execute " .. (v and "on" or "off")) end
+end
+
+
+---------------------------------------------------------------- reanimation
+-- Detaches chosen limbs (Motor6D.Enabled = false) and drives them every frame.
+-- Your client owns your own character parts, so the server replicates the movement.
+local LIMBS = {
+	ra = { r6 = { "Right Arm" }, r15 = { "RightUpperArm", "RightLowerArm", "RightHand" } },
+	la = { r6 = { "Left Arm" },  r15 = { "LeftUpperArm", "LeftLowerArm", "LeftHand" } },
+	rl = { r6 = { "Right Leg" }, r15 = { "RightUpperLeg", "RightLowerLeg", "RightFoot" } },
+	ll = { r6 = { "Left Leg" },  r15 = { "LeftUpperLeg", "LeftLowerLeg", "LeftFoot" } },
+}
+local LIMB_ORDER = { "ra", "la", "rl", "ll" }
+local RE = {
+	on = false, limbs = { ra = true, la = false, rl = false, ll = false },
+	stretch = false, point = false, clickAim = false, aim = nil, reach = 60,
+	follow = false, finger = nil, fingerPos = nil, infinite = false, target = nil,
+	pole = false, poleH = 16, poleBase = nil,
+	headLook = false, headFly = false, headPos = nil, flySpeed = 30,
+}
+local reUI = {}
+local held, motorCache = {}, {}
+local origSize = {}
+local function restoreSize(p)
+	local o = origSize[p]
+	if o and p.Parent then p.Size = o end
+	origSize[p] = nil
+end
+
+local function motorFor(part)
+	if motorCache[part] and motorCache[part].Parent then return motorCache[part] end
+	local char = LP.Character
+	if not char then return nil end
+	for _, m in ipairs(char:GetDescendants()) do
+		if m:IsA("Motor6D") and m.Part1 == part then motorCache[part] = m; return m end
+	end
+end
+local function limbParts(key)
+	local char = LP.Character
+	if not char then return {} end
+	local h = hum()
+	local names = (h and h.RigType == Enum.HumanoidRigType.R15) and LIMBS[key].r15 or LIMBS[key].r6
+	local out = {}
+	for _, n in ipairs(names) do
+		local p = char:FindFirstChild(n)
+		if p and p:IsA("BasePart") then out[#out + 1] = p end
+	end
+	return out
+end
+local function syncJoints()
+	local need = {}
+	local char = LP.Character
+	local head = char and char:FindFirstChild("Head")
+	if RE.on and char then
+		if RE.stretch or RE.pole then
+			for _, k in ipairs(LIMB_ORDER) do
+				if RE.limbs[k] then for _, p in ipairs(limbParts(k)) do need[p] = true end end
+			end
+		end
+		if (RE.headLook or RE.headFly) and head then need[head] = true end
+	end
+	for m in pairs(held) do
+		if not (m.Parent and need[m.Part1]) then
+			if m.Parent then m.Enabled = true end
+			if m.Part1 then restoreSize(m.Part1) end
+			held[m] = nil
+		end
+	end
+	for p in pairs(need) do
+		local m = motorFor(p)
+		if m and not held[m] then m.Enabled = false; held[m] = true end
+	end
+	local h = hum()
+	if h then h.RequiresNeck = not (head and need[head]) end
+end
+local function reSync()
+	for _, k in ipairs({ "stretch", "pole", "headLook", "headFly" }) do
+		if reUI[k] then reUI[k].set(RE[k], true) end
+	end
+end
+local function reRestoreCam(walk)
+	local c, h = getCam(), hum()
+	if h and c and S.viewing == nil and c.CameraSubject ~= h then c.CameraSubject = h end
+	if walk and h then h.WalkSpeed = S.wsOn and S.ws or 16 end
+	RE.headPos = nil
+end
+local function reMaster(v)
+	RE.on = v and true or false
+	if not RE.on then
+		RE.stretch, RE.pole, RE.headLook, RE.headFly = false, false, false, false
+		reRestoreCam(true)
+		reSync()
+	end
+	if reUI.master then reUI.master.set(RE.on, true) end
+	syncJoints()
+	notify(RE.on and "Reanimation on" or "Reanimation off")
+end
+local function reSet(key, v)
+	v = v and true or false
+	if v and not RE.on then
+		notify("Turn Reanimation on first")
+		if reUI[key] then reUI[key].set(false, true) end
+		return
+	end
+	RE[key] = v
+	if v and key == "pole" then
+		RE.stretch = false
+		local r = rootPart()
+		if r and not RE.poleBase then RE.poleBase = r.Position + r.CFrame.LookVector * 5 - Vector3.new(0, 2.5, 0) end
+	end
+	if v and key == "stretch" then RE.pole = false end
+	if key == "headFly" and not v then reRestoreCam(true) end
+	reSync()
+	syncJoints()
+end
+local function rePlacePole()
+	local r = rootPart()
+	if r then RE.poleBase = r.Position + r.CFrame.LookVector * 5 - Vector3.new(0, 2.5, 0); notify("Pole placed") end
+end
+
+local function setPart(p, cf)
+	p.CFrame = cf
+	p.AssemblyLinearVelocity = Vector3.zero
+	p.AssemblyAngularVelocity = Vector3.zero
+	p.CanCollide = false
+end
+-- input-space screen point (touch / InputObject.Position) -> world point. Sky miss still gives a far point.
+local function worldAt(x, y)
+	local c = getCam()
+	local ray = c:ScreenPointToRay(x, y)
+	local hit = Workspace:Raycast(ray.Origin, ray.Direction * (RE.infinite and 5000 or 500), rayParams())
+	return hit and hit.Position or (ray.Origin + ray.Direction * (RE.infinite and 1000 or 80))
+end
+local function aimPoint()
+	if (RE.clickAim or RE.follow) and RE.aim then return RE.aim end
+	local c = getCam()
+	local pos
+	if isMobile() then pos = c.ViewportSize / 2 else pos = UIS:GetMouseLocation() end
+	local ray = c:ViewportPointToRay(pos.X, pos.Y)
+	local hit = Workspace:Raycast(ray.Origin, ray.Direction * (RE.infinite and 5000 or 500), rayParams())
+	return hit and hit.Position or (ray.Origin + ray.Direction * (RE.infinite and 1000 or 80))
+end
+
+-- Lays parts end to end along dir with no gaps. Each part's length is scaled so the chain
+-- totals `len`, thickness stays natural. Part Size is client-side (other players see natural-size
+-- parts on the same line). Roblox caps one part at 2048 studs per axis.
+local MAX_SIZE = 2048
+local function chain(parts, origin, d, len)
+	local n = #parts
+	if n == 0 then return end
+	local nat, tot = {}, 0
+	for i, p in ipairs(parts) do
+		origSize[p] = origSize[p] or p.Size
+		nat[i] = origSize[p].Y
+		tot = tot + nat[i]
+	end
+	local up = math.abs(d.Y) > 0.99 and Vector3.new(0, 0, 1) or Vector3.new(0, 1, 0)
+	-- part local +Y points along d
+	local rot = CFrame.lookAt(Vector3.zero, d, up) * CFrame.Angles(-math.pi / 2, 0, 0)
+	local at = 0
+	for i, p in ipairs(parts) do
+		local o = origSize[p]
+		local seg = math.clamp(len * nat[i] / tot, 0.05, MAX_SIZE)
+		local sz = Vector3.new(o.X, seg, o.Z)
+		if p.Size ~= sz then p.Size = sz end
+		setPart(p, CFrame.new(origin + d * (at + seg / 2)) * rot)
+		at = at + seg
+	end
+end
+local function placeStretch(parts, target)
+	if #parts == 0 then return end
+	local m = motorFor(parts[1])
+	local origin = (m and m.Part0) and (m.Part0.CFrame * m.C0).Position or parts[1].Position
+	local to = target - origin
+	local dist = to.Magnitude
+	if dist < 0.5 then return end
+	local nat = 0
+	for _, p in ipairs(parts) do nat = nat + (origSize[p] or p.Size).Y end
+	local len = RE.infinite and dist or math.min(dist, RE.reach)
+	if RE.point then len = nat end
+	chain(parts, origin, to.Unit, len)
+end
+
+local function reLimbs()
+	local root = rootPart()
+	if not (RE.on and root) then return end
+	if RE.pole then
+		local list = {}
+		for _, k in ipairs(LIMB_ORDER) do
+			if RE.limbs[k] then for _, p in ipairs(limbParts(k)) do list[#list + 1] = p end end
+		end
+		local base = RE.poleBase or (root.Position + root.CFrame.LookVector * 5 - Vector3.new(0, 2.5, 0))
+		chain(list, base, Vector3.new(0, 1, 0), RE.poleH)
+	elseif RE.stretch then
+		local target = RE.target or aimPoint()
+		for _, k in ipairs(LIMB_ORDER) do
+			if RE.limbs[k] then placeStretch(limbParts(k), target) end
+		end
+	end
+end
+
+local function reStep(dt)
+	if not RE.on then return end
+	local char, root, h = LP.Character, rootPart(), hum()
+	if not (char and root and h) then return end
+	if RE.follow and RE.finger and RE.fingerPos then
+		RE.aim = worldAt(RE.fingerPos.X, RE.fingerPos.Y)
+	end
+	if RE.stretch or RE.headLook then RE.target = aimPoint() end
+	reLimbs()
+	local head = char:FindFirstChild("Head")
+	if head and (RE.headLook or RE.headFly) then
+		local c = getCam()
+		if RE.headFly then
+			RE.headPos = RE.headPos or head.Position
+			local look = c.CFrame.LookVector
+			local flat = Vector3.new(look.X, 0, look.Z)
+			local md = h.MoveDirection
+			local f = flat.Magnitude > 0.01 and md:Dot(flat.Unit) or 0
+			local vert = 0
+			if UIS:IsKeyDown(Enum.KeyCode.E) or UIS:IsKeyDown(Enum.KeyCode.Space) then vert = vert + 1 end
+			if UIS:IsKeyDown(Enum.KeyCode.Q) or UIS:IsKeyDown(Enum.KeyCode.LeftControl) then vert = vert - 1 end
+			RE.headPos = RE.headPos + (md * RE.flySpeed + Vector3.new(0, (look.Y * f + vert) * RE.flySpeed, 0)) * dt
+			h.WalkSpeed = 0
+			local at = RE.headLook and RE.target or (RE.headPos + look)
+			if (at - RE.headPos).Magnitude < 0.1 then at = RE.headPos + look end
+			setPart(head, CFrame.lookAt(RE.headPos, at))
+			if c.CameraSubject ~= head then c.CameraSubject = head end
+		else
+			local m = motorFor(head)
+			if m and m.Part0 then
+				local rest = m.Part0.CFrame * m.C0 * m.C1:Inverse()
+				local at = RE.target or (rest.Position + rest.LookVector)
+				if (at - rest.Position).Magnitude < 0.1 then at = rest.Position + rest.LookVector end
+				setPart(head, CFrame.lookAt(rest.Position, at))
+			end
+		end
+	end
+end
+bind(RunService.Heartbeat, reStep)
+-- re-apply before physics too, so the state that replicates isn't a gravity tick off the chain
+bind(RunService.Stepped, function() reLimbs() end)
+bind(UIS.InputBegan, function(i, gp)
+	if gp then return end
+	if i.KeyCode == Enum.KeyCode.X and RE.on then reSet("stretch", not RE.stretch) end
+	if i.UserInputType == Enum.UserInputType.Touch then RE.finger, RE.fingerPos = i, i.Position end
+	if RE.on and RE.clickAim and (i.UserInputType == Enum.UserInputType.MouseButton1 or i.UserInputType == Enum.UserInputType.Touch) then
+		RE.aim = worldAt(i.Position.X, i.Position.Y)
+	end
+end)
+bind(UIS.InputChanged, function(i)
+	if i == RE.finger then RE.fingerPos = i.Position end
+end)
+bind(UIS.InputEnded, function(i)
+	if i == RE.finger then RE.finger, RE.fingerPos = nil, nil end
+end)
+bind(LP.CharacterAdded, function()
+	held, motorCache, origSize = {}, {}, {}
+	RE.on, RE.stretch, RE.pole, RE.headLook, RE.headFly, RE.headPos, RE.aim = false, false, false, false, false, nil, nil
+	RE.finger, RE.fingerPos, RE.target = nil, nil, nil
+	reSync()
+	if reUI.master then reUI.master.set(false, true) end
+end)
+
+-- main loops
+bind(RunService.Heartbeat, function()
+	local h = hum()
+	if h then
+		if S.wsOn then h.WalkSpeed = S.ws end
+		if S.jpOn then h.UseJumpPower = true; h.JumpPower = S.jp end
+	end
+	if S.gravOn then Workspace.Gravity = S.grav end
+	if S.fly and flyBV and flyBV.Parent and h then
+		local c = getCam()
+		local md = h.MoveDirection
+		local look = c.CFrame.LookVector
+		local flat = Vector3.new(look.X, 0, look.Z)
+		local f = 0
+		if flat.Magnitude > 0.01 then f = md:Dot(flat.Unit) end
+		local vert = 0
+		if UIS:IsKeyDown(Enum.KeyCode.E) then vert = vert + 1 end
+		if UIS:IsKeyDown(Enum.KeyCode.Q) then vert = vert - 1 end
+		flyBV.Velocity = md * S.flySpeed + Vector3.new(0, (look.Y * f + vert) * S.flySpeed, 0)
+		local r = rootPart()
+		if r and flat.Magnitude > 0.01 then
+			flyBG.CFrame = CFrame.new(r.Position, r.Position + flat)
+		end
+	end
+	if ui.tick then ui.tick() end
+end)
+bind(RunService.Stepped, function()
+	if S.noclip and LP.Character then
+		for _, p in ipairs(LP.Character:GetDescendants()) do
+			if p:IsA("BasePart") and p.CanCollide then p.CanCollide = false end
+		end
+	end
+end)
+bind(UIS.JumpRequest, function()
+	if S.infjump then
+		local h = hum()
+		if h then h:ChangeState(Enum.HumanoidStateType.Jumping) end
+	end
+end)
+bind(UIS.InputBegan, function(i, gp)
+	if gp or not S.clicktp then return end
+	if not (i.UserInputType == Enum.UserInputType.MouseButton1 and UIS:IsKeyDown(Enum.KeyCode.LeftControl)) then return end
+	local c, r = getCam(), rootPart()
+	if not (c and r) then return end
+	local ray = c:ScreenPointToRay(i.Position.X, i.Position.Y)
+	local hit = Workspace:Raycast(ray.Origin, ray.Direction * 2000, rayParams())
+	if hit then r.CFrame = CFrame.new(hit.Position + Vector3.new(0, 3, 0)) end
+end)
+bind(LP.CharacterAdded, function()
+	tpTool = nil
+	task.wait(0.5)
+	giveTpTool()
+end)
+bind(LP.CharacterAdded, function()
+	flyBV, flyBG = nil, nil
+	flag("fly", "flyT", false)
+end)
+
+local acc, frames = 0, 0
+bind(RunService.RenderStepped, function(dt)
+	if S.fovOn then local c = getCam(); if c then c.FieldOfView = S.fov end end
+	acc = acc + dt
+	frames = frames + 1
+	if acc >= 0.5 then
+		local fps = math.floor(frames / acc + 0.5)
+		acc, frames = 0, 0
+		local ping = 0
+		pcall(function() ping = math.floor(Stats.Network.ServerStatsItem["Data Ping"]:GetValue()) end)
+		fpsL.Text = fps .. " FPS"
+		pingL.Text = ping .. " ms"
+		fpsL.TextColor3 = fps >= 50 and C.good or (fps >= 30 and C.warn or C.bad)
+		pingL.TextColor3 = ping <= 100 and C.good or (ping <= 200 and C.warn or C.bad)
+	end
+end)
+
+---------------------------------------------------------------- commands
+local CMDS = {}
+local function cmd(n, d, a, f) CMDS[#CMDS + 1] = { n = n, d = d, a = a, f = f } end
+local function num(v, d) return tonumber(v) or d end
+
+cmd("ws", "Set walk speed", "<speed>", function(a)
+	S.ws = math.clamp(num(a[1], S.ws), 0, 500)
+	if ui.wsS then ui.wsS.set(S.ws) end
+	F.ws(true); notify("WalkSpeed " .. S.ws)
+end)
+cmd("jp", "Set jump power", "<power>", function(a)
+	S.jp = math.clamp(num(a[1], S.jp), 0, 500)
+	if ui.jpS then ui.jpS.set(S.jp) end
+	F.jp(true); notify("JumpPower " .. S.jp)
+end)
+cmd("gravity", "Set gravity", "<value>", function(a)
+	S.grav = math.clamp(num(a[1], 100), 0, 500)
+	if ui.gravS then ui.gravS.set(S.grav) end
+	F.grav(true); notify("Gravity " .. S.grav)
+end)
+cmd("fov", "Set field of view", "<1-120>", function(a)
+	S.fov = math.clamp(num(a[1], 90), 1, 120)
+	if ui.fovS then ui.fovS.set(S.fov) end
+	F.fov(true); notify("FOV " .. S.fov)
+end)
+cmd("fly", "Toggle fly (optional speed)", "[speed]", function(a)
+	if a[1] then
+		S.flySpeed = math.clamp(num(a[1], 60), 1, 300)
+		if ui.flyS then ui.flyS.set(S.flySpeed) end
+	end
+	F.fly(not S.fly); notify("Fly " .. (S.fly and "on" or "off"))
+end)
+cmd("noclip", "Walk through walls", nil, function() F.noclip(not S.noclip); notify("Noclip " .. (S.noclip and "on" or "off")) end)
+cmd("infjump", "Jump in mid-air", nil, function() F.infjump(not S.infjump); notify("Infinite jump " .. (S.infjump and "on" or "off")) end)
+cmd("clicktp", "Ctrl+click, or the Click TP item on mobile", nil, function() F.clicktp(not S.clicktp) end)
+cmd("goto", "Teleport to a player", "<player>", function(a)
+	local p = findPlayer(a[1]); if p then gotoPlayer(p) else notify("Player not found") end
+end)
+cmd("view", "Spectate a player, tap again to stop", "<player>", function(a)
+	if not a[1] and S.viewing then viewPlayer(nil); notify("Stopped viewing"); return end
+	local p = findPlayer(a[1]); if p then viewPlayer(p) else notify("Player not found") end
+end)
+cmd("sit", "Sit down", nil, function() local h = hum(); if h then h.Sit = true end end)
+cmd("reset", "Reset your character", nil, function() local h = hum(); if h then h.Health = 0 end end)
+cmd("rejoin", "Rejoin this server", nil, function()
+	if game.JobId ~= "" then joinServer(game.JobId) else TeleportService:Teleport(game.PlaceId, LP) end
+end)
+cmd("serverhop", "Hop to another server", nil, hop)
+cmd("autoexec", "Toggle auto execute on rejoin", nil, function() setAutoexec(not cfg.autoexec) end)
+cmd("reanim", "Toggle reanimation", nil, function() reMaster(not RE.on) end)
+cmd("stretch", "Toggle limb stretch (needs reanim)", nil, function() reSet("stretch", not RE.stretch) end)
+cmd("resetall", "Turn every feature off", nil, function()
+	reMaster(false); F.fly(false); F.noclip(false); F.infjump(false); F.clicktp(false)
+	F.ws(false); F.jp(false); F.grav(false); F.fov(false); viewPlayer(nil)
+	notify("All features off")
+end)
+
+local function runCmd(text)
+	text = string.gsub(text, "^%s*[!;]", "")
+	local args = {}
+	for w in string.gmatch(text, "%S+") do args[#args + 1] = w end
+	local name = string.lower(table.remove(args, 1) or "")
+	for _, c in ipairs(CMDS) do
+		if c.n == name then
+			local ok, err = pcall(c.f, args)
+			if not ok then notify("Command error"); warn("[ChillzAdmin] " .. tostring(err)) end
+			return
+		end
+	end
+	notify("Unknown command: " .. name)
+end
+
+---------------------------------------------------------------- dock layout
+local SB_W = 48
+local PANEL_W, PANEL_H = 300, 380
+local DOCK_POS = UDim2.new(1, -8, 0.5, 0)
+
+local dock = new("Frame", {
+	Parent = gui, Name = "Dock", AnchorPoint = Vector2.new(1, 0.5), Position = DOCK_POS,
+	BackgroundTransparency = 1, Size = UDim2.fromOffset(PANEL_W + 8 + SB_W, PANEL_H),
+})
+local dockScale = new("UIScale", { Parent = dock })
+
+local panel = new("Frame", {
+	Parent = dock, Name = "Panel", AnchorPoint = Vector2.new(0, 0.5), Position = UDim2.fromScale(0, 0.5),
+	Size = UDim2.fromOffset(PANEL_W, PANEL_H), BackgroundColor3 = C.bg, BorderSizePixel = 0,
+	Visible = false, Active = true,
+}, { corner(18), new("UIStroke", { Color = C.card2, Thickness = 1 }) })
+
+local header = new("Frame", { Parent = panel, Size = UDim2.new(1, 0, 0, 44), BackgroundTransparency = 1 })
+local titleL = label(header, "", 13, C.text, true, {
+	Size = UDim2.new(1, -90, 1, 0), Position = UDim2.fromOffset(14, 0),
+	TextYAlignment = Enum.TextYAlignment.Center,
+})
+local closeB = new("TextButton", {
+	Parent = header, AnchorPoint = Vector2.new(1, 0.5), Position = UDim2.new(1, -8, 0.5, 0),
+	Size = UDim2.fromOffset(34, 34), BackgroundColor3 = C.card, Text = "X", TextColor3 = C.sub,
+	Font = Enum.Font.GothamBold, TextSize = 13, AutoButtonColor = true, BorderSizePixel = 0,
+}, { corner(17) })
+local body = new("Frame", {
+	Parent = panel, Position = UDim2.fromOffset(0, 44), Size = UDim2.new(1, 0, 1, -44),
+	BackgroundTransparency = 1, ClipsDescendants = true,
+})
+
+local sidebar = new("ScrollingFrame", {
+	Parent = dock, Name = "Sidebar", AnchorPoint = Vector2.new(1, 0.5), Position = UDim2.fromScale(1, 0.5),
+	Size = UDim2.fromOffset(SB_W, 300), BackgroundColor3 = C.bg, BorderSizePixel = 0,
+	ScrollBarThickness = 0, CanvasSize = UDim2.new(), AutomaticCanvasSize = Enum.AutomaticSize.Y,
+	ScrollingDirection = Enum.ScrollingDirection.Y,
+}, { corner(24), new("UIStroke", { Color = C.card2, Thickness = 1 }) })
+new("UIListLayout", {
+	Parent = sidebar, Padding = UDim.new(0, 4), SortOrder = Enum.SortOrder.LayoutOrder,
+	HorizontalAlignment = Enum.HorizontalAlignment.Center,
+})
+new("UIPadding", { Parent = sidebar, PaddingTop = UDim.new(0, 5), PaddingBottom = UDim.new(0, 5) })
+
+local PAGES = {
+	{ id = "cmds",    icon = "📋", title = "COMMANDS" },
+	{ id = "servers", icon = "🌐", title = "SERVER BROWSER" },
+	{ id = "music",   icon = "🎵", title = "MUSIC" },
+	{ id = "settings", icon = "⚙️", title = "SETTINGS" },
+	{ id = "local",   icon = "🏃", title = "LOCAL PLAYER" },
+	{ id = "players", icon = "👥", title = "PLAYERS" },
+	{ id = "reanim",  icon = "🤸", title = "REANIMATION" },
+}
+local collapsed = false
+local current = nil
+local pageFrames, pageBtns = {}, {}
+
+local function sidebarHeight()
+	if collapsed then return 48 end
+	return math.min(PANEL_H, #PAGES * 42 + 48 + 10)
+end
+local function layout()
+	local c = getCam()
+	local vp = c and c.ViewportSize or Vector2.new(800, 400)
+	local auto = vp.Y < 460 and 0.85 or 1
+	local s = auto * cfg.scale
+	dockScale.Scale = s
+	PANEL_W = math.clamp(math.floor(vp.X / s * 0.5), 260, 340)
+	PANEL_H = math.clamp(math.floor((vp.Y - 24) / s), 230, 430)
+	panel.Size = UDim2.fromOffset(PANEL_W, PANEL_H)
+	dock.Size = UDim2.fromOffset(PANEL_W + 8 + SB_W, PANEL_H)
+	sidebar.Size = UDim2.fromOffset(SB_W, sidebarHeight())
+end
+
+local function paintButtons()
+	for id, b in pairs(pageBtns) do
+		b.BackgroundTransparency = (id == current) and 0 or 1
+	end
+end
+local function openPage(id)
+	if current == id then
+		current = nil
+		panel.Visible = false
+	else
+		current = id
+		panel.Visible = true
+		for pid, f in pairs(pageFrames) do f.Visible = (pid == id) end
+		for _, p in ipairs(PAGES) do if p.id == id then titleL.Text = p.icon .. "  " .. p.title end end
+		if id == "servers" and ui.serversOpened then ui.serversOpened() end
+	end
+	paintButtons()
+end
+local function setCollapsed(v)
+	collapsed = v
+	for _, b in pairs(pageBtns) do b.Visible = not v end
+	panel.Visible = (not v) and current ~= nil
+	layout()
+end
+closeB.Activated:Connect(function() if current then openPage(current) end end)
+
+local logo = new("TextButton", {
+	Parent = sidebar, LayoutOrder = 0, Size = UDim2.fromOffset(38, 38), BackgroundColor3 = C.card,
+	Text = "C", Font = Enum.Font.GothamBlack, TextSize = 18, AutoButtonColor = false, BorderSizePixel = 0,
+}, { corner(19) })
+onAccent(function() logo.TextColor3 = accent() end)
+
+for idx, p in ipairs(PAGES) do
+	local b = new("TextButton", {
+		Parent = sidebar, LayoutOrder = idx, Size = UDim2.fromOffset(38, 38), BackgroundColor3 = C.card2,
+		BackgroundTransparency = 1, Text = p.icon, TextSize = 17, Font = Enum.Font.Gotham,
+		AutoButtonColor = false, BorderSizePixel = 0,
+	}, { corner(19) })
+	b.Activated:Connect(function() openPage(p.id) end)
+	pageBtns[p.id] = b
+	pageFrames[p.id] = new("Frame", { Parent = body, Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1, Visible = false })
+end
+
+-- logo: tap = collapse/expand, hold + drag = move the dock
+do
+	local dragObj, dragStart, startPos, moved
+	logo.InputBegan:Connect(function(i)
+		if i.UserInputType == Enum.UserInputType.MouseButton1 or i.UserInputType == Enum.UserInputType.Touch then
+			dragObj, dragStart, startPos, moved = i, i.Position, dock.Position, false
+			local ch
+			ch = i.Changed:Connect(function()
+				if i.UserInputState == Enum.UserInputState.End then
+					ch:Disconnect()
+					if not moved then setCollapsed(not collapsed) end
+					dragObj = nil
+				end
+			end)
+		end
+	end)
+	bind(UIS.InputChanged, function(i)
+		if dragObj and (i.UserInputType == Enum.UserInputType.MouseMovement or i == dragObj) then
+			local d = i.Position - dragStart
+			if not moved and d.Magnitude > 10 then moved = true end
+			if moved then
+				dock.Position = UDim2.new(startPos.X.Scale, startPos.X.Offset + d.X, startPos.Y.Scale, startPos.Y.Offset + d.Y)
+			end
+		end
+	end)
+end
+
+---------------------------------------------------------------- page: commands
+local function buildCommands(page)
+	local bar = textBox(page, "type a command or search  (ws 50)", UDim2.fromOffset(10, 4), UDim2.new(1, -20, 0, 38))
+	local tab = "All"
+	local rows = {}
+	segmented(page, UDim2.fromOffset(10, 46), UDim2.new(1, -20, 0, 32), { "All", "Favorites" }, function(n)
+		tab = n
+		ui.cmdFilter()
+	end)
+	local sc = scroller(page, 84)
+
+	for idx, c in ipairs(CMDS) do
+		local row = new("TextButton", {
+			Parent = sc, LayoutOrder = idx, Size = UDim2.new(1, 0, 0, 54), BackgroundColor3 = C.card,
+			Text = "", AutoButtonColor = false, BorderSizePixel = 0,
+		}, { corner(12) })
+		label(row, "!" .. c.n .. (c.a and ("  " .. c.a) or ""), 13, C.text, true, {
+			Position = UDim2.fromOffset(12, 8), Size = UDim2.new(1, -62, 0, 18) })
+		label(row, c.d, 11, C.sub, false, { Position = UDim2.fromOffset(12, 28), Size = UDim2.new(1, -62, 0, 16) })
+		local star = new("TextButton", {
+			Parent = row, AnchorPoint = Vector2.new(1, 0.5), Position = UDim2.new(1, -6, 0.5, 0),
+			Size = UDim2.fromOffset(40, 40), BackgroundTransparency = 1, Font = Enum.Font.GothamBold,
+			TextSize = 20, Text = "", AutoButtonColor = false,
+		})
+		local function paintStar()
+			local on = cfg.favs[c.n]
+			star.Text = on and "★" or "☆"
+			star.TextColor3 = on and C.warn or C.sub
+		end
+		paintStar()
+		star.Activated:Connect(function()
+			cfg.favs[c.n] = (not cfg.favs[c.n]) or nil
+			paintStar(); save(); ui.cmdFilter()
+		end)
+		row.Activated:Connect(function()
+			if c.a and not (c.n == "view" and S.viewing) then
+				bar.Text = c.n .. " "
+				bar:CaptureFocus()
+			else
+				c.f({})
+			end
+		end)
+		rows[#rows + 1] = { cmd = c, frame = row }
+	end
+
+	function ui.cmdFilter()
+		local q = string.lower(string.match(bar.Text, "^%s*[!;]?(%S*)") or "")
+		for _, r in ipairs(rows) do
+			local show = q == "" or string.find(r.cmd.n, q, 1, true) ~= nil or string.find(string.lower(r.cmd.d), q, 1, true) ~= nil
+			if tab == "Favorites" and not cfg.favs[r.cmd.n] then show = false end
+			r.frame.Visible = show
+		end
+	end
+	bar:GetPropertyChangedSignal("Text"):Connect(ui.cmdFilter)
+	bar.FocusLost:Connect(function(enter)
+		if enter and bar.Text ~= "" then runCmd(bar.Text); bar.Text = "" end
+	end)
+	ui.cmdFilter()
+end
+
+---------------------------------------------------------------- page: servers
+local function buildServers(page)
+	local mode = "Ping"
+	local data = {}
+	local status
+	segmented(page, UDim2.fromOffset(10, 4), UDim2.new(1, -20, 0, 34), { "Ping", "Most", "Fewest" }, function(n)
+		mode = n
+		ui.renderServers()
+	end)
+	local sc = scroller(page, 44)
+	sc.Size = UDim2.new(1, 0, 1, -76)
+	local foot = new("TextButton", {
+		Parent = page, AnchorPoint = Vector2.new(0, 1), Position = UDim2.fromScale(0, 1),
+		Size = UDim2.new(1, 0, 0, 32), BackgroundTransparency = 1, Text = "tap to refresh",
+		TextColor3 = C.sub, Font = Enum.Font.Gotham, TextSize = 11,
+	})
+	local function clear()
+		for _, c in ipairs(sc:GetChildren()) do if c:IsA("GuiObject") then c:Destroy() end end
+	end
+	function ui.renderServers()
+		clear()
+		if status then label(sc, status, 12, C.sub, false, { Size = UDim2.new(1, 0, 0, 24) }); return end
+		local list = {}
+		for _, s in ipairs(data) do list[#list + 1] = s end
+		table.sort(list, function(a, b)
+			if mode == "Ping" then return (a.ping or 9999) < (b.ping or 9999)
+			elseif mode == "Most" then return a.playing > b.playing
+			else return a.playing < b.playing end
+		end)
+		for idx = 1, math.min(#list, 40) do
+			local s = list[idx]
+			local row = card(sc, 58)
+			row.LayoutOrder = idx
+			label(row, ("%d / %d players"):format(s.playing, s.maxPlayers), 13, C.text, true, {
+				Position = UDim2.fromOffset(12, 9), Size = UDim2.new(1, -96, 0, 18) })
+			label(row, (s.ping and (s.ping .. "ms  -  ") or "") .. string.sub(s.id, 1, 8), 11, C.sub, false, {
+				Position = UDim2.fromOffset(12, 30), Size = UDim2.new(1, -96, 0, 16) })
+			local here = (s.id == game.JobId)
+			local j = new("TextButton", {
+				Parent = row, AnchorPoint = Vector2.new(1, 0.5), Position = UDim2.new(1, -10, 0.5, 0),
+				Size = UDim2.fromOffset(66, 34), BackgroundColor3 = here and C.off or Color3.new(1, 1, 1),
+				Text = here and "Here" or "Join", TextColor3 = here and C.sub or Color3.fromRGB(20, 20, 22),
+				Font = Enum.Font.GothamBold, TextSize = 12, AutoButtonColor = not here, BorderSizePixel = 0,
+			}, { corner(17) })
+			if not here then j.Activated:Connect(function() joinServer(s.id) end) end
+		end
+		foot.Text = ("%d servers  -  tap to refresh"):format(#data)
+	end
+	local function refresh()
+		status = "Loading servers..."
+		ui.renderServers()
+		task.spawn(function()
+			local list, err = fetchServers()
+			if list then data = list; status = nil else status = "Couldn't load servers"; warn(err) end
+			ui.renderServers()
+		end)
+	end
+	foot.Activated:Connect(refresh)
+	local loaded = false
+	function ui.serversOpened() if not loaded then loaded = true; refresh() end end
+end
+
+---------------------------------------------------------------- page: music
+local snd = new("Sound", { Parent = SoundService, Name = "ChillzAudio", Volume = cfg.volume })
+local function fmt(t) t = math.max(0, math.floor(t)); return ("%d:%02d"):format(math.floor(t / 60), t % 60) end
+
+local function buildMusic(page)
+	local sc = scroller(page, 0)
+	local now = card(sc, 84)
+	local nowTitle = label(now, "Nothing playing", 14, C.text, true, { Position = UDim2.fromOffset(12, 10), Size = UDim2.new(1, -24, 0, 18) })
+	label(now, "Paste an audio asset ID below", 11, C.sub, false, { Position = UDim2.fromOffset(12, 30), Size = UDim2.new(1, -24, 0, 14) })
+	local barBg = new("Frame", { Parent = now, Position = UDim2.new(0, 12, 1, -22), Size = UDim2.new(1, -24, 0, 4), BackgroundColor3 = C.off, BorderSizePixel = 0 }, { corner(2) })
+	local barFill = new("Frame", { Parent = barBg, Size = UDim2.fromScale(0, 1), BackgroundColor3 = accent(), BorderSizePixel = 0 }, { corner(2) })
+	onAccent(function() barFill.BackgroundColor3 = accent() end)
+	local tl = label(now, "0:00 / 0:00", 10, C.sub, false, { Position = UDim2.new(0, 12, 1, -18), Size = UDim2.new(1, -24, 0, 12) })
+
+	local idBox = textBox(sc, "audio asset id", UDim2.new(), UDim2.new(1, 0, 0, 40))
+	idBox.Size = UDim2.new(1, 0, 0, 40)
+	addButton(sc, "Play", function()
+		local id = tonumber(string.match(idBox.Text, "%d+"))
+		if not id then notify("Enter a numeric audio ID"); return end
+		snd:Stop()
+		snd.SoundId = "rbxassetid://" .. id
+		snd:Play()
+		nowTitle.Text = "Loading..."
+		task.spawn(function()
+			local ok, info = pcall(function() return MarketplaceService:GetProductInfo(id) end)
+			nowTitle.Text = ok and info and info.Name or ("Audio " .. id)
+		end)
+	end)
+	addButton(sc, "Pause / Resume", function()
+		if snd.IsPlaying then snd:Pause() else snd:Resume() end
+	end)
+	addButton(sc, "Stop", function() snd:Stop(); nowTitle.Text = "Nothing playing" end)
+	addToggle(sc, "Loop", false, function(v) snd.Looped = v end)
+	addSlider(sc, "Volume", 0, 1, cfg.volume, 0.05, function(v) snd.Volume = v; cfg.volume = v; save() end)
+
+	local last = 0
+	function ui.tick()
+		local t = os.clock()
+		if t - last < 0.25 or not page.Visible then return end
+		last = t
+		local len = snd.TimeLength
+		barFill.Size = UDim2.fromScale(len > 0 and math.clamp(snd.TimePosition / len, 0, 1) or 0, 1)
+		tl.Text = fmt(snd.TimePosition) .. " / " .. fmt(len)
+	end
+end
+
+---------------------------------------------------------------- page: settings
+local function buildSettings(page)
+	local sc = scroller(page, 0)
+	section(sc, "THEME")
+	local tc = card(sc, 64)
+	local chips = {}
+	for i, name in ipairs(THEME_ORDER) do
+		local chip = new("TextButton", {
+			Parent = tc, AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.new((i - 0.5) / #THEME_ORDER, 0, 0.5, 0),
+			Size = UDim2.fromOffset(40, 40), BackgroundColor3 = THEMES[name], Text = "", AutoButtonColor = false, BorderSizePixel = 0,
+		}, { corner(20) })
+		local ring = new("UIStroke", { Parent = chip, Color = Color3.new(1, 1, 1), Thickness = 2, Enabled = false })
+		chips[name] = ring
+		chip.Activated:Connect(function() cfg.theme = name; applyAccent(); save() end)
+	end
+	onAccent(function() for n, r in pairs(chips) do r.Enabled = (n == cfg.theme) end end)
+
+	section(sc, "INTERFACE")
+	addSlider(sc, "UI scale", 0.7, 1.3, cfg.scale, 0.05, function(v) cfg.scale = v; layout(); save() end)
+	addToggle(sc, "Dynamic island", cfg.island, function(v) cfg.island = v; island.Visible = v; save() end)
+	addButton(sc, "Reset dock position", function() dock.Position = DOCK_POS end)
+	section(sc, "SESSION")
+	ui.aeT = addToggle(sc, "Auto execute on rejoin", cfg.autoexec, function(v) setAutoexec(v) end)
+	addButton(sc, "Unload Chillz Admin", function() if genv.ChillzAdmin then genv.ChillzAdmin.Destroy() end end)
+end
+
+---------------------------------------------------------------- page: local player
+local function buildLocal(page)
+	local sc = scroller(page, 0)
+	section(sc, "MOVEMENT")
+	ui.wsT = addToggle(sc, "Use WalkSpeed", false, function(v) F.ws(v) end)
+	ui.wsS = addSlider(sc, "WalkSpeed", 0, 300, S.ws, 1, function(v) S.ws = v end)
+	ui.jpT = addToggle(sc, "Use JumpPower", false, function(v) F.jp(v) end)
+	ui.jpS = addSlider(sc, "JumpPower", 0, 300, S.jp, 1, function(v) S.jp = v end)
+	ui.flyT = addToggle(sc, "Fly", false, function(v) F.fly(v) end)
+	ui.flyS = addSlider(sc, "Fly speed", 10, 300, S.flySpeed, 5, function(v) S.flySpeed = v end)
+	ui.noclipT = addToggle(sc, "Noclip", false, function(v) F.noclip(v) end)
+	ui.jumpT = addToggle(sc, "Infinite jump", false, function(v) F.infjump(v) end)
+	ui.tpT = addToggle(sc, "Click TP  (Ctrl+click / mobile item)", false, function(v) F.clicktp(v) end)
+	section(sc, "WORLD")
+	ui.gravT = addToggle(sc, "Use Gravity", false, function(v) F.grav(v) end)
+	ui.gravS = addSlider(sc, "Gravity", 0, 400, 196, 1, function(v) S.grav = v end)
+	ui.fovT = addToggle(sc, "Use FOV", false, function(v) F.fov(v) end)
+	ui.fovS = addSlider(sc, "Field of view", 1, 120, S.fov, 1, function(v) S.fov = v end)
+	section(sc, "ACTIONS")
+	addButton(sc, "Reset character", function() runCmd("reset") end)
+	addButton(sc, "Rejoin server", function() runCmd("rejoin") end)
+	addButton(sc, "Server hop", function() runCmd("serverhop") end)
+end
+
+---------------------------------------------------------------- page: players
+local function buildPlayers(page)
+	local box = textBox(page, "search player", UDim2.fromOffset(10, 4), UDim2.new(1, -20, 0, 38))
+	local sc = scroller(page, 48)
+	local rows = {}
+	local function filter()
+		local q = string.lower(box.Text)
+		for p, r in pairs(rows) do
+			r.Visible = q == "" or string.find(string.lower(p.Name), q, 1, true) ~= nil
+				or string.find(string.lower(p.DisplayName), q, 1, true) ~= nil
+		end
+	end
+	box:GetPropertyChangedSignal("Text"):Connect(filter)
+
+	local function add(p)
+		if p == LP or rows[p] then return end
+		local r = card(sc, 92)
+		local av = new("ImageLabel", {
+			Parent = r, Position = UDim2.fromOffset(10, 8), Size = UDim2.fromOffset(40, 40),
+			BackgroundColor3 = C.card2, BorderSizePixel = 0, Image = "",
+		}, { corner(20) })
+		task.spawn(function()
+			local ok, img = pcall(function()
+				return Players:GetUserThumbnailAsync(p.UserId, Enum.ThumbnailType.HeadShot, Enum.ThumbnailSize.Size100x100)
+			end)
+			if ok and av.Parent then av.Image = img end
+		end)
+		label(r, p.DisplayName, 13, C.text, true, { Position = UDim2.fromOffset(60, 10), Size = UDim2.new(1, -70, 0, 18) })
+		label(r, "@" .. p.Name, 11, C.sub, false, { Position = UDim2.fromOffset(60, 30), Size = UDim2.new(1, -70, 0, 16) })
+		local acts = {
+			{ "View", function() viewPlayer(p) end },
+			{ "Goto", function() gotoPlayer(p) end },
+			{ "Copy", function()
+				if setclipboard then setclipboard(p.Name); notify("Copied " .. p.Name) else notify("No clipboard support") end
+			end },
+		}
+		for i, a in ipairs(acts) do
+			local b = new("TextButton", {
+				Parent = r, Position = UDim2.new((i - 1) / #acts, 8, 1, -38), Size = UDim2.new(1 / #acts, -12, 0, 30),
+				BackgroundColor3 = C.card2, Text = a[1], TextColor3 = C.text, Font = Enum.Font.GothamBold,
+				TextSize = 12, AutoButtonColor = true, BorderSizePixel = 0,
+			}, { corner(10) })
+			b.Activated:Connect(a[2])
+			if a[1] == "View" then viewBtns[p] = b end
+		end
+		rows[p] = r
+		filter()
+	end
+	for _, p in ipairs(Players:GetPlayers()) do add(p) end
+	bind(Players.PlayerAdded, add)
+	bind(Players.PlayerRemoving, function(p)
+		if rows[p] then rows[p]:Destroy(); rows[p] = nil end
+		if S.viewing == p then S.viewing = nil end
+		viewBtns[p] = nil
+		local c = getCam()
+		if c and c.CameraSubject and p.Character and c.CameraSubject:IsDescendantOf(p.Character) then c.CameraSubject = hum() end
+	end)
+end
+
+---------------------------------------------------------------- page: reanimation
+local function buildReanim(page)
+	local top = new("Frame", { Parent = page, Size = UDim2.new(1, 0, 0, 96), BackgroundTransparency = 1 })
+	new("UIListLayout", { Parent = top, Padding = UDim.new(0, 6), SortOrder = Enum.SortOrder.LayoutOrder })
+	new("UIPadding", { Parent = top, PaddingLeft = UDim.new(0, 10), PaddingRight = UDim.new(0, 10), PaddingTop = UDim.new(0, 4) })
+	local n = 0
+	top.ChildAdded:Connect(function(c)
+		if c:IsA("GuiObject") and c.LayoutOrder == 0 then n = n + 1; c.LayoutOrder = n end
+	end)
+	local subs = {}
+	reUI.master = addToggle(top, "Reanimation", false, function(v) reMaster(v) end)
+	segmented(top, UDim2.new(), UDim2.new(1, 0, 0, 34), { "Stretch", "Pole", "Head" }, function(name)
+		for k, f in pairs(subs) do f.Visible = (k == name) end
+	end)
+	subs.Stretch = scroller(page, 96)
+	subs.Pole = scroller(page, 96)
+	subs.Head = scroller(page, 96)
+	subs.Pole.Visible, subs.Head.Visible = false, false
+
+	-- stretch
+	local sc = subs.Stretch
+	section(sc, "LIMBS")
+	local names = { ra = "Right arm", la = "Left arm", rl = "Right leg", ll = "Left leg" }
+	for _, k in ipairs(LIMB_ORDER) do
+		addToggle(sc, names[k], RE.limbs[k], function(v) RE.limbs[k] = v; syncJoints() end)
+	end
+	section(sc, "STRETCH")
+	reUI.stretch = addToggle(sc, "Stretch to your aim  (key X)", false, function(v) reSet("stretch", v) end)
+	addToggle(sc, "Point without stretching", false, function(v) RE.point = v end)
+	addToggle(sc, "Click to aim", false, function(v) RE.clickAim = v; if not v and not RE.follow then RE.aim = nil end end)
+	reUI.follow = addToggle(sc, "Follows finger  (mobile)", false, function(v)
+		RE.follow = v
+		if not v and not RE.clickAim then RE.aim = nil end
+	end)
+	addToggle(sc, "Infinite range", false, function(v) RE.infinite = v end)
+	addSlider(sc, "Max reach", 10, 150, RE.reach, 1, function(v) RE.reach = v end)
+	label(sc, "Aim follows your mouse. On mobile it uses the screen center, or turn on Follows finger (hold a finger on the world) / Click to aim.",
+		11, C.sub, false, { Size = UDim2.new(1, 0, 0, 44), TextWrapped = true, TextTruncate = Enum.TextTruncate.None, TextYAlignment = Enum.TextYAlignment.Top })
+
+	-- pole
+	sc = subs.Pole
+	label(sc, "Uses the limbs picked in the Stretch tab.", 11, C.sub, false, { Size = UDim2.new(1, 0, 0, 18) })
+	reUI.pole = addToggle(sc, "Turn the limbs into a pole", false, function(v) reSet("pole", v) end)
+	addSlider(sc, "Pole height", 4, 40, RE.poleH, 1, function(v) RE.poleH = v end)
+	addButton(sc, "Place pole here", rePlacePole)
+
+	-- head
+	sc = subs.Head
+	reUI.headLook = addToggle(sc, "Head follows your aim", false, function(v) reSet("headLook", v) end)
+	reUI.headFly = addToggle(sc, "Fly with your head", false, function(v) reSet("headFly", v) end)
+	addSlider(sc, "Fly speed", 5, 120, RE.flySpeed, 1, function(v) RE.flySpeed = v end)
+	label(sc, "WASD / stick to move, E / Space up, Q / Ctrl down. On mobile, look up or down while moving.",
+		11, C.sub, false, { Size = UDim2.new(1, 0, 0, 44), TextWrapped = true, TextTruncate = Enum.TextTruncate.None, TextYAlignment = Enum.TextYAlignment.Top })
+	addButton(sc, "Bring head back", function()
+		RE.headLook, RE.headFly = false, false
+		reRestoreCam(true)
+		reSync()
+		syncJoints()
+	end)
+end
+
+---------------------------------------------------------------- build + wire
+buildCommands(pageFrames.cmds)
+buildServers(pageFrames.servers)
+buildMusic(pageFrames.music)
+buildSettings(pageFrames.settings)
+buildLocal(pageFrames["local"])
+buildPlayers(pageFrames.players)
+buildReanim(pageFrames.reanim)
+
+layout()
+local function watchCam()
+	local c = getCam()
+	if c then bind(c:GetPropertyChangedSignal("ViewportSize"), layout) end
+end
+watchCam()
+bind(Workspace:GetPropertyChangedSignal("CurrentCamera"), function() watchCam(); layout() end)
+
+bind(UIS.InputBegan, function(i, gp)
+	if gp then return end
+	if i.KeyCode == Enum.KeyCode.RightShift then gui.Enabled = not gui.Enabled end
+end)
+
+applyAccent()
+
+local function destroy()
+	pcall(function() reMaster(false) end)
+	pcall(function() F.fly(false) end)
+	pcall(function() F.ws(false); F.jp(false); F.grav(false); F.fov(false) end)
+	pcall(function() viewPlayer(nil) end)
+	pcall(dropTpTool)
+	for _, c in ipairs(conns) do pcall(function() c:Disconnect() end) end
+	pcall(function() snd:Destroy() end)
+	pcall(function() gui:Destroy() end)
+	genv.ChillzAdmin = nil
+end
+genv.ChillzAdmin = { Destroy = destroy }
+
+notify("Chillz Admin loaded")
+if cfg.autoexec then setAutoexec(true, true) end
