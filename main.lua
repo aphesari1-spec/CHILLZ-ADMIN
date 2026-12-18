@@ -24,6 +24,9 @@ local ctx = {
 	},
 	LP = LP,
 	cfg = {},
+	-- Test hooks (set by the test place harness through `shared`; nil when run normally)
+	previewSize = shared and shared.CHILLZ_PREVIEW or nil,
+	extraPlayers = shared and shared.CHILLZ_BOTS or nil,
 	C = {
 		bg = Color3.fromRGB(18, 18, 22),
 		panel = Color3.fromRGB(26, 26, 32),
@@ -57,8 +60,12 @@ function ctx.notify(title, message, duration)
 end
 
 local function loadModule(relPath)
-	local src = fetchSource(relPath)
-	local fn = assert(loadstring(src, "@" .. relPath))
+	local localMods = shared and shared.CHILLZ_LOCAL -- test place: pre-compiled module functions
+	local fn = localMods and localMods[relPath]
+	if not fn then
+		local src = fetchSource(relPath)
+		fn = assert(loadstring(src, "@" .. relPath))
+	end
 	local mod = fn(ctx)
 	ctx.modules[relPath] = mod or true
 	return mod
@@ -83,7 +90,13 @@ local function destroyAll()
 end
 
 -- Expose cleanup handle if desired
-getgenv().ModularAppDestroy = destroyAll
+ctx.destroy = destroyAll
+if shared then
+	shared.CHILLZ_CTX = ctx
+end
+if getgenv then
+	getgenv().ModularAppDestroy = destroyAll
+end
 
 -- Load modules in dependency order
 loadModule("modules/config_theme.lua")

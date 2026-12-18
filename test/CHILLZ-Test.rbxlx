@@ -1,0 +1,2417 @@
+<roblox xmlns:xmime="http://www.w3.org/2005/05/xmlmime" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="http://www.roblox.com/roblox.xsd" version="4"><Meta name="ExplicitAutoJoints">true</Meta><Item class="Workspace" referent="RBX23"><Properties><string name="Name">Workspace</string></Properties><Item class="Part" referent="RBX1"><Properties><string name="Name">Baseplate</string><bool name="Anchored">true</bool><CoordinateFrame name="CFrame"><X>0</X><Y>-8</Y><Z>0</Z><R00>1</R00><R01>0</R01><R02>0</R02><R10>0</R10><R11>1</R11><R12>0</R12><R20>0</R20><R21>0</R21><R22>1</R22></CoordinateFrame><Vector3 name="size"><X>512</X><Y>16</Y><Z>512</Z></Vector3><Color3uint8 name="Color3uint8">4282797146</Color3uint8></Properties></Item><Item class="SpawnLocation" referent="RBX2"><Properties><string name="Name">SpawnLocation</string><bool name="Anchored">true</bool><CoordinateFrame name="CFrame"><X>0</X><Y>0.5</Y><Z>0</Z><R00>1</R00><R01>0</R01><R02>0</R02><R10>0</R10><R11>1</R11><R12>0</R12><R20>0</R20><R21>0</R21><R22>1</R22></CoordinateFrame><Vector3 name="size"><X>12</X><Y>1</Y><Z>12</Z></Vector3><Color3uint8 name="Color3uint8">4284125695</Color3uint8><bool name="Neutral">true</bool></Properties></Item><Item class="Part" referent="RBX3"><Properties><string name="Name">Wall (noclip test)</string><bool name="Anchored">true</bool><CoordinateFrame name="CFrame"><X>0</X><Y>10</Y><Z>25</Z><R00>1</R00><R01>0</R01><R02>0</R02><R10>0</R10><R11>1</R11><R12>0</R12><R20>0</R20><R21>0</R21><R22>1</R22></CoordinateFrame><Vector3 name="size"><X>40</X><Y>20</Y><Z>2</Z></Vector3><Color3uint8 name="Color3uint8">4290665050</Color3uint8></Properties></Item><Item class="Part" referent="RBX4"><Properties><string name="Name">Tower (fly test)</string><bool name="Anchored">true</bool><CoordinateFrame name="CFrame"><X>-60</X><Y>40</Y><Z>0</Z><R00>1</R00><R01>0</R01><R02>0</R02><R10>0</R10><R11>1</R11><R12>0</R12><R20>0</R20><R21>0</R21><R22>1</R22></CoordinateFrame><Vector3 name="size"><X>10</X><Y>80</Y><Z>10</Z></Vector3><Color3uint8 name="Color3uint8">4285450380</Color3uint8></Properties></Item><Item class="Part" referent="RBX5"><Properties><string name="Name">Far platform (click TP test)</string><bool name="Anchored">true</bool><CoordinateFrame name="CFrame"><X>90</X><Y>30</Y><Z>90</Z><R00>1</R00><R01>0</R01><R02>0</R02><R10>0</R10><R11>1</R11><R12>0</R12><R20>0</R20><R21>0</R21><R22>1</R22></CoordinateFrame><Vector3 name="size"><X>30</X><Y>2</Y><Z>30</Z></Vector3><Color3uint8 name="Color3uint8">4293970010</Color3uint8></Properties></Item><Item class="Part" referent="RBX6"><Properties><string name="Name">Step0</string><bool name="Anchored">true</bool><CoordinateFrame name="CFrame"><X>40</X><Y>0.5</Y><Z>-10</Z><R00>1</R00><R01>0</R01><R02>0</R02><R10>0</R10><R11>1</R11><R12>0</R12><R20>0</R20><R21>0</R21><R22>1</R22></CoordinateFrame><Vector3 name="size"><X>10</X><Y>1</Y><Z>4</Z></Vector3><Color3uint8 name="Color3uint8">4286087840</Color3uint8></Properties></Item><Item class="Part" referent="RBX7"><Properties><string name="Name">Step1</string><bool name="Anchored">true</bool><CoordinateFrame name="CFrame"><X>40</X><Y>1.5</Y><Z>-14</Z><R00>1</R00><R01>0</R01><R02>0</R02><R10>0</R10><R11>1</R11><R12>0</R12><R20>0</R20><R21>0</R21><R22>1</R22></CoordinateFrame><Vector3 name="size"><X>10</X><Y>1</Y><Z>4</Z></Vector3><Color3uint8 name="Color3uint8">4286087840</Color3uint8></Properties></Item><Item class="Part" referent="RBX8"><Properties><string name="Name">Step2</string><bool name="Anchored">true</bool><CoordinateFrame name="CFrame"><X>40</X><Y>2.5</Y><Z>-18</Z><R00>1</R00><R01>0</R01><R02>0</R02><R10>0</R10><R11>1</R11><R12>0</R12><R20>0</R20><R21>0</R21><R22>1</R22></CoordinateFrame><Vector3 name="size"><X>10</X><Y>1</Y><Z>4</Z></Vector3><Color3uint8 name="Color3uint8">4286087840</Color3uint8></Properties></Item><Item class="Part" referent="RBX9"><Properties><string name="Name">Step3</string><bool name="Anchored">true</bool><CoordinateFrame name="CFrame"><X>40</X><Y>3.5</Y><Z>-22</Z><R00>1</R00><R01>0</R01><R02>0</R02><R10>0</R10><R11>1</R11><R12>0</R12><R20>0</R20><R21>0</R21><R22>1</R22></CoordinateFrame><Vector3 name="size"><X>10</X><Y>1</Y><Z>4</Z></Vector3><Color3uint8 name="Color3uint8">4286087840</Color3uint8></Properties></Item><Item class="Part" referent="RBX10"><Properties><string name="Name">Step4</string><bool name="Anchored">true</bool><CoordinateFrame name="CFrame"><X>40</X><Y>4.5</Y><Z>-26</Z><R00>1</R00><R01>0</R01><R02>0</R02><R10>0</R10><R11>1</R11><R12>0</R12><R20>0</R20><R21>0</R21><R22>1</R22></CoordinateFrame><Vector3 name="size"><X>10</X><Y>1</Y><Z>4</Z></Vector3><Color3uint8 name="Color3uint8">4286087840</Color3uint8></Properties></Item><Item class="Part" referent="RBX11"><Properties><string name="Name">Step5</string><bool name="Anchored">true</bool><CoordinateFrame name="CFrame"><X>40</X><Y>5.5</Y><Z>-30</Z><R00>1</R00><R01>0</R01><R02>0</R02><R10>0</R10><R11>1</R11><R12>0</R12><R20>0</R20><R21>0</R21><R22>1</R22></CoordinateFrame><Vector3 name="size"><X>10</X><Y>1</Y><Z>4</Z></Vector3><Color3uint8 name="Color3uint8">4286087840</Color3uint8></Properties></Item><Item class="Part" referent="RBX12"><Properties><string name="Name">Step6</string><bool name="Anchored">true</bool><CoordinateFrame name="CFrame"><X>40</X><Y>6.5</Y><Z>-34</Z><R00>1</R00><R01>0</R01><R02>0</R02><R10>0</R10><R11>1</R11><R12>0</R12><R20>0</R20><R21>0</R21><R22>1</R22></CoordinateFrame><Vector3 name="size"><X>10</X><Y>1</Y><Z>4</Z></Vector3><Color3uint8 name="Color3uint8">4286087840</Color3uint8></Properties></Item><Item class="Part" referent="RBX13"><Properties><string name="Name">Step7</string><bool name="Anchored">true</bool><CoordinateFrame name="CFrame"><X>40</X><Y>7.5</Y><Z>-38</Z><R00>1</R00><R01>0</R01><R02>0</R02><R10>0</R10><R11>1</R11><R12>0</R12><R20>0</R20><R21>0</R21><R22>1</R22></CoordinateFrame><Vector3 name="size"><X>10</X><Y>1</Y><Z>4</Z></Vector3><Color3uint8 name="Color3uint8">4286087840</Color3uint8></Properties></Item></Item><Item class="ReplicatedStorage" referent="RBX24"><Properties><string name="Name">ReplicatedStorage</string></Properties><Item class="Folder" referent="RBX22"><Properties><string name="Name">CHILLZ</string></Properties><Item class="ModuleScript" referent="RBX20"><Properties><string name="Name">main</string><ProtectedString name="Source"><![CDATA[return function(...)
+-- Entry point: loads modules from GitHub and coordinates shared state + cleanup.
+local Players = game:GetService("Players")
+local TweenService = game:GetService("TweenService")
+local RunService = game:GetService("RunService")
+local UserInputService = game:GetService("UserInputService")
+local HttpService = game:GetService("HttpService")
+
+local LP = Players.LocalPlayer
+local BASE_URL = "https://raw.githubusercontent.com/aphesari1-spec/CHILLZ-ADMIN/refs/heads/main/"
+local CACHE_BUSTER = "" -- Optional during active dev, e.g. "?v=1"
+
+local function fetchSource(relPath)
+	local url = BASE_URL .. relPath .. CACHE_BUSTER
+	return game:HttpGet(url)
+end
+
+local ctx = {
+	services = {
+		Players = Players,
+		TweenService = TweenService,
+		RunService = RunService,
+		UserInputService = UserInputService,
+		HttpService = HttpService,
+	},
+	LP = LP,
+	cfg = {},
+	-- Test hooks (set by the test place harness through `shared`; nil when run normally)
+	previewSize = shared and shared.CHILLZ_PREVIEW or nil,
+	extraPlayers = shared and shared.CHILLZ_BOTS or nil,
+	C = {
+		bg = Color3.fromRGB(18, 18, 22),
+		panel = Color3.fromRGB(26, 26, 32),
+		text = Color3.fromRGB(240, 240, 245),
+		subtext = Color3.fromRGB(165, 165, 178),
+		accent = Color3.fromRGB(90, 145, 255),
+		border = Color3.fromRGB(45, 45, 56),
+	},
+	ui = {},
+	modules = {},
+	conns = {},
+	cleanups = {},
+}
+
+function ctx.bind(signal, callback)
+	local conn = signal:Connect(callback)
+	table.insert(ctx.conns, conn)
+	return conn
+end
+
+function ctx.onCleanup(fn)
+	table.insert(ctx.cleanups, fn)
+end
+
+function ctx.notify(title, message, duration)
+	if ctx.ui and type(ctx.ui.notify) == "function" then
+		ctx.ui.notify(title, message, duration)
+	else
+		warn(string.format("[%s] %s", tostring(title), tostring(message)))
+	end
+end
+
+local function loadModule(relPath)
+	local localMods = shared and shared.CHILLZ_LOCAL -- test place: pre-compiled module functions
+	local fn = localMods and localMods[relPath]
+	if not fn then
+		local src = fetchSource(relPath)
+		fn = assert(loadstring(src, "@" .. relPath))
+	end
+	local mod = fn(ctx)
+	ctx.modules[relPath] = mod or true
+	return mod
+end
+
+local function destroyAll()
+	for i = #ctx.conns, 1, -1 do
+		local conn = ctx.conns[i]
+		if conn and conn.Connected then
+			conn:Disconnect()
+		end
+		ctx.conns[i] = nil
+	end
+
+	for i = #ctx.cleanups, 1, -1 do
+		local fn = ctx.cleanups[i]
+		if type(fn) == "function" then
+			pcall(fn)
+		end
+		ctx.cleanups[i] = nil
+	end
+end
+
+-- Expose cleanup handle if desired
+ctx.destroy = destroyAll
+if shared then
+	shared.CHILLZ_CTX = ctx
+end
+if getgenv then
+	getgenv().ModularAppDestroy = destroyAll
+end
+
+-- Load modules in dependency order
+loadModule("modules/config_theme.lua")
+loadModule("modules/ui.lua")
+loadModule("modules/features.lua")
+loadModule("modules/pages.lua")
+loadModule("modules/vcb.lua")
+loadModule("modules/reanim.lua")
+
+ctx.notify("CHILLZ ADMIN", "Tap the bar on the right to open.", 3.5)
+
+end
+]]></ProtectedString></Properties></Item><Item class="Folder" referent="RBX21"><Properties><string name="Name">modules</string></Properties><Item class="ModuleScript" referent="RBX14"><Properties><string name="Name">config_theme</string><ProtectedString name="Source"><![CDATA[return function(...)
+-- Config & theme module: handles saved settings, theme presets, and color updates.
+local ctx = ...
+assert(type(ctx) == "table", "modules/config_theme.lua expected context table")
+
+local HttpService = ctx.services.HttpService
+local CONFIG_PATH = "ChillzAdmin/config.json"
+
+local THEMES = {
+	Midnight = {
+		bg = Color3.fromRGB(18, 18, 22),
+		panel = Color3.fromRGB(26, 26, 32),
+		text = Color3.fromRGB(240, 240, 245),
+		subtext = Color3.fromRGB(165, 165, 178),
+		accent = Color3.fromRGB(90, 145, 255),
+		border = Color3.fromRGB(45, 45, 56),
+	},
+	Emerald = {
+		bg = Color3.fromRGB(14, 20, 18),
+		panel = Color3.fromRGB(22, 30, 27),
+		text = Color3.fromRGB(235, 245, 240),
+		subtext = Color3.fromRGB(155, 178, 168),
+		accent = Color3.fromRGB(52, 211, 153),
+		border = Color3.fromRGB(40, 56, 50),
+	},
+	Rose = {
+		bg = Color3.fromRGB(22, 16, 20),
+		panel = Color3.fromRGB(32, 24, 29),
+		text = Color3.fromRGB(246, 238, 242),
+		subtext = Color3.fromRGB(180, 162, 172),
+		accent = Color3.fromRGB(244, 114, 182),
+		border = Color3.fromRGB(58, 42, 52),
+	},
+}
+
+local DEFAULT_CFG = {
+	theme = "Midnight",
+	autoexec = false,
+	notifications = true,
+	ws = 16,
+	jp = 50,
+}
+
+local themeListeners = {}
+
+local function applyTheme(themeName)
+	local preset = THEMES[themeName] or THEMES.Midnight
+	for k, v in pairs(preset) do
+		ctx.C[k] = v
+	end
+	ctx.cfg.theme = THEMES[themeName] and themeName or "Midnight"
+	for _, fn in ipairs(themeListeners) do
+		pcall(fn, ctx.C)
+	end
+end
+
+local function loadConfig()
+	for k, v in pairs(DEFAULT_CFG) do
+		ctx.cfg[k] = v
+	end
+	if isfile and readfile and isfile(CONFIG_PATH) then
+		local ok, decoded = pcall(function()
+			return HttpService:JSONDecode(readfile(CONFIG_PATH))
+		end)
+		if ok and type(decoded) == "table" then
+			for k, v in pairs(decoded) do
+				ctx.cfg[k] = v
+			end
+		end
+	end
+	applyTheme(ctx.cfg.theme)
+end
+
+local function saveConfig()
+	if not writefile then
+		return false
+	end
+	if makefolder and not (isfolder and isfolder("ChillzAdmin")) then
+		pcall(makefolder, "ChillzAdmin")
+	end
+	local ok = pcall(function()
+		writefile(CONFIG_PATH, HttpService:JSONEncode(ctx.cfg))
+	end)
+	return ok
+end
+
+local ConfigTheme = {
+	THEMES = THEMES,
+	load = loadConfig,
+	save = saveConfig,
+	applyTheme = applyTheme,
+	onThemeChanged = function(fn)
+		table.insert(themeListeners, fn)
+	end,
+}
+
+loadConfig()
+ctx.config = ConfigTheme
+return ConfigTheme
+end
+]]></ProtectedString></Properties></Item><Item class="ModuleScript" referent="RBX15"><Properties><string name="Name">ui</string><ProtectedString name="Source"><![CDATA[return function(...)
+-- UI module: mobile-first shell with a vertical navbar on the right, a sliding panel,
+-- global search, animated option rows (toggle / slider / button / choice / actions) and toasts.
+local ctx = ...
+assert(type(ctx) == "table", "modules/ui.lua expected context table")
+
+local C = ctx.C
+local TweenService = ctx.services.TweenService
+local UserInputService = ctx.services.UserInputService
+local LP = ctx.LP
+
+local UI = {}
+
+----------------------------------------------------------------------
+-- Helpers
+----------------------------------------------------------------------
+local SMOOTH = TweenInfo.new(0.35, Enum.EasingStyle.Quint, Enum.EasingDirection.Out)
+local QUICK = TweenInfo.new(0.16, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
+local SPRING = TweenInfo.new(0.4, Enum.EasingStyle.Back, Enum.EasingDirection.Out)
+
+local function tween(inst, info, props)
+	local t = TweenService:Create(inst, info, props)
+	t:Play()
+	return t
+end
+
+function UI.tween(inst, info, props)
+	return tween(inst, info or QUICK, props)
+end
+
+function UI.new(className, props, children)
+	local inst = Instance.new(className)
+	if props then
+		for k, v in pairs(props) do
+			if k ~= "Parent" then
+				inst[k] = v
+			end
+		end
+	end
+	if children then
+		for _, child in ipairs(children) do
+			if child then
+				child.Parent = inst
+			end
+		end
+	end
+	if props and props.Parent then
+		inst.Parent = props.Parent
+	end
+	return inst
+end
+
+function UI.corner(parent, radius)
+	return UI.new("UICorner", {
+		CornerRadius = typeof(radius) == "UDim" and radius or UDim.new(0, radius or 8),
+		Parent = parent,
+	})
+end
+
+function UI.pad(parent, all, top, bottom, left, right)
+	return UI.new("UIPadding", {
+		PaddingTop = UDim.new(0, top or all or 0),
+		PaddingBottom = UDim.new(0, bottom or all or 0),
+		PaddingLeft = UDim.new(0, left or all or 0),
+		PaddingRight = UDim.new(0, right or all or 0),
+		Parent = parent,
+	})
+end
+
+-- Theme binding: map = { PropertyName = "colorKey" }. Re-tweened on theme change.
+local themed = {}
+function UI.themed(inst, map)
+	for prop, key in pairs(map) do
+		inst[prop] = C[key]
+	end
+	themed[#themed + 1] = { inst, map }
+	return inst
+end
+
+local function text(parent, props)
+	props.BackgroundTransparency = 1
+	props.Font = props.Font or Enum.Font.GothamMedium
+	props.TextSize = props.TextSize or 14
+	props.TextXAlignment = props.TextXAlignment or Enum.TextXAlignment.Left
+	props.Parent = parent
+	local lbl = UI.new("TextLabel", props)
+	return lbl
+end
+
+-- Connection tied to the lifetime of an instance (rows are rebuilt often).
+local function track(inst, signal, fn)
+	local conn = signal:Connect(fn)
+	inst.Destroying:Connect(function()
+		conn:Disconnect()
+	end)
+	return conn
+end
+
+-- Tap handlers are remembered so tests can trigger a "tap" (Activated cannot be fired by hand).
+local tapHandlers = setmetatable({}, { __mode = "k" })
+local function onTap(inst, fn)
+	tapHandlers[inst] = fn
+	return track(inst, inst.Activated, fn)
+end
+function UI.tap(inst)
+	local fn = tapHandlers[inst]
+	if fn then
+		fn()
+		return true
+	end
+	return false
+end
+
+----------------------------------------------------------------------
+-- Shell
+----------------------------------------------------------------------
+local NAV_W = 60
+local TAB_H = 52
+local MARGIN = 8
+
+local playerGui = LP:WaitForChild("PlayerGui")
+
+local screenGui = UI.new("ScreenGui", {
+	Name = "ModularUI_Gui",
+	ResetOnSpawn = false,
+	DisplayOrder = 50,
+	ZIndexBehavior = Enum.ZIndexBehavior.Sibling,
+	Parent = playerGui,
+})
+
+-- Stage: full screen normally, or a fixed-size "device" when previewing a phone size.
+local stage = UI.new("Frame", {
+	Name = "Stage",
+	AnchorPoint = Vector2.new(0.5, 0.5),
+	Position = UDim2.fromScale(0.5, 0.5),
+	Size = UDim2.fromScale(1, 1),
+	BackgroundTransparency = 1,
+	BorderSizePixel = 0,
+	Parent = screenGui,
+})
+local stageStroke = UI.new("UIStroke", { Thickness = 2, Enabled = false, Color = Color3.fromRGB(120, 120, 130), Parent = stage })
+
+-- Root: scaled by the user's UI scale setting.
+local uiScale = UI.new("UIScale", {})
+local root = UI.new("Frame", {
+	Name = "Root",
+	BackgroundTransparency = 1,
+	Size = UDim2.fromScale(1, 1),
+	Parent = stage,
+})
+uiScale.Parent = root
+
+-- Navbar (right edge, vertical, always visible)
+local nav = UI.new("Frame", {
+	Name = "NavBar",
+	AnchorPoint = Vector2.new(1, 0.5),
+	Position = UDim2.new(1, -MARGIN, 0.5, 0),
+	Size = UDim2.fromOffset(NAV_W, 200),
+	BorderSizePixel = 0,
+	Parent = root,
+})
+UI.themed(nav, { BackgroundColor3 = "panel" })
+UI.corner(nav, 30)
+local navStroke = UI.new("UIStroke", { Thickness = 1, Parent = nav })
+UI.themed(navStroke, { Color = "border" })
+
+local navScroll = UI.new("ScrollingFrame", {
+	Size = UDim2.fromScale(1, 1),
+	BackgroundTransparency = 1,
+	BorderSizePixel = 0,
+	ScrollBarThickness = 0,
+	CanvasSize = UDim2.new(0, 0, 0, 0),
+	ScrollingDirection = Enum.ScrollingDirection.Y,
+	Parent = nav,
+})
+
+local indicator = UI.new("Frame", {
+	Size = UDim2.new(1, -12, 0, TAB_H - 6),
+	Position = UDim2.new(0, 6, 0, 6),
+	BorderSizePixel = 0,
+	Visible = false,
+	Parent = navScroll,
+})
+UI.themed(indicator, { BackgroundColor3 = "accent" })
+UI.corner(indicator, 22)
+
+-- Panel (slides in from the right, left of the navbar). Size is set by UI.layout().
+local PANEL_OPEN = UDim2.new(1, -(NAV_W + MARGIN * 2), 0.5, 0)
+local PANEL_CLOSED = UDim2.new(1, 500, 0.5, 0)
+
+local panel = UI.new("Frame", {
+	Name = "Panel",
+	AnchorPoint = Vector2.new(1, 0.5),
+	Position = PANEL_CLOSED,
+	Size = UDim2.fromOffset(300, 400),
+	BorderSizePixel = 0,
+	Visible = false,
+	Parent = root,
+})
+UI.themed(panel, { BackgroundColor3 = "bg" })
+UI.corner(panel, 22)
+local panelStroke = UI.new("UIStroke", { Thickness = 1, Parent = panel })
+UI.themed(panelStroke, { Color = "border" })
+
+local titleLbl = text(panel, {
+	Position = UDim2.new(0, 18, 0, 12),
+	Size = UDim2.new(1, -76, 0, 26),
+	Text = "",
+	Font = Enum.Font.GothamBold,
+	TextSize = 22,
+	TextTruncate = Enum.TextTruncate.AtEnd,
+})
+UI.themed(titleLbl, { TextColor3 = "text" })
+
+local subLbl = text(panel, {
+	Position = UDim2.new(0, 18, 0, 40),
+	Size = UDim2.new(1, -76, 0, 18),
+	Text = "",
+	TextSize = 13,
+	TextTruncate = Enum.TextTruncate.AtEnd,
+})
+UI.themed(subLbl, { TextColor3 = "subtext" })
+
+local closeBtn = UI.new("TextButton", {
+	AnchorPoint = Vector2.new(1, 0),
+	Position = UDim2.new(1, -12, 0, 12),
+	Size = UDim2.fromOffset(42, 42),
+	Text = "×",
+	Font = Enum.Font.GothamBold,
+	TextSize = 16,
+	AutoButtonColor = false,
+	BorderSizePixel = 0,
+	Parent = panel,
+})
+UI.themed(closeBtn, { BackgroundColor3 = "panel", TextColor3 = "subtext" })
+UI.corner(closeBtn, 21)
+
+-- Search
+local searchBar = UI.new("Frame", {
+	Position = UDim2.new(0, 14, 0, 66),
+	Size = UDim2.new(1, -28, 0, 46),
+	BorderSizePixel = 0,
+	Parent = panel,
+})
+UI.themed(searchBar, { BackgroundColor3 = "panel" })
+UI.corner(searchBar, 14)
+local searchStroke = UI.new("UIStroke", { Thickness = 1, Parent = searchBar })
+UI.themed(searchStroke, { Color = "border" })
+
+local searchIcon = text(searchBar, {
+	Position = UDim2.new(0, 12, 0, 0),
+	Size = UDim2.new(0, 20, 1, 0),
+	Text = "🔍",
+	TextSize = 16,
+	TextXAlignment = Enum.TextXAlignment.Center,
+})
+
+local searchBox = UI.new("TextBox", {
+	Position = UDim2.new(0, 38, 0, 0),
+	Size = UDim2.new(1, -76, 1, 0),
+	BackgroundTransparency = 1,
+	Text = "",
+	PlaceholderText = "Search options…",
+	ClearTextOnFocus = false,
+	Font = Enum.Font.GothamMedium,
+	TextSize = 16,
+	TextXAlignment = Enum.TextXAlignment.Left,
+	Parent = searchBar,
+})
+UI.themed(searchBox, { TextColor3 = "text", PlaceholderColor3 = "subtext" })
+
+local clearBtn = UI.new("TextButton", {
+	AnchorPoint = Vector2.new(1, 0.5),
+	Position = UDim2.new(1, -8, 0.5, 0),
+	Size = UDim2.fromOffset(32, 32),
+	Text = "×",
+	Font = Enum.Font.GothamBold,
+	TextSize = 13,
+	Visible = false,
+	AutoButtonColor = false,
+	BorderSizePixel = 0,
+	Parent = searchBar,
+})
+UI.themed(clearBtn, { BackgroundColor3 = "border", TextColor3 = "text" })
+UI.corner(clearBtn, 16)
+
+-- Scrolling content
+local list = UI.new("ScrollingFrame", {
+	Position = UDim2.new(0, 0, 0, 120),
+	Size = UDim2.new(1, 0, 1, -128),
+	BackgroundTransparency = 1,
+	BorderSizePixel = 0,
+	ScrollBarThickness = 3,
+	ScrollBarImageTransparency = 0.4,
+	CanvasSize = UDim2.new(0, 0, 0, 0),
+	AutomaticCanvasSize = Enum.AutomaticSize.Y,
+	ScrollingDirection = Enum.ScrollingDirection.Y,
+	Parent = panel,
+})
+UI.themed(list, { ScrollBarImageColor3 = "accent" })
+UI.pad(list, 0, 2, 12, 14, 14)
+UI.new("UIListLayout", {
+	Padding = UDim.new(0, 8),
+	SortOrder = Enum.SortOrder.LayoutOrder,
+	Parent = list,
+})
+
+----------------------------------------------------------------------
+-- Row factory + renderers
+----------------------------------------------------------------------
+local function makeRow(height, order, idx)
+	local holder = UI.new("Frame", {
+		Size = UDim2.new(1, 0, 0, height),
+		BackgroundTransparency = 1,
+		LayoutOrder = order,
+		Parent = list,
+	})
+	local row = UI.new("CanvasGroup", {
+		Size = UDim2.fromScale(1, 1),
+		Position = UDim2.new(0, 26, 0, 0),
+		GroupTransparency = 1,
+		BorderSizePixel = 0,
+		Parent = holder,
+	})
+	UI.themed(row, { BackgroundColor3 = "panel" })
+	UI.corner(row, 14)
+	local stroke = UI.new("UIStroke", { Thickness = 1, Parent = row })
+	UI.themed(stroke, { Color = "border" })
+
+	task.delay(math.min(idx, 12) * 0.03, function()
+		if row.Parent then
+			tween(row, SMOOTH, { GroupTransparency = 0, Position = UDim2.new(0, 0, 0, 0) })
+		end
+	end)
+	return holder, row
+end
+
+local function titleBlock(row, def, sub, inset)
+	local hasSub = sub and sub ~= ""
+	local t = text(row, {
+		Position = UDim2.new(0, 14, 0, hasSub and 10 or 0),
+		Size = UDim2.new(1, -(14 + inset), hasSub and 0 or 1, hasSub and 22 or 0),
+		Text = def.name or "",
+		Font = Enum.Font.GothamBold,
+		TextSize = 15,
+		TextTruncate = Enum.TextTruncate.AtEnd,
+	})
+	UI.themed(t, { TextColor3 = "text" })
+	if hasSub then
+		local s = text(row, {
+			Position = UDim2.new(0, 14, 0, 33),
+			Size = UDim2.new(1, -(14 + inset), 0, 20),
+			Text = sub,
+			TextSize = 13,
+			TextTruncate = Enum.TextTruncate.AtEnd,
+		})
+		UI.themed(s, { TextColor3 = "subtext" })
+	end
+end
+
+-- Full-row invisible button with press feedback
+local function pressable(row, onClick)
+	local b = UI.new("TextButton", {
+		Size = UDim2.fromScale(1, 1),
+		BackgroundTransparency = 1,
+		Text = "",
+		ZIndex = 5,
+		Parent = row,
+	})
+	track(b, b.MouseButton1Down, function()
+		tween(row, QUICK, { BackgroundColor3 = C.border })
+	end)
+	local function release()
+		tween(row, QUICK, { BackgroundColor3 = C.panel })
+	end
+	track(b, b.MouseButton1Up, release)
+	track(b, b.MouseLeave, release)
+	onTap(b, onClick)
+	return b
+end
+
+local builders = {}
+
+function builders.toggle(def, sub, order, idx)
+	local holder, row = makeRow(sub ~= "" and 64 or 54, order, idx)
+	titleBlock(row, def, sub, 78)
+
+	local on = def.get() and true or false
+	local trackF = UI.new("Frame", {
+		AnchorPoint = Vector2.new(1, 0.5),
+		Position = UDim2.new(1, -14, 0.5, 0),
+		Size = UDim2.fromOffset(54, 30),
+		BackgroundColor3 = on and C.accent or C.border,
+		BorderSizePixel = 0,
+		Parent = row,
+	})
+	UI.corner(trackF, 15)
+	local knob = UI.new("Frame", {
+		AnchorPoint = Vector2.new(0, 0.5),
+		Position = on and UDim2.new(0, 27, 0.5, 0) or UDim2.new(0, 3, 0.5, 0),
+		Size = UDim2.fromOffset(24, 24),
+		BackgroundColor3 = Color3.new(1, 1, 1),
+		BorderSizePixel = 0,
+		Parent = trackF,
+	})
+	UI.corner(knob, 12)
+
+	pressable(row, function()
+		on = not on
+		def.set(on)
+		tween(trackF, QUICK, { BackgroundColor3 = on and C.accent or C.border })
+		tween(knob, SPRING, { Position = on and UDim2.new(0, 27, 0.5, 0) or UDim2.new(0, 3, 0.5, 0) })
+	end)
+end
+
+function builders.button(def, sub, order, idx)
+	local holder, row = makeRow(sub ~= "" and 64 or 54, order, idx)
+	titleBlock(row, def, sub, 44)
+	local arrow = text(row, {
+		AnchorPoint = Vector2.new(1, 0.5),
+		Position = UDim2.new(1, -14, 0.5, 0),
+		Size = UDim2.fromOffset(24, 28),
+		Text = def.glyph or "›",
+		Font = Enum.Font.GothamBold,
+		TextSize = 26,
+		TextXAlignment = Enum.TextXAlignment.Center,
+	})
+	UI.themed(arrow, { TextColor3 = "accent" })
+	pressable(row, function()
+		if def.run then
+			def.run()
+		end
+	end)
+end
+
+function builders.slider(def, sub, order, idx)
+	local holder, row = makeRow(84, order, idx)
+	titleBlock(row, def, nil, 96)
+	local min, max, step = def.min, def.max, def.step or 1
+	local fmt = def.format or function(v)
+		return tostring(v)
+	end
+	local value = math.clamp(def.get(), min, max)
+
+	local valLbl = text(row, {
+		AnchorPoint = Vector2.new(1, 0),
+		Position = UDim2.new(1, -14, 0, 14),
+		Size = UDim2.fromOffset(90, 22),
+		Text = fmt(value),
+		Font = Enum.Font.GothamBold,
+		TextSize = 15,
+		TextXAlignment = Enum.TextXAlignment.Right,
+	})
+	UI.themed(valLbl, { TextColor3 = "accent" })
+
+	local hit = UI.new("TextButton", {
+		Position = UDim2.new(0, 14, 0, 40),
+		Size = UDim2.new(1, -28, 0, 36),
+		BackgroundTransparency = 1,
+		Text = "",
+		Parent = row,
+	})
+	local bar = UI.new("Frame", {
+		AnchorPoint = Vector2.new(0, 0.5),
+		Position = UDim2.new(0, 0, 0.5, 0),
+		Size = UDim2.new(1, 0, 0, 8),
+		BackgroundColor3 = C.border,
+		BorderSizePixel = 0,
+		Parent = hit,
+	})
+	UI.corner(bar, 4)
+	local fill = UI.new("Frame", {
+		Size = UDim2.new(0, 0, 1, 0),
+		BackgroundColor3 = C.accent,
+		BorderSizePixel = 0,
+		Parent = bar,
+	})
+	UI.corner(fill, 4)
+	local knob = UI.new("Frame", {
+		AnchorPoint = Vector2.new(0.5, 0.5),
+		Size = UDim2.fromOffset(24, 24),
+		BackgroundColor3 = Color3.new(1, 1, 1),
+		BorderSizePixel = 0,
+		Parent = bar,
+	})
+	UI.corner(knob, 12)
+
+	local function visual(v, animate)
+		local a = max > min and math.clamp((v - min) / (max - min), 0, 1) or 0
+		local info = animate and QUICK or TweenInfo.new(0)
+		tween(fill, info, { Size = UDim2.new(a, 0, 1, 0) })
+		tween(knob, info, { Position = UDim2.new(a, 0, 0.5, 0) })
+	end
+	visual(value, false)
+
+	local dragging = false
+	local function applyX(x)
+		local w = hit.AbsoluteSize.X
+		if w <= 0 then
+			return
+		end
+		local a = math.clamp((x - hit.AbsolutePosition.X) / w, 0, 1)
+		local v = min + (max - min) * a
+		v = math.floor(v / step + 0.5) * step
+		v = tonumber(string.format("%.3f", math.clamp(v, min, max)))
+		if v ~= value then
+			value = v
+			valLbl.Text = fmt(v)
+			if not def.deferred then
+				def.set(v)
+			end
+		end
+		visual(value, true)
+	end
+
+	track(hit, hit.InputBegan, function(input)
+		if input.UserInputType == Enum.UserInputType.MouseButton1
+			or input.UserInputType == Enum.UserInputType.Touch then
+			dragging = true
+			list.ScrollingEnabled = false
+			tween(knob, QUICK, { Size = UDim2.fromOffset(30, 30) })
+			applyX(input.Position.X)
+		end
+	end)
+	track(row, UserInputService.InputChanged, function(input)
+		if dragging and (input.UserInputType == Enum.UserInputType.MouseMovement
+			or input.UserInputType == Enum.UserInputType.Touch) then
+			applyX(input.Position.X)
+		end
+	end)
+	track(row, UserInputService.InputEnded, function(input)
+		if dragging and (input.UserInputType == Enum.UserInputType.MouseButton1
+			or input.UserInputType == Enum.UserInputType.Touch) then
+			dragging = false
+			list.ScrollingEnabled = true
+			tween(knob, SPRING, { Size = UDim2.fromOffset(24, 24) })
+			if def.deferred then
+				def.set(value)
+			end
+		end
+	end)
+end
+
+function builders.choice(def, sub, order, idx)
+	local holder, row = makeRow(104, order, idx)
+	titleBlock(row, def, sub ~= "" and sub or nil, 14)
+	local scroller = UI.new("ScrollingFrame", {
+		Position = UDim2.new(0, 14, 0, 56),
+		Size = UDim2.new(1, -28, 0, 38),
+		BackgroundTransparency = 1,
+		BorderSizePixel = 0,
+		ScrollBarThickness = 0,
+		CanvasSize = UDim2.new(),
+		AutomaticCanvasSize = Enum.AutomaticSize.X,
+		ScrollingDirection = Enum.ScrollingDirection.X,
+		Parent = row,
+	})
+	UI.new("UIListLayout", {
+		FillDirection = Enum.FillDirection.Horizontal,
+		Padding = UDim.new(0, 6),
+		VerticalAlignment = Enum.VerticalAlignment.Center,
+		Parent = scroller,
+	})
+	local chips = {}
+	local current = def.get()
+	local function paint()
+		for opt, chip in pairs(chips) do
+			local sel = opt == current
+			tween(chip, QUICK, {
+				BackgroundColor3 = sel and C.accent or C.border,
+				TextColor3 = sel and Color3.new(1, 1, 1) or C.subtext,
+			})
+		end
+	end
+	for _, opt in ipairs(def.options) do
+		local chip = UI.new("TextButton", {
+			AutomaticSize = Enum.AutomaticSize.X,
+			Size = UDim2.new(0, 0, 0, 36),
+			Text = tostring(opt),
+			Font = Enum.Font.GothamBold,
+			TextSize = 14,
+			AutoButtonColor = false,
+			BackgroundColor3 = C.border,
+			TextColor3 = C.subtext,
+			BorderSizePixel = 0,
+			Parent = scroller,
+		})
+		UI.corner(chip, 18)
+		UI.pad(chip, 0, 0, 0, 16, 16)
+		chips[opt] = chip
+		track(chip, chip.Activated, function()
+			current = opt
+			paint()
+			def.set(opt)
+		end)
+	end
+	for opt, chip in pairs(chips) do
+		local sel = opt == current
+		chip.BackgroundColor3 = sel and C.accent or C.border
+		chip.TextColor3 = sel and Color3.new(1, 1, 1) or C.subtext
+	end
+end
+
+local liveActions = {}
+
+local function paintAction(entry)
+	local txt = entry.act.text
+	if type(txt) == "function" then
+		txt = txt()
+	end
+	local active = entry.act.active and entry.act.active() or false
+	entry.btn.Text = txt
+	tween(entry.btn, QUICK, {
+		BackgroundColor3 = active and C.accent or C.border,
+		TextColor3 = active and Color3.new(1, 1, 1) or C.text,
+	})
+end
+
+function builders.actions(def, sub, order, idx)
+	local holder, row = makeRow(64, order, idx)
+	local inset = #def.actions * 66 + 14
+	titleBlock(row, def, sub, inset)
+	for i, act in ipairs(def.actions) do
+		local b = UI.new("TextButton", {
+			AnchorPoint = Vector2.new(1, 0.5),
+			Position = UDim2.new(1, -(14 + (#def.actions - i) * 66), 0.5, 0),
+			Size = UDim2.fromOffset(58, 40),
+			Font = Enum.Font.GothamBold,
+			TextSize = 14,
+			Text = "",
+			AutoButtonColor = false,
+			BackgroundColor3 = C.border,
+			TextColor3 = C.text,
+			BorderSizePixel = 0,
+			Parent = row,
+		})
+		UI.corner(b, 12)
+		local entry = { btn = b, act = act }
+		liveActions[#liveActions + 1] = entry
+		paintAction(entry)
+		b.BackgroundColor3 = (act.active and act.active()) and C.accent or C.border
+		onTap(b, function()
+			act.run()
+			for _, e in ipairs(liveActions) do
+				if e.btn.Parent then
+					paintAction(e)
+				end
+			end
+		end)
+	end
+end
+
+function builders.label(def, sub, order, idx)
+	local lines = def.text
+	if type(lines) == "function" then
+		lines = lines()
+	end
+	local holder, row = makeRow(46, order, idx)
+	local t = text(row, {
+		Position = UDim2.new(0, 14, 0, 0),
+		Size = UDim2.new(1, -28, 1, 0),
+		Text = tostring(lines),
+		TextSize = 14,
+		TextTruncate = Enum.TextTruncate.AtEnd,
+	})
+	UI.themed(t, { TextColor3 = "subtext" })
+end
+
+function builders.section(def, sub, order)
+	local holder = UI.new("Frame", {
+		Size = UDim2.new(1, 0, 0, 28),
+		BackgroundTransparency = 1,
+		LayoutOrder = order,
+		Parent = list,
+	})
+	local t = text(holder, {
+		Position = UDim2.new(0, 4, 0, 6),
+		Size = UDim2.new(1, -8, 1, -6),
+		Text = string.upper(def.name or ""),
+		Font = Enum.Font.GothamBold,
+		TextSize = 12,
+	})
+	UI.themed(t, { TextColor3 = "accent" })
+end
+
+----------------------------------------------------------------------
+-- Pages, selection and search
+----------------------------------------------------------------------
+local pages = {}
+local pageById = {}
+local tabs = {}
+local current = nil
+local isOpen = false
+local query = ""
+local openToken = 0
+
+local function resolve(page)
+	local items = page.items
+	if type(items) == "function" then
+		local ok, res = pcall(items)
+		items = ok and res or {}
+	end
+	return items or {}
+end
+
+local function clearList()
+	table.clear(liveActions)
+	list.ScrollingEnabled = true
+	for _, child in ipairs(list:GetChildren()) do
+		if child:IsA("GuiObject") then
+			child:Destroy()
+		end
+	end
+	list.CanvasPosition = Vector2.new(0, 0)
+end
+
+local function matches(def, page, words)
+	if def.type == "section" or def.type == "label" then
+		return false
+	end
+	local hay = string.lower((def.name or "") .. " " .. (def.desc or "") .. " " .. (def.keywords or "") .. " " .. page.title)
+	for _, w in ipairs(words) do
+		if not string.find(hay, w, 1, true) then
+			return false
+		end
+	end
+	return true
+end
+
+local function build(def, sub, order, idx)
+	local fn = builders[def.type]
+	if not fn then
+		return false
+	end
+	local ok, err = pcall(fn, def, sub or "", order, idx)
+	if not ok then
+		warn("[ui] failed to build '" .. tostring(def.name) .. "': " .. tostring(err))
+	end
+	return ok
+end
+
+function UI.refresh()
+	clearList()
+	local page = pageById[current]
+	local order = 0
+
+	if query ~= "" then
+		local words = {}
+		for w in string.gmatch(query, "%S+") do
+			words[#words + 1] = w
+		end
+		local n = 0
+		for _, p in ipairs(pages) do
+			for _, def in ipairs(resolve(p)) do
+				if matches(def, p, words) then
+					n += 1
+					order += 1
+					local sub = p.title .. (def.desc and (" · " .. def.desc) or "")
+					build(def, sub, order, n)
+				end
+			end
+		end
+		titleLbl.Text = "Search"
+		subLbl.Text = n .. (n == 1 and " result" or " results")
+		if n == 0 then
+			builders.label({ text = "Nothing matches “" .. query .. "”" }, "", 1, 1)
+		end
+		return
+	end
+
+	if not page then
+		return
+	end
+	titleLbl.Text = page.title
+	subLbl.Text = page.subtitle or ""
+	local n = 0
+	for _, def in ipairs(resolve(page)) do
+		order += 1
+		n += 1
+		build(def, def.desc, order, n)
+	end
+end
+
+local function moveIndicator(i, animate)
+	indicator.Visible = true
+	local pos = UDim2.new(0, 6, 0, 6 + (i - 1) * TAB_H)
+	if animate then
+		tween(indicator, SPRING, { Position = pos })
+	else
+		indicator.Position = pos
+	end
+end
+
+local function setOpen(open)
+	if open == isOpen then
+		return
+	end
+	isOpen = open
+	openToken += 1
+	local token = openToken
+	if open then
+		panel.Visible = true
+		tween(panel, SMOOTH, { Position = PANEL_OPEN })
+	else
+		searchBox:ReleaseFocus()
+		local t = tween(panel, TweenInfo.new(0.28, Enum.EasingStyle.Quint, Enum.EasingDirection.In), { Position = PANEL_CLOSED })
+		t.Completed:Connect(function()
+			if token == openToken then
+				panel.Visible = false
+			end
+		end)
+	end
+end
+
+local function paintTabs()
+	for id, tab in pairs(tabs) do
+		local active = id == current and isOpen
+		tween(tab.icon, QUICK, { TextColor3 = active and Color3.new(1, 1, 1) or C.subtext })
+	end
+end
+
+function UI.close()
+	setOpen(false)
+	paintTabs()
+end
+
+function UI.select(id)
+	if not pageById[id] then
+		return
+	end
+	if isOpen and current == id then
+		UI.close()
+		return
+	end
+	local changed = current ~= id
+	current = id
+	for i, p in ipairs(pages) do
+		if p.id == id then
+			moveIndicator(i, true)
+		end
+	end
+	if changed or not isOpen then
+		UI.refresh()
+	end
+	setOpen(true)
+	paintTabs()
+end
+
+function UI.currentPage()
+	return isOpen and current or nil
+end
+
+function UI.isSearching()
+	return query ~= ""
+end
+
+function UI.registerPage(def)
+	pages[#pages + 1] = def
+	pageById[def.id] = def
+	local i = #pages
+
+	local btn = UI.new("TextButton", {
+		Position = UDim2.new(0, 6, 0, 6 + (i - 1) * TAB_H),
+		Size = UDim2.new(1, -12, 0, TAB_H - 6),
+		BackgroundTransparency = 1,
+		Text = "",
+		Parent = navScroll,
+	})
+	local icon = text(btn, {
+		Size = UDim2.fromScale(1, 1),
+		Text = def.icon or "•",
+		Font = Enum.Font.GothamBold,
+		TextSize = 24,
+		TextXAlignment = Enum.TextXAlignment.Center,
+		TextColor3 = C.subtext,
+	})
+	local scale = UI.new("UIScale", { Parent = icon })
+	track(btn, btn.MouseButton1Down, function()
+		tween(scale, QUICK, { Scale = 0.8 })
+	end)
+	local function release()
+		tween(scale, SPRING, { Scale = 1 })
+	end
+	track(btn, btn.MouseButton1Up, release)
+	track(btn, btn.MouseLeave, release)
+	track(btn, btn.Activated, function()
+		UI.select(def.id)
+	end)
+	tabs[def.id] = { button = btn, icon = icon }
+
+	navScroll.CanvasSize = UDim2.new(0, 0, 0, #pages * TAB_H + 12)
+	UI.layout()
+end
+
+-- Search wiring
+local searchToken = 0
+ctx.bind(searchBox:GetPropertyChangedSignal("Text"), function()
+	searchToken += 1
+	local t = searchToken
+	clearBtn.Visible = searchBox.Text ~= ""
+	task.delay(0.12, function()
+		if t == searchToken then
+			query = string.lower((searchBox.Text:gsub("^%s+", ""):gsub("%s+$", "")))
+			UI.refresh()
+		end
+	end)
+end)
+
+ctx.bind(searchBox.Focused, function()
+	tween(searchStroke, QUICK, { Color = C.accent })
+end)
+ctx.bind(searchBox.FocusLost, function()
+	tween(searchStroke, QUICK, { Color = C.border })
+end)
+ctx.bind(clearBtn.Activated, function()
+	searchBox.Text = ""
+end)
+ctx.bind(closeBtn.Activated, function()
+	UI.close()
+end)
+
+-- Desktop shortcut: RightShift toggles the panel
+ctx.bind(UserInputService.InputBegan, function(input, processed)
+	if processed or input.KeyCode ~= Enum.KeyCode.RightShift then
+		return
+	end
+	if isOpen then
+		UI.close()
+	elseif pages[1] then
+		UI.select(current or pages[1].id)
+	end
+end)
+
+----------------------------------------------------------------------
+-- Toasts
+----------------------------------------------------------------------
+local toastHolder = UI.new("Frame", {
+	Name = "ToastHolder",
+	AnchorPoint = Vector2.new(0.5, 0),
+	Position = UDim2.new(0.5, 0, 0, 10),
+	Size = UDim2.new(0, 280, 0, 240),
+	BackgroundTransparency = 1,
+	Parent = root,
+})
+UI.new("UIListLayout", {
+	Padding = UDim.new(0, 6),
+	HorizontalAlignment = Enum.HorizontalAlignment.Center,
+	SortOrder = Enum.SortOrder.LayoutOrder,
+	Parent = toastHolder,
+})
+
+local toastCount = 0
+function UI.notify(title, message, duration)
+	local life = duration or 2.5
+	toastCount += 1
+
+	local oldest
+	for _, child in ipairs(toastHolder:GetChildren()) do
+		if child:IsA("Frame") and (not oldest or child.LayoutOrder < oldest.LayoutOrder) then
+			oldest = child
+		end
+	end
+	if oldest and #toastHolder:GetChildren() > 4 then
+		oldest:Destroy()
+	end
+
+	local holder = UI.new("Frame", {
+		Size = UDim2.new(1, 0, 0, 58),
+		BackgroundTransparency = 1,
+		LayoutOrder = toastCount,
+		Parent = toastHolder,
+	})
+	local toast = UI.new("CanvasGroup", {
+		Size = UDim2.fromScale(1, 1),
+		Position = UDim2.new(0, 0, 0, -24),
+		GroupTransparency = 1,
+		BackgroundColor3 = C.panel,
+		BorderSizePixel = 0,
+		Parent = holder,
+	})
+	UI.corner(toast, 14)
+	UI.new("UIStroke", { Color = C.border, Thickness = 1, Parent = toast })
+	UI.new("Frame", {
+		Size = UDim2.new(0, 4, 1, 0),
+		BackgroundColor3 = C.accent,
+		BorderSizePixel = 0,
+		Parent = toast,
+	})
+	text(toast, {
+		Position = UDim2.new(0, 16, 0, 8),
+		Size = UDim2.new(1, -28, 0, 20),
+		Text = title or "Notice",
+		Font = Enum.Font.GothamBold,
+		TextSize = 15,
+		TextColor3 = C.text,
+		TextTruncate = Enum.TextTruncate.AtEnd,
+	})
+	text(toast, {
+		Position = UDim2.new(0, 16, 0, 30),
+		Size = UDim2.new(1, -28, 0, 20),
+		Text = message or "",
+		TextSize = 13,
+		TextColor3 = C.subtext,
+		TextTruncate = Enum.TextTruncate.AtEnd,
+	})
+
+	tween(toast, SMOOTH, { GroupTransparency = 0, Position = UDim2.new(0, 0, 0, 0) })
+	task.delay(life, function()
+		if toast.Parent then
+			local t = tween(toast, QUICK, { GroupTransparency = 1, Position = UDim2.new(0, 0, 0, -16) })
+			t.Completed:Connect(function()
+				if holder.Parent then
+					holder:Destroy()
+				end
+			end)
+		end
+	end)
+end
+
+----------------------------------------------------------------------
+-- Responsive layout, UI scale and device preview
+----------------------------------------------------------------------
+local isOpenRef = function()
+	return isOpen
+end
+
+function UI.layout()
+	local scale = math.clamp(tonumber(ctx.cfg.uiScale) or 1, 0.6, 1.6)
+	uiScale.Scale = scale
+	root.Size = UDim2.fromScale(1 / scale, 1 / scale)
+
+	local abs = stage.AbsoluteSize
+	if abs.X < 50 or abs.Y < 50 then
+		local cam = workspace.CurrentCamera
+		abs = cam and cam.ViewportSize or Vector2.new(800, 600)
+	end
+	local w, h = abs.X / scale, abs.Y / scale
+
+	-- Panel fills the space left of the navbar (up to 460px on big screens).
+	local avail = w - NAV_W - MARGIN * 3
+	local pw = math.max(120, math.min(avail, 460)) * math.clamp(tonumber(ctx.cfg.panelW) or 1, 0.5, 1)
+	local ph = math.max(200, h - MARGIN * 2) * math.clamp(tonumber(ctx.cfg.panelH) or 1, 0.5, 1)
+	ph = math.min(ph, 640)
+	panel.Size = UDim2.fromOffset(math.floor(pw), math.floor(ph))
+	PANEL_CLOSED = UDim2.new(1, math.floor(pw) + 60, 0.5, 0)
+	panel.Position = isOpenRef() and PANEL_OPEN or PANEL_CLOSED
+
+	local contentH = #pages * TAB_H + 12
+	nav.Size = UDim2.fromOffset(NAV_W, math.max(80, math.min(contentH, h - MARGIN * 2)))
+	toastHolder.Size = UDim2.fromOffset(math.min(300, w - 24), 240)
+end
+
+-- size = Vector2 to preview that device size inside the screen, nil for full screen
+function UI.setPreviewSize(size)
+	if size then
+		stage.Size = UDim2.fromOffset(size.X, size.Y)
+		stage.ClipsDescendants = true
+		stage.BackgroundTransparency = 0.35
+		stage.BackgroundColor3 = Color3.fromRGB(8, 8, 10)
+		stageStroke.Enabled = true
+	else
+		stage.Size = UDim2.fromScale(1, 1)
+		stage.ClipsDescendants = false
+		stage.BackgroundTransparency = 1
+		stageStroke.Enabled = false
+	end
+	task.defer(UI.layout)
+end
+
+function UI.getLogicalSize()
+	local s = uiScale.Scale
+	return stage.AbsoluteSize / s
+end
+
+ctx.bind(stage:GetPropertyChangedSignal("AbsoluteSize"), function()
+	UI.layout()
+end)
+if ctx.previewSize then
+	UI.setPreviewSize(ctx.previewSize)
+end
+UI.layout()
+
+----------------------------------------------------------------------
+-- Theme + lifecycle
+----------------------------------------------------------------------
+if ctx.config and ctx.config.onThemeChanged then
+	ctx.config.onThemeChanged(function()
+		local alive = {}
+		for _, e in ipairs(themed) do
+			local inst, map = e[1], e[2]
+			if inst.Parent then
+				local goal = {}
+				for prop, key in pairs(map) do
+					goal[prop] = C[key]
+				end
+				tween(inst, TweenInfo.new(0.3), goal)
+				alive[#alive + 1] = e
+			end
+		end
+		themed = alive
+		if screenGui.Parent then
+			paintTabs()
+			UI.refresh()
+		end
+	end)
+end
+
+UI.screenGui = screenGui
+UI.panel = panel
+ctx.ui = UI
+
+ctx.onCleanup(function()
+	if screenGui and screenGui.Parent then
+		screenGui:Destroy()
+	end
+end)
+
+return UI
+
+end
+]]></ProtectedString></Properties></Item><Item class="ModuleScript" referent="RBX16"><Properties><string name="Name">features</string><ProtectedString name="Source"><![CDATA[return function(...)
+-- Features module: movement/world state, player helpers, server helpers, and loops.
+local ctx = ...
+assert(type(ctx) == "table", "modules/features.lua expected context table")
+
+local Players = ctx.services.Players
+local RunService = ctx.services.RunService
+local UserInputService = ctx.services.UserInputService
+local HttpService = ctx.services.HttpService
+local LP = ctx.LP
+
+local S = {
+	fly = false,
+	noclip = false,
+	infjump = false,
+	clicktp = false,
+}
+
+local F = {
+	ws = ctx.cfg.ws or 16,
+	jp = ctx.cfg.jp or 50,
+	flySpeed = ctx.cfg.flySpeed or 60,
+	grav = workspace.Gravity,
+	fov = workspace.CurrentCamera and workspace.CurrentCamera.FieldOfView or 70,
+}
+
+local function getChar()
+	return LP.Character
+end
+
+local function getHumanoid()
+	local char = getChar()
+	return char and char:FindFirstChildOfClass("Humanoid")
+end
+
+local function getRoot()
+	local char = getChar()
+	return char and char:FindFirstChild("HumanoidRootPart")
+end
+
+local function findPlayer(query)
+	if not query or query == "" then
+		return nil
+	end
+	local q = string.lower(query)
+	for _, plr in ipairs(Players:GetPlayers()) do
+		if string.find(string.lower(plr.Name), q, 1, true)
+			or string.find(string.lower(plr.DisplayName), q, 1, true) then
+			return plr
+		end
+	end
+	return nil
+end
+
+local function asPlayer(target)
+	if typeof(target) == "Instance" or type(target) == "table" then
+		return target
+	end
+	return findPlayer(target)
+end
+
+local function gotoPlayer(target)
+	local plr = asPlayer(target)
+	if not plr or not plr.Character then
+		ctx.notify("Teleport", "Player not found.", 2)
+		return
+	end
+	local myRoot = getRoot()
+	local theirRoot = plr.Character:FindFirstChild("HumanoidRootPart")
+	if myRoot and theirRoot then
+		myRoot.CFrame = theirRoot.CFrame + Vector3.new(0, 3, 0)
+	end
+end
+
+local function viewPlayer(target)
+	local plr = target ~= nil and asPlayer(target) or nil
+	local cam = workspace.CurrentCamera
+	if not cam then
+		return
+	end
+	local hum = plr and plr.Character and plr.Character:FindFirstChildOfClass("Humanoid")
+	if hum then
+		cam.CameraSubject = hum
+		F.viewing = plr
+	else
+		cam.CameraSubject = getHumanoid()
+		F.viewing = nil
+	end
+end
+
+local function isViewing(plr)
+	return F.viewing ~= nil and F.viewing == plr
+end
+
+-- Stop viewing automatically when the viewed player leaves or respawns away
+ctx.bind(Players.PlayerRemoving, function(plr)
+	if F.viewing == plr then
+		viewPlayer(nil)
+	end
+end)
+ctx.bind(LP.CharacterAdded, function()
+	F.viewing = nil
+end)
+
+local function fetchServers(limit)
+	local url = string.format(
+		"https://games.roblox.com/v1/games/%d/servers/Public?sortOrder=Asc&limit=%d",
+		game.PlaceId,
+		limit or 25
+	)
+	local ok, raw = pcall(game.HttpGet, game, url)
+	if not ok then
+		return {}
+	end
+	local okJson, data = pcall(HttpService.JSONDecode, HttpService, raw)
+	if not okJson or type(data) ~= "table" then
+		return {}
+	end
+	return data.data or {}
+end
+
+local function joinServer(jobId)
+	local TeleportService = game:GetService("TeleportService")
+	TeleportService:TeleportToPlaceInstance(game.PlaceId, jobId, LP)
+end
+
+local function hop()
+	local servers = fetchServers(50)
+	for _, s in ipairs(servers) do
+		if s.id ~= game.JobId and s.playing < s.maxPlayers then
+			joinServer(s.id)
+			return
+		end
+	end
+	ctx.notify("Server Hop", "No open servers found.", 2.5)
+end
+
+local function rejoin()
+	local TeleportService = game:GetService("TeleportService")
+	if #Players:GetPlayers() <= 1 then
+		TeleportService:Teleport(game.PlaceId, LP)
+	else
+		TeleportService:TeleportToPlaceInstance(game.PlaceId, game.JobId, LP)
+	end
+end
+
+local function setFov(v)
+	F.fov = v
+	if workspace.CurrentCamera then
+		workspace.CurrentCamera.FieldOfView = v
+	end
+end
+
+local function setGravity(v)
+	F.grav = v
+	workspace.Gravity = v
+end
+
+-- Infinite jump
+ctx.bind(UserInputService.JumpRequest, function()
+	if S.infjump then
+		local hum = getHumanoid()
+		if hum then
+			hum:ChangeState(Enum.HumanoidStateType.Jumping)
+		end
+	end
+end)
+
+-- Click / tap teleport: gives the player a "Click TP" tool (works with touch: equip it, then tap).
+local mouse = LP:GetMouse()
+local clickTool
+
+local function removeClickTool()
+	if clickTool then
+		clickTool:Destroy()
+		clickTool = nil
+	end
+end
+
+local function giveClickTool()
+	removeClickTool()
+	local backpack = LP:FindFirstChildOfClass("Backpack") or LP:WaitForChild("Backpack", 5)
+	if not backpack then
+		return
+	end
+	local tool = Instance.new("Tool")
+	tool.Name = "Click TP"
+	tool.ToolTip = "Equip, then tap the world to teleport"
+	tool.RequiresHandle = false
+	tool.CanBeDropped = false
+	tool.Activated:Connect(function()
+		local root = getRoot()
+		local hit = mouse.Hit
+		if root and hit then
+			root.CFrame = CFrame.new(hit.Position + Vector3.new(0, 3, 0))
+		end
+	end)
+	tool.Parent = backpack
+	clickTool = tool
+end
+
+local function setClickTp(on)
+	S.clicktp = on
+	if on then
+		giveClickTool()
+		ctx.notify("Click TP", "Tool added to your backpack. Equip it, then tap.", 3)
+	else
+		removeClickTool()
+	end
+end
+
+ctx.bind(LP.CharacterAdded, function()
+	if S.clicktp then
+		task.wait(0.5)
+		giveClickTool()
+	end
+end)
+ctx.onCleanup(removeClickTool)
+
+-- Main loop for persistent humanoid / noclip state
+ctx.bind(RunService.Stepped, function()
+	local hum = getHumanoid()
+	if hum then
+		hum.WalkSpeed = F.ws
+		hum.JumpPower = F.jp
+	end
+	if S.fly then
+		local root, cam = getRoot(), workspace.CurrentCamera
+		if root and hum and cam then
+			local move = hum.MoveDirection
+			local look = cam.CFrame.LookVector
+			local flat = Vector3.new(look.X, 0, look.Z)
+			local forward = (flat.Magnitude > 0 and move.Magnitude > 0) and move:Dot(flat.Unit) or 0
+			root.AssemblyLinearVelocity = move * F.flySpeed + Vector3.new(0, look.Y * forward * F.flySpeed, 0)
+		end
+	end
+	if S.noclip then
+		local char = getChar()
+		if char then
+			for _, part in ipairs(char:GetDescendants()) do
+				if part:IsA("BasePart") then
+					part.CanCollide = false
+				end
+			end
+		end
+	end
+end)
+
+local Features = {
+	S = S,
+	F = F,
+	getChar = getChar,
+	getHumanoid = getHumanoid,
+	getRoot = getRoot,
+	findPlayer = findPlayer,
+	gotoPlayer = gotoPlayer,
+	viewPlayer = viewPlayer,
+	fetchServers = fetchServers,
+	joinServer = joinServer,
+	hop = hop,
+	isViewing = isViewing,
+	setClickTp = setClickTp,
+	rejoin = rejoin,
+	setFov = setFov,
+	setGravity = setGravity,
+}
+
+ctx.S = S
+ctx.F = F
+ctx.features = Features
+return Features
+end
+]]></ProtectedString></Properties></Item><Item class="ModuleScript" referent="RBX17"><Properties><string name="Name">pages</string><ProtectedString name="Source"><![CDATA[return function(...)
+-- Pages module: declares every navbar page and its searchable options.
+local ctx = ...
+assert(type(ctx) == "table", "modules/pages.lua expected context table")
+
+local UI = ctx.ui
+local Players = ctx.services.Players
+local LP = ctx.LP
+local cfg = ctx.cfg
+
+local function toggleOf(name, desc, key, extra)
+	return {
+		type = "toggle",
+		name = name,
+		desc = desc,
+		keywords = extra,
+		get = function()
+			return ctx.S[key]
+		end,
+		set = function(v)
+			ctx.S[key] = v
+		end,
+	}
+end
+
+local function sliderOf(name, desc, opts)
+	opts.type = "slider"
+	opts.name = name
+	opts.desc = desc
+	return opts
+end
+
+local function playerItems()
+	local items = { { type = "section", name = "In server" } }
+	local others = {}
+	for _, plr in ipairs(Players:GetPlayers()) do
+		if plr ~= LP then
+			others[#others + 1] = plr
+		end
+	end
+	-- Optional extra entries (e.g. test bots from the test place): { Name, DisplayName, Character }
+	for _, extra in ipairs(ctx.extraPlayers or {}) do
+		others[#others + 1] = extra
+	end
+	table.sort(others, function(a, b)
+		return a.DisplayName:lower() < b.DisplayName:lower()
+	end)
+	for _, plr in ipairs(others) do
+		items[#items + 1] = {
+			type = "actions",
+			name = plr.DisplayName,
+			desc = "@" .. plr.Name,
+			keywords = "player teleport view spectate",
+			actions = {
+				{ text = "TP", run = function() ctx.features.gotoPlayer(plr) end },
+				{
+					-- Flips to "Stop" while this player is being viewed
+					text = function()
+						return ctx.features.isViewing(plr) and "Stop" or "View"
+					end,
+					active = function()
+						return ctx.features.isViewing(plr)
+					end,
+					run = function()
+						if ctx.features.isViewing(plr) then
+							ctx.features.viewPlayer(nil)
+						else
+							ctx.features.viewPlayer(plr)
+						end
+					end,
+				},
+			},
+		}
+	end
+	if #others == 0 then
+		items[#items + 1] = { type = "label", text = "No other players here." }
+	end
+	return items
+end
+
+local function themeNames()
+	local names = {}
+	for name in pairs(ctx.config.THEMES) do
+		names[#names + 1] = name
+	end
+	table.sort(names)
+	return names
+end
+
+UI.registerPage({
+	id = "home",
+	icon = "⌂",
+	title = "Home",
+	subtitle = "Quick actions",
+	items = function()
+		return {
+			{ type = "section", name = "Toggles" },
+			toggleOf("Fly", "Fly where the camera looks", "fly", "flight"),
+			toggleOf("Noclip", "Walk through walls", "noclip", "collide clip"),
+			toggleOf("Infinite jump", "Jump again in mid-air", "infjump", "jump"),
+			{ type = "section", name = "Actions" },
+			{ type = "button", name = "Server hop", desc = "Join a different public server", keywords = "server", run = function() ctx.features.hop() end },
+			{ type = "button", name = "Rejoin", desc = "Reconnect to this server", keywords = "server reconnect", run = function() ctx.features.rejoin() end },
+			{
+				type = "button",
+				name = "Save config",
+				desc = "Write settings to disk",
+				keywords = "settings",
+				run = function()
+					local ok = ctx.config.save()
+					ctx.notify("Config", ok and "Saved." or "writefile unavailable.", 2)
+				end,
+			},
+		}
+	end,
+})
+
+UI.registerPage({
+	id = "player",
+	icon = "🏃",
+	title = "Player",
+	subtitle = "Movement and physics",
+	items = function()
+		return {
+			{ type = "section", name = "Movement" },
+			sliderOf("Walk speed", "Default is 16", {
+				min = 0, max = 200, step = 1,
+				get = function() return ctx.F.ws end,
+				set = function(v) ctx.F.ws = v cfg.ws = v end,
+			}),
+			sliderOf("Jump power", "Default is 50", {
+				min = 0, max = 300, step = 1,
+				get = function() return ctx.F.jp end,
+				set = function(v) ctx.F.jp = v cfg.jp = v end,
+			}),
+			sliderOf("Fly speed", "Used while Fly is on", {
+				min = 10, max = 300, step = 5,
+				get = function() return ctx.F.flySpeed end,
+				set = function(v) ctx.F.flySpeed = v cfg.flySpeed = v end,
+			}),
+			{ type = "section", name = "Abilities" },
+			toggleOf("Fly", "Fly where the camera looks", "fly", "flight"),
+			toggleOf("Noclip", "Walk through walls", "noclip", "collide clip"),
+			toggleOf("Infinite jump", "Jump again in mid-air", "infjump", "jump"),
+			{
+				type = "toggle",
+				name = "Click teleport",
+				desc = "Adds a Click TP tool: equip it, then tap",
+				keywords = "tap mouse tool",
+				get = function() return ctx.S.clicktp end,
+				set = function(v) ctx.features.setClickTp(v) end,
+			},
+		}
+	end,
+})
+
+UI.registerPage({
+	id = "players",
+	icon = "👥",
+	title = "Players",
+	subtitle = "Teleport and spectate",
+	items = playerItems,
+})
+
+UI.registerPage({
+	id = "world",
+	icon = "🌍",
+	title = "World",
+	subtitle = "Camera and gravity",
+	items = function()
+		return {
+			sliderOf("Field of view", "Default is 70", {
+				min = 30, max = 120, step = 1,
+				format = function(v) return v .. "°" end,
+				get = function() return ctx.F.fov end,
+				set = function(v) ctx.features.setFov(v) end,
+			}),
+			sliderOf("Gravity", "Default is 196.2", {
+				min = 0, max = 400, step = 2,
+				get = function() return math.floor(ctx.F.grav + 0.5) end,
+				set = function(v) ctx.features.setGravity(v) end,
+			}),
+			{ type = "button", name = "Reset gravity", desc = "Back to 196.2", keywords = "world", run = function() ctx.features.setGravity(196.2) end },
+		}
+	end,
+})
+
+UI.registerPage({
+	id = "server",
+	icon = "🛰",
+	title = "Server",
+	subtitle = "Current session",
+	items = function()
+		return {
+			{ type = "label", text = "Players: " .. #Players:GetPlayers() .. " / " .. Players.MaxPlayers },
+			{ type = "label", text = "Place ID: " .. game.PlaceId },
+			{ type = "button", name = "Server hop", desc = "Join a different public server", run = function() ctx.features.hop() end },
+			{ type = "button", name = "Rejoin", desc = "Reconnect to this server", run = function() ctx.features.rejoin() end },
+			{
+				type = "button",
+				name = "Copy job ID",
+				desc = "Copy this server's id to the clipboard",
+				keywords = "jobid clipboard",
+				run = function()
+					if setclipboard then
+						setclipboard(game.JobId)
+						ctx.notify("Server", "Job ID copied.", 2)
+					else
+						ctx.notify("Server", "setclipboard unavailable.", 2)
+					end
+				end,
+			},
+		}
+	end,
+})
+
+UI.registerPage({
+	id = "voice",
+	icon = "🎙",
+	title = "Voice",
+	subtitle = "Mic controls",
+	items = function()
+		return {
+			{
+				type = "toggle",
+				name = "Mute mic",
+				desc = "Local mute flag",
+				keywords = "microphone vcb",
+				get = function() return ctx.vcb.state.muted end,
+				set = function(v)
+					if ctx.vcb.state.muted ~= v then
+						ctx.vcb.toggleMute()
+					end
+				end,
+			},
+			{ type = "button", name = "Run VCB", desc = "Execute default mode", keywords = "microphone", run = function() ctx.vcb.execute() end },
+		}
+	end,
+})
+
+UI.registerPage({
+	id = "reanim",
+	icon = "🦴",
+	title = "Reanimate",
+	subtitle = "Limb sync and recording",
+	items = function()
+		local RE = ctx.reanim.RE
+		local function flag(name, desc, key)
+			return {
+				type = "toggle",
+				name = name,
+				desc = desc,
+				keywords = "reanim animation",
+				get = function() return RE[key] end,
+				set = function(v) RE[key] = v end,
+			}
+		end
+		return {
+			flag("Active", "Sync joints every frame", "active"),
+			flag("Recording", "Capture limb movement", "recording"),
+			flag("Playing", "Replay a recording", "playing"),
+			{ type = "button", name = "Stop all", desc = "Turn everything off", keywords = "reanim", run = function() ctx.reanim.stopAll() UI.refresh() end },
+			{ type = "label", text = "Limbs: " .. table.concat(ctx.reanim.LIMBS, ", ") },
+		}
+	end,
+})
+
+UI.registerPage({
+	id = "settings",
+	icon = "⚙",
+	title = "Settings",
+	subtitle = "Theme and config",
+	items = function()
+		return {
+			{ type = "section", name = "Appearance" },
+			{
+				type = "choice",
+				name = "Theme",
+				desc = "Accent and surface colors",
+				keywords = "color appearance",
+				options = themeNames(),
+				get = function() return cfg.theme end,
+				set = function(v) ctx.config.applyTheme(v) end,
+			},
+			sliderOf("UI scale", "Make everything bigger or smaller", {
+				min = 0.6, max = 1.6, step = 0.05, deferred = true,
+				format = function(v) return math.floor(v * 100 + 0.5) .. "%" end,
+				get = function() return cfg.uiScale or 1 end,
+				set = function(v) cfg.uiScale = v UI.layout() end,
+			}),
+			sliderOf("Panel width", "Share of the available width", {
+				min = 0.5, max = 1, step = 0.05, deferred = true,
+				format = function(v) return math.floor(v * 100 + 0.5) .. "%" end,
+				get = function() return cfg.panelW or 1 end,
+				set = function(v) cfg.panelW = v UI.layout() end,
+			}),
+			sliderOf("Panel height", "Share of the screen height", {
+				min = 0.5, max = 1, step = 0.05, deferred = true,
+				format = function(v) return math.floor(v * 100 + 0.5) .. "%" end,
+				get = function() return cfg.panelH or 1 end,
+				set = function(v) cfg.panelH = v UI.layout() end,
+			}),
+			{
+				type = "button",
+				name = "Reset layout",
+				desc = "Scale and panel size back to default",
+				keywords = "appearance size",
+				run = function()
+					cfg.uiScale, cfg.panelW, cfg.panelH = nil, nil, nil
+					UI.layout()
+					UI.refresh()
+				end,
+			},
+			{ type = "section", name = "Config" },
+			{
+				type = "button",
+				name = "Save config",
+				desc = "Write settings to disk",
+				run = function()
+					local ok = ctx.config.save()
+					ctx.notify("Config", ok and "Saved." or "writefile unavailable.", 2)
+				end,
+			},
+			{
+				type = "button",
+				name = "Reload config",
+				desc = "Read settings from disk",
+				run = function()
+					ctx.config.load()
+					ctx.notify("Config", "Reloaded.", 2)
+				end,
+			},
+			{
+				type = "button",
+				name = "Unload",
+				desc = "Remove the UI and stop all features",
+				keywords = "destroy close exit",
+				glyph = "×",
+				run = function()
+					ctx.destroy()
+				end,
+			},
+		}
+	end,
+})
+
+-- Keep the player list live while it is on screen
+local function refreshPlayers()
+	if UI.currentPage() == "players" and not UI.isSearching() then
+		UI.refresh()
+	end
+end
+ctx.bind(Players.PlayerAdded, refreshPlayers)
+ctx.bind(Players.PlayerRemoving, function()
+	task.defer(refreshPlayers)
+end)
+
+local Pages = {}
+ctx.pages = Pages
+return Pages
+
+end
+]]></ProtectedString></Properties></Item><Item class="ModuleScript" referent="RBX18"><Properties><string name="Name">vcb</string><ProtectedString name="Source"><![CDATA[return function(...)
+-- VCB module: isolates mic HUD, mute toggle, and cleanup logic.
+local ctx = ...
+assert(type(ctx) == "table", "modules/vcb.lua expected context table")
+
+local LP = ctx.LP
+
+local state = {
+	muted = false,
+	hud = nil,
+}
+
+local function vcbCleanupGuis()
+	if state.hud and state.hud.Parent then
+		state.hud:Destroy()
+		state.hud = nil
+	end
+end
+
+local function vcbEnsureMicHud()
+	if state.hud and state.hud.Parent then
+		return state.hud
+	end
+	local playerGui = LP:WaitForChild("PlayerGui")
+	local gui = ctx.ui.new("ScreenGui", {
+		Name = "ModularVCB_Hud",
+		ResetOnSpawn = false,
+		Parent = playerGui,
+	})
+	state.hud = gui
+	return gui
+end
+
+local function vcbToggleMute()
+	state.muted = not state.muted
+	ctx.notify("Voice", state.muted and "Muted" or "Unmuted", 2)
+	return state.muted
+end
+
+local function vcbExecute(mode)
+	vcbEnsureMicHud()
+	ctx.notify("VCB", "Executed mode: " .. tostring(mode or "default"), 2)
+end
+
+local VCB = {
+	state = state,
+	ensureMicHud = vcbEnsureMicHud,
+	cleanupGuis = vcbCleanupGuis,
+	toggleMute = vcbToggleMute,
+	execute = vcbExecute,
+}
+
+ctx.vcb = VCB
+ctx.onCleanup(vcbCleanupGuis)
+return VCB
+end
+]]></ProtectedString></Properties></Item><Item class="ModuleScript" referent="RBX19"><Properties><string name="Name">reanim</string><ProtectedString name="Source"><![CDATA[return function(...)
+-- Reanim module: isolates limb state, joint sync, and playback/recording hooks.
+local ctx = ...
+assert(type(ctx) == "table", "modules/reanim.lua expected context table")
+
+local RunService = ctx.services.RunService
+
+local LIMBS = {
+	"Head",
+	"Torso",
+	"Left Arm",
+	"Right Arm",
+	"Left Leg",
+	"Right Leg",
+}
+
+local RE = {
+	active = false,
+	recording = false,
+	playing = false,
+}
+
+local function syncJoints()
+	-- Sync your rig joints here when active.
+end
+
+local function reStep()
+	if not RE.active then
+		return
+	end
+	syncJoints()
+end
+
+ctx.bind(RunService.Heartbeat, reStep)
+
+local function stopAll()
+	RE.active = false
+	RE.recording = false
+	RE.playing = false
+end
+
+local Reanim = {
+	LIMBS = LIMBS,
+	RE = RE,
+	syncJoints = syncJoints,
+	stopAll = stopAll,
+}
+
+ctx.reanim = Reanim
+ctx.onCleanup(stopAll)
+return Reanim
+end
+]]></ProtectedString></Properties></Item></Item></Item></Item><Item class="StarterPlayer" referent="RBX27"><Properties><string name="Name">StarterPlayer</string></Properties><Item class="StarterPlayerScripts" referent="RBX26"><Properties><string name="Name">StarterPlayerScripts</string></Properties><Item class="LocalScript" referent="RBX25"><Properties><string name="Name">Harness</string><ProtectedString name="Source"><![CDATA[-- Test place harness (LocalScript). Loads CHILLZ ADMIN from the bundled modules (no HTTP),
+-- adds test bots, and a "Lab" bar for previewing phone sizes. Not used outside the test place.
+local Players = game:GetService("Players")
+local RS = game:GetService("ReplicatedStorage")
+local TweenService = game:GetService("TweenService")
+local LP = Players.LocalPlayer
+
+local TAG = "[CHILLZ-TEST]"
+local function log(...)
+	print(TAG, ...)
+end
+
+----------------------------------------------------------------------
+-- Test bots (stand in for other players)
+----------------------------------------------------------------------
+local function makeBot(name, display, pos)
+	local m = Instance.new("Model")
+	m.Name = name
+	local root = Instance.new("Part")
+	root.Name = "HumanoidRootPart"
+	root.Size = Vector3.new(2, 2, 1)
+	root.Anchored = true
+	root.Position = pos
+	root.Color = Color3.fromRGB(120, 170, 255)
+	root.Parent = m
+	local head = Instance.new("Part")
+	head.Name = "Head"
+	head.Shape = Enum.PartType.Ball
+	head.Size = Vector3.new(1.6, 1.6, 1.6)
+	head.Anchored = true
+	head.Position = pos + Vector3.new(0, 2, 0)
+	head.Color = Color3.fromRGB(255, 220, 180)
+	head.Parent = m
+	local hum = Instance.new("Humanoid")
+	hum.Parent = m
+	m.PrimaryPart = root
+	m.Parent = workspace
+	return { Name = name, DisplayName = display, Character = m }
+end
+
+shared.CHILLZ_BOTS = {
+	makeBot("TestBot1", "Alpha Bot", Vector3.new(30, 4, 0)),
+	makeBot("TestBot2", "Bravo Bot", Vector3.new(-30, 4, 20)),
+	makeBot("TestBot3", "Charlie Bot", Vector3.new(0, 4, -40)),
+}
+
+----------------------------------------------------------------------
+-- Load CHILLZ ADMIN from bundled ModuleScripts
+----------------------------------------------------------------------
+local bundle = RS:WaitForChild("CHILLZ")
+shared.CHILLZ_LOCAL = {}
+for _, m in ipairs(bundle:WaitForChild("modules"):GetChildren()) do
+	shared.CHILLZ_LOCAL["modules/" .. m.Name .. ".lua"] = require(m)
+end
+
+local presets = {
+	{ "Full screen", nil },
+	{ "Phone small 360x640", Vector2.new(360, 640) },
+	{ "iPhone SE 375x667", Vector2.new(375, 667) },
+	{ "iPhone 14 390x844", Vector2.new(390, 844) },
+	{ "iPhone SE landscape 667x375", Vector2.new(667, 375) },
+	{ "iPhone 14 landscape 844x390", Vector2.new(844, 390) },
+	{ "iPad 768x1024", Vector2.new(768, 1024) },
+}
+
+-- Default preview: a phone, so the first thing you see is the mobile layout
+shared.CHILLZ_PREVIEW = presets[3][2]
+
+require(bundle:WaitForChild("main"))()
+local ctx = shared.CHILLZ_CTX
+local UI = ctx.ui
+
+----------------------------------------------------------------------
+-- Lab bar
+----------------------------------------------------------------------
+local gui = Instance.new("ScreenGui")
+gui.Name = "ChillzTestLab"
+gui.ResetOnSpawn = false
+gui.DisplayOrder = 100
+gui.Parent = LP:WaitForChild("PlayerGui")
+
+local bar = Instance.new("Frame")
+bar.AnchorPoint = Vector2.new(0, 1)
+bar.Position = UDim2.new(0, 8, 1, -8)
+bar.Size = UDim2.fromOffset(250, 0)
+bar.AutomaticSize = Enum.AutomaticSize.Y
+bar.BackgroundColor3 = Color3.fromRGB(24, 24, 30)
+bar.BorderSizePixel = 0
+bar.Parent = gui
+Instance.new("UICorner", bar).CornerRadius = UDim.new(0, 12)
+local pad = Instance.new("UIPadding", bar)
+pad.PaddingTop, pad.PaddingBottom = UDim.new(0, 8), UDim.new(0, 8)
+pad.PaddingLeft, pad.PaddingRight = UDim.new(0, 8), UDim.new(0, 8)
+local lay = Instance.new("UIListLayout", bar)
+lay.Padding = UDim.new(0, 4)
+lay.SortOrder = Enum.SortOrder.LayoutOrder
+
+local function mk(class, props, order)
+	local o = Instance.new(class)
+	for k, v in pairs(props) do
+		o[k] = v
+	end
+	o.LayoutOrder = order
+	o.Parent = bar
+	return o
+end
+
+local header = mk("TextButton", {
+	Size = UDim2.new(1, 0, 0, 26),
+	BackgroundTransparency = 1,
+	Text = "🧪 Test Lab  (tap to collapse)",
+	TextColor3 = Color3.new(1, 1, 1),
+	Font = Enum.Font.GothamBold,
+	TextSize = 13,
+	TextXAlignment = Enum.TextXAlignment.Left,
+}, 0)
+
+local body = mk("Frame", { Size = UDim2.new(1, 0, 0, 0), AutomaticSize = Enum.AutomaticSize.Y, BackgroundTransparency = 1 }, 1)
+local bl = Instance.new("UIListLayout", body)
+bl.Padding = UDim.new(0, 4)
+
+local info = Instance.new("TextLabel")
+info.Size = UDim2.new(1, 0, 0, 18)
+info.BackgroundTransparency = 1
+info.TextColor3 = Color3.fromRGB(170, 170, 185)
+info.Font = Enum.Font.Gotham
+info.TextSize = 12
+info.TextXAlignment = Enum.TextXAlignment.Left
+info.Text = ""
+info.LayoutOrder = 100
+info.Parent = body
+
+local function setPreview(size, label)
+	UI.setPreviewSize(size)
+	info.Text = size and (label or (size.X .. "x" .. size.Y)) or "Full screen"
+end
+
+for i, p in ipairs(presets) do
+	local b = Instance.new("TextButton")
+	b.Size = UDim2.new(1, 0, 0, 28)
+	b.BackgroundColor3 = Color3.fromRGB(44, 44, 56)
+	b.TextColor3 = Color3.new(1, 1, 1)
+	b.Font = Enum.Font.GothamMedium
+	b.TextSize = 12
+	b.Text = p[1]
+	b.LayoutOrder = i
+	b.Parent = body
+	Instance.new("UICorner", b).CornerRadius = UDim.new(0, 8)
+	b.Activated:Connect(function()
+		setPreview(p[2], p[1])
+	end)
+end
+
+local custom = Instance.new("Frame")
+custom.Size = UDim2.new(1, 0, 0, 30)
+custom.BackgroundTransparency = 1
+custom.LayoutOrder = 50
+custom.Parent = body
+local function box(x, w, placeholder)
+	local t = Instance.new("TextBox")
+	t.Position = UDim2.fromOffset(x, 0)
+	t.Size = UDim2.fromOffset(w, 30)
+	t.BackgroundColor3 = Color3.fromRGB(44, 44, 56)
+	t.TextColor3 = Color3.new(1, 1, 1)
+	t.PlaceholderText = placeholder
+	t.Text = ""
+	t.Font = Enum.Font.Gotham
+	t.TextSize = 12
+	t.ClearTextOnFocus = false
+	t.Parent = custom
+	Instance.new("UICorner", t).CornerRadius = UDim.new(0, 8)
+	return t
+end
+local wBox, hBox = box(0, 70, "width"), box(76, 70, "height")
+local apply = Instance.new("TextButton")
+apply.Position = UDim2.fromOffset(152, 0)
+apply.Size = UDim2.fromOffset(82, 30)
+apply.BackgroundColor3 = Color3.fromRGB(90, 145, 255)
+apply.TextColor3 = Color3.new(1, 1, 1)
+apply.Font = Enum.Font.GothamBold
+apply.TextSize = 12
+apply.Text = "Custom size"
+apply.Parent = custom
+Instance.new("UICorner", apply).CornerRadius = UDim.new(0, 8)
+apply.Activated:Connect(function()
+	local w, h = tonumber(wBox.Text), tonumber(hBox.Text)
+	if w and h then
+		setPreview(Vector2.new(math.clamp(w, 200, 3000), math.clamp(h, 200, 3000)))
+	end
+end)
+
+local collapsed = false
+header.Activated:Connect(function()
+	collapsed = not collapsed
+	body.Visible = not collapsed
+end)
+
+setPreview(shared.CHILLZ_PREVIEW, presets[3][1])
+
+----------------------------------------------------------------------
+-- Automated checks (print PASS/FAIL to the Studio output)
+----------------------------------------------------------------------
+local passed, failed = 0, 0
+local function check(name, cond, detail)
+	if cond then
+		passed += 1
+		log("PASS", name)
+	else
+		failed += 1
+		log("FAIL", name, detail or "")
+	end
+end
+
+local function findButtonByText(root, txt)
+	for _, d in ipairs(root:GetDescendants()) do
+		if d:IsA("TextButton") and d.Text == txt then
+			return d
+		end
+	end
+end
+
+local function inside(inner, outer, tol)
+	tol = tol or 1
+	local ip, isz, op, osz = inner.AbsolutePosition, inner.AbsoluteSize, outer.AbsolutePosition, outer.AbsoluteSize
+	return ip.X >= op.X - tol and ip.Y >= op.Y - tol and ip.X + isz.X <= op.X + osz.X + tol and ip.Y + isz.Y <= op.Y + osz.Y + tol
+end
+
+local function runChecks()
+	task.wait(1.5)
+	local stage = UI.screenGui.Stage
+	local panel = UI.panel
+	local nav = stage.Root.NavBar
+
+	-- Sizing on every device preset, every page
+	local pageIds = { "home", "player", "players", "world", "server", "voice", "reanim", "settings" }
+	for _, p in ipairs(presets) do
+		setPreview(p[2], p[1])
+		task.wait(0.3)
+		for _, id in ipairs(pageIds) do
+			UI.select(id)
+			task.wait(0.5)
+			local label = p[1] .. " / " .. id
+			check(label .. ": navbar on screen", inside(nav, stage), tostring(nav.AbsolutePosition) .. " " .. tostring(nav.AbsoluteSize))
+			check(label .. ": panel on screen", inside(panel, stage), tostring(panel.AbsolutePosition) .. " " .. tostring(panel.AbsoluteSize))
+			check(label .. ": panel clear of navbar", panel.AbsolutePosition.X + panel.AbsoluteSize.X <= nav.AbsolutePosition.X + 1)
+			local list
+			for _, d in ipairs(panel:GetChildren()) do
+				if d:IsA("ScrollingFrame") then
+					list = d
+				end
+			end
+			local overflow = false
+			for _, row in ipairs(list:GetChildren()) do
+				if row:IsA("Frame") and row.AbsoluteSize.X > list.AbsoluteSize.X + 1 then
+					overflow = true
+				end
+			end
+			check(label .. ": rows fit width", not overflow)
+			UI.close()
+			task.wait(0.35)
+		end
+	end
+	-- Customization: UI scale / panel size sliders must still fit on small screens
+	for _, p in ipairs({ presets[2], presets[5] }) do
+		setPreview(p[2], p[1])
+		for _, combo in ipairs({ { 0.7, 1, 1 }, { 1.3, 0.6, 0.7 }, { 1.6, 1, 1 } }) do
+			ctx.cfg.uiScale, ctx.cfg.panelW, ctx.cfg.panelH = combo[1], combo[2], combo[3]
+			UI.layout()
+			UI.select("settings")
+			task.wait(0.6)
+			local label = string.format("%s @ scale %.1f w%.1f h%.1f", p[1], combo[1], combo[2], combo[3])
+			check(label .. ": navbar on screen", inside(nav, stage), tostring(nav.AbsoluteSize))
+			check(label .. ": panel on screen", inside(panel, stage), tostring(panel.AbsolutePosition) .. " " .. tostring(panel.AbsoluteSize))
+			UI.close()
+			task.wait(0.35)
+		end
+	end
+	ctx.cfg.uiScale, ctx.cfg.panelW, ctx.cfg.panelH = nil, nil, nil
+	UI.layout()
+	setPreview(presets[3][2], presets[3][1])
+
+	-- Click TP gives a tool
+	ctx.features.setClickTp(true)
+	task.wait(0.3)
+	local backpack = LP:WaitForChild("Backpack")
+	check("Click TP tool is in the backpack", backpack:FindFirstChild("Click TP") ~= nil)
+	ctx.features.setClickTp(false)
+	task.wait(0.2)
+	check("Click TP tool removed when turned off", backpack:FindFirstChild("Click TP") == nil)
+
+	-- View flips to Stop
+	UI.select("players")
+	task.wait(0.6)
+	local viewBtn = findButtonByText(UI.panel, "View")
+	check("Players page shows View buttons", viewBtn ~= nil)
+	if viewBtn then
+		UI.tap(viewBtn)
+		task.wait(0.4)
+		check("View becomes Stop after viewing", findButtonByText(UI.panel, "Stop") ~= nil)
+		check("Camera is on a bot", workspace.CurrentCamera.CameraSubject ~= LP.Character.Humanoid)
+		local stopBtn = findButtonByText(UI.panel, "Stop")
+		if stopBtn then
+			UI.tap(stopBtn)
+			task.wait(0.4)
+			check("Stop returns to View", findButtonByText(UI.panel, "Stop") == nil)
+			check("Camera returns to own character", workspace.CurrentCamera.CameraSubject == LP.Character.Humanoid)
+		end
+	end
+	UI.close()
+
+	-- Search finds options across pages
+	UI.select("home")
+	task.wait(0.5)
+	local searchBox
+	for _, d in ipairs(UI.panel:GetDescendants()) do
+		if d:IsA("TextBox") then
+			searchBox = d
+		end
+	end
+	searchBox.Text = "gravity"
+	task.wait(0.6)
+	local found = false
+	for _, d in ipairs(UI.panel:GetDescendants()) do
+		if d:IsA("TextLabel") and d.Text == "Gravity" then
+			found = true
+		end
+	end
+	check("Search 'gravity' finds the World option", found)
+	searchBox.Text = ""
+	UI.close()
+
+	log(string.format("DONE passed=%d failed=%d", passed, failed))
+end
+
+if workspace:GetAttribute("AutoTest") then
+	task.spawn(function()
+		local ok, err = pcall(runChecks)
+		if not ok then
+			log("ERROR", err)
+		end
+	end)
+end
+]]></ProtectedString></Properties></Item></Item></Item></roblox>

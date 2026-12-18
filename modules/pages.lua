@@ -37,6 +37,10 @@ local function playerItems()
 			others[#others + 1] = plr
 		end
 	end
+	-- Optional extra entries (e.g. test bots from the test place): { Name, DisplayName, Character }
+	for _, extra in ipairs(ctx.extraPlayers or {}) do
+		others[#others + 1] = extra
+	end
 	table.sort(others, function(a, b)
 		return a.DisplayName:lower() < b.DisplayName:lower()
 	end)
@@ -48,19 +52,28 @@ local function playerItems()
 			keywords = "player teleport view spectate",
 			actions = {
 				{ text = "TP", run = function() ctx.features.gotoPlayer(plr) end },
-				{ text = "View", run = function() ctx.features.viewPlayer(plr) end },
+				{
+					-- Flips to "Stop" while this player is being viewed
+					text = function()
+						return ctx.features.isViewing(plr) and "Stop" or "View"
+					end,
+					active = function()
+						return ctx.features.isViewing(plr)
+					end,
+					run = function()
+						if ctx.features.isViewing(plr) then
+							ctx.features.viewPlayer(nil)
+						else
+							ctx.features.viewPlayer(plr)
+						end
+					end,
+				},
 			},
 		}
 	end
 	if #others == 0 then
 		items[#items + 1] = { type = "label", text = "No other players here." }
 	end
-	items[#items + 1] = {
-		type = "button",
-		name = "Stop viewing",
-		desc = "Return the camera to yourself",
-		run = function() ctx.features.viewPlayer(nil) end,
-	}
 	return items
 end
 
@@ -81,7 +94,7 @@ UI.registerPage({
 	items = function()
 		return {
 			{ type = "section", name = "Toggles" },
-			toggleOf("Fly", "Move toward where the camera looks", "fly", "flight"),
+			toggleOf("Fly", "Fly where the camera looks", "fly", "flight"),
 			toggleOf("Noclip", "Walk through walls", "noclip", "collide clip"),
 			toggleOf("Infinite jump", "Jump again in mid-air", "infjump", "jump"),
 			{ type = "section", name = "Actions" },
@@ -125,10 +138,17 @@ UI.registerPage({
 				set = function(v) ctx.F.flySpeed = v cfg.flySpeed = v end,
 			}),
 			{ type = "section", name = "Abilities" },
-			toggleOf("Fly", "Move toward where the camera looks", "fly", "flight"),
+			toggleOf("Fly", "Fly where the camera looks", "fly", "flight"),
 			toggleOf("Noclip", "Walk through walls", "noclip", "collide clip"),
 			toggleOf("Infinite jump", "Jump again in mid-air", "infjump", "jump"),
-			toggleOf("Click teleport", "Tap the world to teleport there", "clicktp", "tap mouse"),
+			{
+				type = "toggle",
+				name = "Click teleport",
+				desc = "Adds a Click TP tool: equip it, then tap",
+				keywords = "tap mouse tool",
+				get = function() return ctx.S.clicktp end,
+				set = function(v) ctx.features.setClickTp(v) end,
+			},
 		}
 	end,
 })
@@ -251,6 +271,7 @@ UI.registerPage({
 	subtitle = "Theme and config",
 	items = function()
 		return {
+			{ type = "section", name = "Appearance" },
 			{
 				type = "choice",
 				name = "Theme",
@@ -260,6 +281,36 @@ UI.registerPage({
 				get = function() return cfg.theme end,
 				set = function(v) ctx.config.applyTheme(v) end,
 			},
+			sliderOf("UI scale", "Make everything bigger or smaller", {
+				min = 0.6, max = 1.6, step = 0.05, deferred = true,
+				format = function(v) return math.floor(v * 100 + 0.5) .. "%" end,
+				get = function() return cfg.uiScale or 1 end,
+				set = function(v) cfg.uiScale = v UI.layout() end,
+			}),
+			sliderOf("Panel width", "Share of the available width", {
+				min = 0.5, max = 1, step = 0.05, deferred = true,
+				format = function(v) return math.floor(v * 100 + 0.5) .. "%" end,
+				get = function() return cfg.panelW or 1 end,
+				set = function(v) cfg.panelW = v UI.layout() end,
+			}),
+			sliderOf("Panel height", "Share of the screen height", {
+				min = 0.5, max = 1, step = 0.05, deferred = true,
+				format = function(v) return math.floor(v * 100 + 0.5) .. "%" end,
+				get = function() return cfg.panelH or 1 end,
+				set = function(v) cfg.panelH = v UI.layout() end,
+			}),
+			{
+				type = "button",
+				name = "Reset layout",
+				desc = "Scale and panel size back to default",
+				keywords = "appearance size",
+				run = function()
+					cfg.uiScale, cfg.panelW, cfg.panelH = nil, nil, nil
+					UI.layout()
+					UI.refresh()
+				end,
+			},
+			{ type = "section", name = "Config" },
 			{
 				type = "button",
 				name = "Save config",
@@ -283,11 +334,9 @@ UI.registerPage({
 				name = "Unload",
 				desc = "Remove the UI and stop all features",
 				keywords = "destroy close exit",
-				glyph = "✕",
+				glyph = "×",
 				run = function()
-					if getgenv and getgenv().ModularAppDestroy then
-						getgenv().ModularAppDestroy()
-					end
+					ctx.destroy()
 				end,
 			},
 		}

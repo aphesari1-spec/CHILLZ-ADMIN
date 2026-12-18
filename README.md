@@ -35,3 +35,16 @@ Useful `ctx` members: `ctx.services`, `ctx.LP`, `ctx.cfg`, `ctx.C` (colors), `ct
 ## Development
 
 While iterating, set `CACHE_BUSTER` in `main.lua` (e.g. `"?v=2"`) so GitHub's raw CDN doesn't serve stale modules.
+
+## Test place
+
+`test/` holds a safe, offline test experience for Roblox Studio (e.g. through Vinegar on Linux). It bundles the modules locally, so nothing is downloaded and nothing touches a live game.
+
+```bash
+python3 test/build_place.py            # writes test/CHILLZ-Test.rbxlx
+python3 test/build_place.py --autotest # same, but runs the automated checks on Play
+```
+
+Open `test/CHILLZ-Test.rbxlx` in Studio and press Play (F5). The **Test Lab** bar (bottom left) previews phone sizes (portrait and landscape presets or a custom width and height). The place also has three test bots for the Players page, plus a wall, steps, a tower and a far platform for testing noclip, fly and click teleport.
+
+With `--autotest`, pass/fail lines prefixed `[CHILLZ-TEST]` appear in the Studio output. They check every page at every preset, the UI scale and panel size settings, the Click TP tool, and the View/Stop button.

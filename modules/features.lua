@@ -51,8 +51,15 @@ local function findPlayer(query)
 	return nil
 end
 
+local function asPlayer(target)
+	if typeof(target) == "Instance" or type(target) == "table" then
+		return target
+	end
+	return findPlayer(target)
+end
+
 local function gotoPlayer(target)
-	local plr = typeof(target) == "Instance" and target or findPlayer(target)
+	local plr = asPlayer(target)
 	if not plr or not plr.Character then
 		ctx.notify("Teleport", "Player not found.", 2)
 		return
@@ -65,7 +72,7 @@ local function gotoPlayer(target)
 end
 
 local function viewPlayer(target)
-	local plr = typeof(target) == "Instance" and target or findPlayer(target)
+	local plr = target ~= nil and asPlayer(target) or nil
 	local cam = workspace.CurrentCamera
 	if not cam then
 		return
@@ -73,10 +80,26 @@ local function viewPlayer(target)
 	local hum = plr and plr.Character and plr.Character:FindFirstChildOfClass("Humanoid")
 	if hum then
 		cam.CameraSubject = hum
+		F.viewing = plr
 	else
 		cam.CameraSubject = getHumanoid()
+		F.viewing = nil
 	end
 end
+
+local function isViewing(plr)
+	return F.viewing ~= nil and F.viewing == plr
+end
+
+-- Stop viewing automatically when the viewed player leaves or respawns away
+ctx.bind(Players.PlayerRemoving, function(plr)
+	if F.viewing == plr then
+		viewPlayer(nil)
+	end
+end)
+ctx.bind(LP.CharacterAdded, function()
+	F.viewing = nil
+end)
 
 local function fetchServers(limit)
 	local url = string.format(
@@ -142,19 +165,56 @@ ctx.bind(UserInputService.JumpRequest, function()
 	end
 end)
 
--- Click / tap teleport
+-- Click / tap teleport: gives the player a "Click TP" tool (works with touch: equip it, then tap).
 local mouse = LP:GetMouse()
-ctx.bind(UserInputService.InputBegan, function(input, processed)
-	if processed or not S.clicktp then
+local clickTool
+
+local function removeClickTool()
+	if clickTool then
+		clickTool:Destroy()
+		clickTool = nil
+	end
+end
+
+local function giveClickTool()
+	removeClickTool()
+	local backpack = LP:FindFirstChildOfClass("Backpack") or LP:WaitForChild("Backpack", 5)
+	if not backpack then
 		return
 	end
-	if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+	local tool = Instance.new("Tool")
+	tool.Name = "Click TP"
+	tool.ToolTip = "Equip, then tap the world to teleport"
+	tool.RequiresHandle = false
+	tool.CanBeDropped = false
+	tool.Activated:Connect(function()
 		local root = getRoot()
-		if root and mouse.Hit then
-			root.CFrame = CFrame.new(mouse.Hit.Position + Vector3.new(0, 3, 0))
+		local hit = mouse.Hit
+		if root and hit then
+			root.CFrame = CFrame.new(hit.Position + Vector3.new(0, 3, 0))
 		end
+	end)
+	tool.Parent = backpack
+	clickTool = tool
+end
+
+local function setClickTp(on)
+	S.clicktp = on
+	if on then
+		giveClickTool()
+		ctx.notify("Click TP", "Tool added to your backpack. Equip it, then tap.", 3)
+	else
+		removeClickTool()
+	end
+end
+
+ctx.bind(LP.CharacterAdded, function()
+	if S.clicktp then
+		task.wait(0.5)
+		giveClickTool()
 	end
 end)
+ctx.onCleanup(removeClickTool)
 
 -- Main loop for persistent humanoid / noclip state
 ctx.bind(RunService.Stepped, function()
@@ -197,6 +257,8 @@ local Features = {
 	fetchServers = fetchServers,
 	joinServer = joinServer,
 	hop = hop,
+	isViewing = isViewing,
+	setClickTp = setClickTp,
 	rejoin = rejoin,
 	setFov = setFov,
 	setGravity = setGravity,
