@@ -1,44 +1,310 @@
--- Pages module: wires UI buttons/commands to the loaded feature modules.
+-- Pages module: declares every navbar page and its searchable options.
 local ctx = ...
 assert(type(ctx) == "table", "modules/pages.lua expected context table")
 
 local UI = ctx.ui
-local root = UI.rootFrame
+local Players = ctx.services.Players
+local LP = ctx.LP
+local cfg = ctx.cfg
 
-local function buildCommands()
-	UI.label(root, "Quick Actions", 15, ctx.C.text, true)
-
-	UI.button(root, "Server Hop", function()
-		if ctx.features then
-			ctx.features.hop()
-		end
-	end)
-
-	UI.button(root, "Toggle Noclip", function()
-		if ctx.S then
-			ctx.S.noclip = not ctx.S.noclip
-			ctx.notify("Noclip", ctx.S.noclip and "Enabled" or "Disabled", 2)
-		end
-	end)
-
-	UI.button(root, "Toggle Mic Mute", function()
-		if ctx.vcb then
-			ctx.vcb.toggleMute()
-		end
-	end)
-
-	UI.button(root, "Save Config", function()
-		if ctx.config then
-			local ok = ctx.config.save()
-			ctx.notify("Config", ok and "Saved." or "writefile unavailable.", 2)
-		end
-	end)
+local function toggleOf(name, desc, key, extra)
+	return {
+		type = "toggle",
+		name = name,
+		desc = desc,
+		keywords = extra,
+		get = function()
+			return ctx.S[key]
+		end,
+		set = function(v)
+			ctx.S[key] = v
+		end,
+	}
 end
 
-local Pages = {
-	buildCommands = buildCommands,
-}
+local function sliderOf(name, desc, opts)
+	opts.type = "slider"
+	opts.name = name
+	opts.desc = desc
+	return opts
+end
 
-buildCommands()
+local function playerItems()
+	local items = { { type = "section", name = "In server" } }
+	local others = {}
+	for _, plr in ipairs(Players:GetPlayers()) do
+		if plr ~= LP then
+			others[#others + 1] = plr
+		end
+	end
+	table.sort(others, function(a, b)
+		return a.DisplayName:lower() < b.DisplayName:lower()
+	end)
+	for _, plr in ipairs(others) do
+		items[#items + 1] = {
+			type = "actions",
+			name = plr.DisplayName,
+			desc = "@" .. plr.Name,
+			keywords = "player teleport view spectate",
+			actions = {
+				{ text = "TP", run = function() ctx.features.gotoPlayer(plr) end },
+				{ text = "View", run = function() ctx.features.viewPlayer(plr) end },
+			},
+		}
+	end
+	if #others == 0 then
+		items[#items + 1] = { type = "label", text = "No other players here." }
+	end
+	items[#items + 1] = {
+		type = "button",
+		name = "Stop viewing",
+		desc = "Return the camera to yourself",
+		run = function() ctx.features.viewPlayer(nil) end,
+	}
+	return items
+end
+
+local function themeNames()
+	local names = {}
+	for name in pairs(ctx.config.THEMES) do
+		names[#names + 1] = name
+	end
+	table.sort(names)
+	return names
+end
+
+UI.registerPage({
+	id = "home",
+	icon = "⌂",
+	title = "Home",
+	subtitle = "Quick actions",
+	items = function()
+		return {
+			{ type = "section", name = "Toggles" },
+			toggleOf("Fly", "Move toward where the camera looks", "fly", "flight"),
+			toggleOf("Noclip", "Walk through walls", "noclip", "collide clip"),
+			toggleOf("Infinite jump", "Jump again in mid-air", "infjump", "jump"),
+			{ type = "section", name = "Actions" },
+			{ type = "button", name = "Server hop", desc = "Join a different public server", keywords = "server", run = function() ctx.features.hop() end },
+			{ type = "button", name = "Rejoin", desc = "Reconnect to this server", keywords = "server reconnect", run = function() ctx.features.rejoin() end },
+			{
+				type = "button",
+				name = "Save config",
+				desc = "Write settings to disk",
+				keywords = "settings",
+				run = function()
+					local ok = ctx.config.save()
+					ctx.notify("Config", ok and "Saved." or "writefile unavailable.", 2)
+				end,
+			},
+		}
+	end,
+})
+
+UI.registerPage({
+	id = "player",
+	icon = "🏃",
+	title = "Player",
+	subtitle = "Movement and physics",
+	items = function()
+		return {
+			{ type = "section", name = "Movement" },
+			sliderOf("Walk speed", "Default is 16", {
+				min = 0, max = 200, step = 1,
+				get = function() return ctx.F.ws end,
+				set = function(v) ctx.F.ws = v cfg.ws = v end,
+			}),
+			sliderOf("Jump power", "Default is 50", {
+				min = 0, max = 300, step = 1,
+				get = function() return ctx.F.jp end,
+				set = function(v) ctx.F.jp = v cfg.jp = v end,
+			}),
+			sliderOf("Fly speed", "Used while Fly is on", {
+				min = 10, max = 300, step = 5,
+				get = function() return ctx.F.flySpeed end,
+				set = function(v) ctx.F.flySpeed = v cfg.flySpeed = v end,
+			}),
+			{ type = "section", name = "Abilities" },
+			toggleOf("Fly", "Move toward where the camera looks", "fly", "flight"),
+			toggleOf("Noclip", "Walk through walls", "noclip", "collide clip"),
+			toggleOf("Infinite jump", "Jump again in mid-air", "infjump", "jump"),
+			toggleOf("Click teleport", "Tap the world to teleport there", "clicktp", "tap mouse"),
+		}
+	end,
+})
+
+UI.registerPage({
+	id = "players",
+	icon = "👥",
+	title = "Players",
+	subtitle = "Teleport and spectate",
+	items = playerItems,
+})
+
+UI.registerPage({
+	id = "world",
+	icon = "🌍",
+	title = "World",
+	subtitle = "Camera and gravity",
+	items = function()
+		return {
+			sliderOf("Field of view", "Default is 70", {
+				min = 30, max = 120, step = 1,
+				format = function(v) return v .. "°" end,
+				get = function() return ctx.F.fov end,
+				set = function(v) ctx.features.setFov(v) end,
+			}),
+			sliderOf("Gravity", "Default is 196.2", {
+				min = 0, max = 400, step = 2,
+				get = function() return math.floor(ctx.F.grav + 0.5) end,
+				set = function(v) ctx.features.setGravity(v) end,
+			}),
+			{ type = "button", name = "Reset gravity", desc = "Back to 196.2", keywords = "world", run = function() ctx.features.setGravity(196.2) end },
+		}
+	end,
+})
+
+UI.registerPage({
+	id = "server",
+	icon = "🛰",
+	title = "Server",
+	subtitle = "Current session",
+	items = function()
+		return {
+			{ type = "label", text = "Players: " .. #Players:GetPlayers() .. " / " .. Players.MaxPlayers },
+			{ type = "label", text = "Place ID: " .. game.PlaceId },
+			{ type = "button", name = "Server hop", desc = "Join a different public server", run = function() ctx.features.hop() end },
+			{ type = "button", name = "Rejoin", desc = "Reconnect to this server", run = function() ctx.features.rejoin() end },
+			{
+				type = "button",
+				name = "Copy job ID",
+				desc = "Copy this server's id to the clipboard",
+				keywords = "jobid clipboard",
+				run = function()
+					if setclipboard then
+						setclipboard(game.JobId)
+						ctx.notify("Server", "Job ID copied.", 2)
+					else
+						ctx.notify("Server", "setclipboard unavailable.", 2)
+					end
+				end,
+			},
+		}
+	end,
+})
+
+UI.registerPage({
+	id = "voice",
+	icon = "🎙",
+	title = "Voice",
+	subtitle = "Mic controls",
+	items = function()
+		return {
+			{
+				type = "toggle",
+				name = "Mute mic",
+				desc = "Local mute flag",
+				keywords = "microphone vcb",
+				get = function() return ctx.vcb.state.muted end,
+				set = function(v)
+					if ctx.vcb.state.muted ~= v then
+						ctx.vcb.toggleMute()
+					end
+				end,
+			},
+			{ type = "button", name = "Run VCB", desc = "Execute default mode", keywords = "microphone", run = function() ctx.vcb.execute() end },
+		}
+	end,
+})
+
+UI.registerPage({
+	id = "reanim",
+	icon = "🦴",
+	title = "Reanimate",
+	subtitle = "Limb sync and recording",
+	items = function()
+		local RE = ctx.reanim.RE
+		local function flag(name, desc, key)
+			return {
+				type = "toggle",
+				name = name,
+				desc = desc,
+				keywords = "reanim animation",
+				get = function() return RE[key] end,
+				set = function(v) RE[key] = v end,
+			}
+		end
+		return {
+			flag("Active", "Sync joints every frame", "active"),
+			flag("Recording", "Capture limb movement", "recording"),
+			flag("Playing", "Replay a recording", "playing"),
+			{ type = "button", name = "Stop all", desc = "Turn everything off", keywords = "reanim", run = function() ctx.reanim.stopAll() UI.refresh() end },
+			{ type = "label", text = "Limbs: " .. table.concat(ctx.reanim.LIMBS, ", ") },
+		}
+	end,
+})
+
+UI.registerPage({
+	id = "settings",
+	icon = "⚙",
+	title = "Settings",
+	subtitle = "Theme and config",
+	items = function()
+		return {
+			{
+				type = "choice",
+				name = "Theme",
+				desc = "Accent and surface colors",
+				keywords = "color appearance",
+				options = themeNames(),
+				get = function() return cfg.theme end,
+				set = function(v) ctx.config.applyTheme(v) end,
+			},
+			{
+				type = "button",
+				name = "Save config",
+				desc = "Write settings to disk",
+				run = function()
+					local ok = ctx.config.save()
+					ctx.notify("Config", ok and "Saved." or "writefile unavailable.", 2)
+				end,
+			},
+			{
+				type = "button",
+				name = "Reload config",
+				desc = "Read settings from disk",
+				run = function()
+					ctx.config.load()
+					ctx.notify("Config", "Reloaded.", 2)
+				end,
+			},
+			{
+				type = "button",
+				name = "Unload",
+				desc = "Remove the UI and stop all features",
+				keywords = "destroy close exit",
+				glyph = "✕",
+				run = function()
+					if getgenv and getgenv().ModularAppDestroy then
+						getgenv().ModularAppDestroy()
+					end
+				end,
+			},
+		}
+	end,
+})
+
+-- Keep the player list live while it is on screen
+local function refreshPlayers()
+	if UI.currentPage() == "players" and not UI.isSearching() then
+		UI.refresh()
+	end
+end
+ctx.bind(Players.PlayerAdded, refreshPlayers)
+ctx.bind(Players.PlayerRemoving, function()
+	task.defer(refreshPlayers)
+end)
+
+local Pages = {}
 ctx.pages = Pages
 return Pages

@@ -4,6 +4,7 @@ assert(type(ctx) == "table", "modules/features.lua expected context table")
 
 local Players = ctx.services.Players
 local RunService = ctx.services.RunService
+local UserInputService = ctx.services.UserInputService
 local HttpService = ctx.services.HttpService
 local LP = ctx.LP
 
@@ -17,6 +18,7 @@ local S = {
 local F = {
 	ws = ctx.cfg.ws or 16,
 	jp = ctx.cfg.jp or 50,
+	flySpeed = ctx.cfg.flySpeed or 60,
 	grav = workspace.Gravity,
 	fov = workspace.CurrentCamera and workspace.CurrentCamera.FieldOfView or 70,
 }
@@ -109,12 +111,67 @@ local function hop()
 	ctx.notify("Server Hop", "No open servers found.", 2.5)
 end
 
+local function rejoin()
+	local TeleportService = game:GetService("TeleportService")
+	if #Players:GetPlayers() <= 1 then
+		TeleportService:Teleport(game.PlaceId, LP)
+	else
+		TeleportService:TeleportToPlaceInstance(game.PlaceId, game.JobId, LP)
+	end
+end
+
+local function setFov(v)
+	F.fov = v
+	if workspace.CurrentCamera then
+		workspace.CurrentCamera.FieldOfView = v
+	end
+end
+
+local function setGravity(v)
+	F.grav = v
+	workspace.Gravity = v
+end
+
+-- Infinite jump
+ctx.bind(UserInputService.JumpRequest, function()
+	if S.infjump then
+		local hum = getHumanoid()
+		if hum then
+			hum:ChangeState(Enum.HumanoidStateType.Jumping)
+		end
+	end
+end)
+
+-- Click / tap teleport
+local mouse = LP:GetMouse()
+ctx.bind(UserInputService.InputBegan, function(input, processed)
+	if processed or not S.clicktp then
+		return
+	end
+	if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+		local root = getRoot()
+		if root and mouse.Hit then
+			root.CFrame = CFrame.new(mouse.Hit.Position + Vector3.new(0, 3, 0))
+		end
+	end
+end)
+
 -- Main loop for persistent humanoid / noclip state
 ctx.bind(RunService.Stepped, function()
 	local hum = getHumanoid()
 	if hum then
 		hum.WalkSpeed = F.ws
 		hum.JumpPower = F.jp
+	end
+	if S.fly then
+		local root, cam = getRoot(), workspace.CurrentCamera
+		if root and hum and cam then
+			local move = hum.MoveDirection
+			local look = cam.CFrame.LookVector
+			local flat = Vector3.new(look.X, 0, look.Z)
+			local forward = (flat.Magnitude > 0 and move.Magnitude > 0) and move:Dot(flat.Unit) or 0
+			root.AssemblyLinearVelocity = move * F.flySpeed + Vector3.new(0, look.Y * forward * F.flySpeed, 0)
+		end
 	end
 	if S.noclip then
 		local char = getChar()
@@ -140,6 +197,9 @@ local Features = {
 	fetchServers = fetchServers,
 	joinServer = joinServer,
 	hop = hop,
+	rejoin = rejoin,
+	setFov = setFov,
+	setGravity = setGravity,
 }
 
 ctx.S = S

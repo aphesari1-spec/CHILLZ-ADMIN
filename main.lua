@@ -93,4 +93,4 @@ loadModule("modules/pages.lua")
 loadModule("modules/vcb.lua")
 loadModule("modules/reanim.lua")
 
-ctx.notify("Loaded", "CHILLZ ADMIN initialized.", 3)
+ctx.notify("CHILLZ ADMIN", "Tap the bar on the right to open.", 3.5)
