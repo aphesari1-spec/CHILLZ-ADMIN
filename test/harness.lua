@@ -492,14 +492,14 @@ local function runChecks()
 	check("Selecting a page remembers it as cfg.lastPage", ctx.cfg.lastPage == "player")
 	UI.close()
 
-	-- Navbar is narrower, and flexes (shrinking rows, then scaling as a last resort)
-	-- so it never needs to scroll, no matter how short the screen is.
+	-- Navbar is narrower, and its rows shrink (plain size math, no UIScale) so every
+	-- tab stays visible and the navbar never needs to scroll, no matter how short the screen is.
 	local nav = UI.screenGui.Stage.Root.NavBar
 	check("Navbar is the new, thinner width", nav.Size.X.Offset == 32)
 	for _, preset in ipairs({
-		{ name = "iPhone SE landscape", size = Vector2.new(667, 375), expectScale = false },
-		{ name = "Phone small landscape", size = Vector2.new(640, 360), expectScale = false },
-		{ name = "an extremely short screen", size = Vector2.new(700, 220), expectScale = true },
+		{ name = "iPhone SE landscape", size = Vector2.new(667, 375) },
+		{ name = "Phone small landscape", size = Vector2.new(640, 360) },
+		{ name = "an extremely short screen", size = Vector2.new(844, 240) },
 	}) do
 		UI.setPreviewSize(preset.size)
 		task.wait(0.3)
@@ -510,6 +510,27 @@ local function runChecks()
 			"Navbar needs no scroll on " .. preset.name,
 			type(canvasH) == "number" and canvasH <= navH + 1,
 			string.format("canvas=%s nav=%s", tostring(canvasH), tostring(navH))
+		)
+
+		-- Every nav button (brand, pages, chevron) must be fully within the visible navbar,
+		-- not clipped off by it (nav.ClipsDescendants is on, so a clipped row is invisible).
+		local navTop = nav.AbsolutePosition.Y
+		local allVisible = true
+		local worstOffender = ""
+		for _, child in ipairs(scrollFrame:GetChildren()) do
+			if child:IsA("TextButton") then
+				local top = child.AbsolutePosition.Y - navTop
+				local bottom = top + child.AbsoluteSize.Y
+				if bottom > navH + 1 or top < -1 then
+					allVisible = false
+					worstOffender = child.Name ~= "" and child.Name or tostring(child)
+				end
+			end
+		end
+		check(
+			"Every nav row stays inside the visible navbar on " .. preset.name,
+			allVisible,
+			"offender=" .. worstOffender
 		)
 
 		-- The fly up/down buttons must never overlap the navbar, even while Fly is on
@@ -527,14 +548,6 @@ local function runChecks()
 			string.format("nav=%s..%s fly=%s..%s", tostring(navPos), tostring(navPos + navSize), tostring(flyPos), tostring(flyPos + flySize))
 		)
 		ctx.features.setFly(false)
-		local navScaleObj = scrollFrame and scrollFrame:FindFirstChildWhichIsA("UIScale")
-		if preset.expectScale then
-			check(
-				"Navbar flexes (scales down) on " .. preset.name,
-				navScaleObj ~= nil and navScaleObj.Scale < 0.99,
-				string.format("scale=%s", tostring(navScaleObj and navScaleObj.Scale))
-			)
-		end
 	end
 	UI.setPreviewSize(nil)
 	task.wait(0.3)

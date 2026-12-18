@@ -193,7 +193,7 @@ local function newIcon(name, size, parent)
 		BackgroundTransparency = 1,
 		Parent = parent,
 	})
-	UI.new("UIScale", { Scale = (size or 20) / 22, Parent = root })
+	local iconScale = UI.new("UIScale", { Scale = (size or 20) / 22, Parent = root })
 	local strokes, fills = {}, {}
 
 	local b = { root = root }
@@ -257,6 +257,9 @@ local function newIcon(name, size, parent)
 			end
 		end
 	end
+	function icon.setSize(newSize)
+		iconScale.Scale = newSize / 22
+	end
 	icon.setColor(C.subtext, false)
 	return icon
 end
@@ -282,8 +285,10 @@ end
 ----------------------------------------------------------------------
 local NAV_W = 32
 local TAB_H_MAX = 44
-local TAB_H_MIN = 32
+local TAB_H_MIN = 16
 local tabH = TAB_H_MAX
+local NAV_PAD = 4 -- space above the first row / below the last row
+local NAV_DIVIDER_GAP = 6 -- extra vertical space a group divider takes
 local HEADER_H = 96
 local MARGIN = 8
 local NAV_MARGIN = 4 -- the navbar is allowed closer to the top/bottom edges than other UI
@@ -344,10 +349,6 @@ local navScroll = UI.new("ScrollingFrame", {
 	ScrollingDirection = Enum.ScrollingDirection.Y,
 	Parent = nav,
 })
-
--- Last-resort fit: if shrinking row height (tabH) still doesn't make everything fit,
--- scale the whole tab list down so the navbar never needs to scroll.
-local navUIScale = UI.new("UIScale", { Parent = navScroll })
 
 local indicator = UI.new("Frame", {
 	Size = UDim2.new(1, -8, 0, tabH - 4),
@@ -1311,7 +1312,7 @@ local function computeTabH(h)
 	if rowCount <= 0 then
 		return TAB_H_MAX
 	end
-	local fixed = 12 + countDividers() * 8
+	local fixed = NAV_PAD * 2 + countDividers() * NAV_DIVIDER_GAP
 	local avail = math.max(0, h - NAV_MARGIN * 2 - fixed)
 	return math.clamp(math.floor(avail / rowCount), TAB_H_MIN, TAB_H_MAX)
 end
@@ -1327,7 +1328,7 @@ local function rebuildNav()
 
 	local function divider(y)
 		local d = UI.new("Frame", {
-			Position = UDim2.new(0, 10, 0, y + 3),
+			Position = UDim2.new(0, 10, 0, y + NAV_DIVIDER_GAP / 2 - 0.5),
 			Size = UDim2.new(1, -20, 0, 1),
 			BorderSizePixel = 0,
 			Parent = navScroll,
@@ -1337,31 +1338,37 @@ local function rebuildNav()
 	end
 
 	local rowSize = UDim2.new(1, -8, 0, tabH - 4)
-	local y = 6
+	local iconSize = math.clamp(tabH - 10, 14, 20)
+	local y = NAV_PAD
 	brandBtn.Position = UDim2.new(0, 4, 0, y)
 	brandBtn.Size = rowSize
+	brandBtn.TextSize = math.clamp(tabH - 10, 12, 18)
 	y += tabH
 	local lastGroup
 	for _, p in ipairs(pages) do
 		if lastGroup ~= nil and (p.group or 0) ~= lastGroup then
 			divider(y)
-			y += 8
+			y += NAV_DIVIDER_GAP
 		end
 		lastGroup = p.group or 0
 		local tab = tabs[p.id]
 		tab.y = y
 		tab.button.Position = UDim2.new(0, 4, 0, y)
 		tab.button.Size = rowSize
+		if tab.iconObj and tab.iconObj.setSize then
+			tab.iconObj.setSize(iconSize)
+		end
 		y += tabH
 	end
 	divider(y)
-	y += 8
+	y += NAV_DIVIDER_GAP
 	chevronBtn.Position = UDim2.new(0, 4, 0, y)
 	chevronBtn.Size = rowSize
+	chevronBtn.TextSize = math.clamp(tabH - 6, 16, 24)
 	y += tabH
 
 	indicator.Size = rowSize
-	navContentH = y + 6
+	navContentH = y + NAV_PAD
 	navScroll.CanvasSize = UDim2.new(0, 0, 0, navContentH)
 	if current then
 		moveIndicator(current, false)
@@ -1707,13 +1714,10 @@ function UI.layout()
 	PANEL_CLOSED = UDim2.new(1, panelW + 60, 0.5, 0)
 	panel.Position = isOpenRef() and PANEL_OPEN or PANEL_CLOSED
 
-	-- The navbar is allowed almost the full screen height; if its tabs still don't fit
-	-- even at the smallest row height, scale the whole list down instead of scrolling.
+	-- The navbar is allowed almost the full screen height; rows already shrink (down to
+	-- TAB_H_MIN) so the full content height should always fit within that.
 	local navAvail = math.max(1, h - NAV_MARGIN * 2)
-	local navScale = math.clamp(navAvail / math.max(1, navContentH), 0.5, 1)
-	navUIScale.Scale = navScale
-	navScroll.CanvasSize = UDim2.new(0, 0, 0, math.ceil(navContentH * navScale))
-	nav.Size = UDim2.fromOffset(NAV_W, math.max(80, math.min(navContentH * navScale, navAvail)))
+	nav.Size = UDim2.fromOffset(NAV_W, math.max(80, math.min(navContentH, navAvail)))
 	toastHolder.Size = UDim2.fromOffset(math.min(300, w - 24), 240)
 end
 
