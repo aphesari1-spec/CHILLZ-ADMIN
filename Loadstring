@@ -1,2 +1,0 @@
-wait("0.2")
-loadstring(game:HttpGet("https://github.com/aphesari1-spec/CHILLZ-ADMIN/blob/main/CHILLZ%20ADMIN"))()
