@@ -565,6 +565,7 @@ local nav = UI.new("Frame", {
 	Position = UDim2.new(1, -MARGIN, 0.5, 0),
 	Size = UDim2.fromOffset(NAV_W, 200),
 	BorderSizePixel = 0,
+	ClipsDescendants = true,
 	Parent = root,
 })
 UI.themed(nav, { BackgroundColor3 = "panel" })
@@ -2069,11 +2070,14 @@ local UserInputService = ctx.services.UserInputService
 local HttpService = ctx.services.HttpService
 local LP = ctx.LP
 
+-- These always start off: silently reactivating Fly/Noclip/Click TP on join would be
+-- surprising (and risky — easy to forget one is on). Their last value still saves below,
+-- but only the passive settings (speed, theme, layout, favorites) auto-restore.
 local S = {
-	fly = ctx.cfg.fly or false,
-	noclip = ctx.cfg.noclip or false,
-	infjump = ctx.cfg.infjump or false,
-	clicktp = ctx.cfg.clicktp or false,
+	fly = false,
+	noclip = false,
+	infjump = false,
+	clicktp = false,
 }
 
 local function setFly(v)
@@ -2311,14 +2315,6 @@ ctx.bind(LP.CharacterAdded, function()
 	end
 end)
 ctx.onCleanup(removeClickTool)
-
--- Restore toggle states saved from a previous session.
-if S.fly and ctx.ui and ctx.ui.setFlyControlsVisible then
-	ctx.ui.setFlyControlsVisible(true)
-end
-if S.clicktp then
-	task.defer(giveClickTool)
-end
 
 -- Main loop for persistent humanoid / noclip state
 ctx.bind(RunService.Stepped, function()
@@ -3815,6 +3811,22 @@ local function runChecks()
 			type(canvasH) == "number" and canvasH <= navH + 1,
 			string.format("canvas=%s nav=%s", tostring(canvasH), tostring(navH))
 		)
+
+		-- The fly up/down buttons must never overlap the navbar, even while Fly is on
+		ctx.features.setFly(true)
+		task.wait(0.2)
+		local navPos, navSize = nav.AbsolutePosition, nav.AbsoluteSize
+		local flyPos, flySize = flyControls.AbsolutePosition, flyControls.AbsoluteSize
+		local overlaps = navPos.X < flyPos.X + flySize.X
+			and navPos.X + navSize.X > flyPos.X
+			and navPos.Y < flyPos.Y + flySize.Y
+			and navPos.Y + navSize.Y > flyPos.Y
+		check(
+			"FlyControls don't overlap the navbar on " .. preset.name,
+			not overlaps,
+			string.format("nav=%s..%s fly=%s..%s", tostring(navPos), tostring(navPos + navSize), tostring(flyPos), tostring(flyPos + flySize))
+		)
+		ctx.features.setFly(false)
 		local navScaleObj = scrollFrame and scrollFrame:FindFirstChildWhichIsA("UIScale")
 		if preset.expectScale then
 			check(

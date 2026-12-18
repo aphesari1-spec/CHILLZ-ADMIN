@@ -8,11 +8,14 @@ local UserInputService = ctx.services.UserInputService
 local HttpService = ctx.services.HttpService
 local LP = ctx.LP
 
+-- These always start off: silently reactivating Fly/Noclip/Click TP on join would be
+-- surprising (and risky — easy to forget one is on). Their last value still saves below,
+-- but only the passive settings (speed, theme, layout, favorites) auto-restore.
 local S = {
-	fly = ctx.cfg.fly or false,
-	noclip = ctx.cfg.noclip or false,
-	infjump = ctx.cfg.infjump or false,
-	clicktp = ctx.cfg.clicktp or false,
+	fly = false,
+	noclip = false,
+	infjump = false,
+	clicktp = false,
 }
 
 local function setFly(v)
@@ -250,14 +253,6 @@ ctx.bind(LP.CharacterAdded, function()
 	end
 end)
 ctx.onCleanup(removeClickTool)
-
--- Restore toggle states saved from a previous session.
-if S.fly and ctx.ui and ctx.ui.setFlyControlsVisible then
-	ctx.ui.setFlyControlsVisible(true)
-end
-if S.clicktp then
-	task.defer(giveClickTool)
-end
 
 -- Main loop for persistent humanoid / noclip state
 ctx.bind(RunService.Stepped, function()

@@ -327,6 +327,7 @@ local nav = UI.new("Frame", {
 	Position = UDim2.new(1, -MARGIN, 0.5, 0),
 	Size = UDim2.fromOffset(NAV_W, 200),
 	BorderSizePixel = 0,
+	ClipsDescendants = true,
 	Parent = root,
 })
 UI.themed(nav, { BackgroundColor3 = "panel" })

@@ -511,6 +511,22 @@ local function runChecks()
 			type(canvasH) == "number" and canvasH <= navH + 1,
 			string.format("canvas=%s nav=%s", tostring(canvasH), tostring(navH))
 		)
+
+		-- The fly up/down buttons must never overlap the navbar, even while Fly is on
+		ctx.features.setFly(true)
+		task.wait(0.2)
+		local navPos, navSize = nav.AbsolutePosition, nav.AbsoluteSize
+		local flyPos, flySize = flyControls.AbsolutePosition, flyControls.AbsoluteSize
+		local overlaps = navPos.X < flyPos.X + flySize.X
+			and navPos.X + navSize.X > flyPos.X
+			and navPos.Y < flyPos.Y + flySize.Y
+			and navPos.Y + navSize.Y > flyPos.Y
+		check(
+			"FlyControls don't overlap the navbar on " .. preset.name,
+			not overlaps,
+			string.format("nav=%s..%s fly=%s..%s", tostring(navPos), tostring(navPos + navSize), tostring(flyPos), tostring(flyPos + flySize))
+		)
+		ctx.features.setFly(false)
 		local navScaleObj = scrollFrame and scrollFrame:FindFirstChildWhichIsA("UIScale")
 		if preset.expectScale then
 			check(
