@@ -1,1 +1,98 @@
+-- Config & theme module: handles saved settings, theme presets, and color updates.
+local ctx = ...
+assert(type(ctx) == "table", "modules/config_theme.lua expected context table")
 
+local HttpService = ctx.services.HttpService
+local CONFIG_PATH = "ChillzAdmin/config.json"
+
+local THEMES = {
+	Midnight = {
+		bg = Color3.fromRGB(18, 18, 22),
+		panel = Color3.fromRGB(26, 26, 32),
+		text = Color3.fromRGB(240, 240, 245),
+		subtext = Color3.fromRGB(165, 165, 178),
+		accent = Color3.fromRGB(90, 145, 255),
+		border = Color3.fromRGB(45, 45, 56),
+	},
+	Emerald = {
+		bg = Color3.fromRGB(14, 20, 18),
+		panel = Color3.fromRGB(22, 30, 27),
+		text = Color3.fromRGB(235, 245, 240),
+		subtext = Color3.fromRGB(155, 178, 168),
+		accent = Color3.fromRGB(52, 211, 153),
+		border = Color3.fromRGB(40, 56, 50),
+	},
+	Rose = {
+		bg = Color3.fromRGB(22, 16, 20),
+		panel = Color3.fromRGB(32, 24, 29),
+		text = Color3.fromRGB(246, 238, 242),
+		subtext = Color3.fromRGB(180, 162, 172),
+		accent = Color3.fromRGB(244, 114, 182),
+		border = Color3.fromRGB(58, 42, 52),
+	},
+}
+
+local DEFAULT_CFG = {
+	theme = "Midnight",
+	autoexec = false,
+	notifications = true,
+	ws = 16,
+	jp = 50,
+}
+
+local themeListeners = {}
+
+local function applyTheme(themeName)
+	local preset = THEMES[themeName] or THEMES.Midnight
+	for k, v in pairs(preset) do
+		ctx.C[k] = v
+	end
+	ctx.cfg.theme = THEMES[themeName] and themeName or "Midnight"
+	for _, fn in ipairs(themeListeners) do
+		pcall(fn, ctx.C)
+	end
+end
+
+local function loadConfig()
+	for k, v in pairs(DEFAULT_CFG) do
+		ctx.cfg[k] = v
+	end
+	if isfile and readfile and isfile(CONFIG_PATH) then
+		local ok, decoded = pcall(function()
+			return HttpService:JSONDecode(readfile(CONFIG_PATH))
+		end)
+		if ok and type(decoded) == "table" then
+			for k, v in pairs(decoded) do
+				ctx.cfg[k] = v
+			end
+		end
+	end
+	applyTheme(ctx.cfg.theme)
+end
+
+local function saveConfig()
+	if not writefile then
+		return false
+	end
+	if makefolder and not (isfolder and isfolder("ChillzAdmin")) then
+		pcall(makefolder, "ChillzAdmin")
+	end
+	local ok = pcall(function()
+		writefile(CONFIG_PATH, HttpService:JSONEncode(ctx.cfg))
+	end)
+	return ok
+end
+
+local ConfigTheme = {
+	THEMES = THEMES,
+	load = loadConfig,
+	save = saveConfig,
+	applyTheme = applyTheme,
+	onThemeChanged = function(fn)
+		table.insert(themeListeners, fn)
+	end,
+}
+
+loadConfig()
+ctx.config = ConfigTheme
+return ConfigTheme

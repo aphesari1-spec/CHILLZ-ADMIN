@@ -91,3 +91,10 @@ loadModule("modules/ui.lua")
 -- loadModule("modules/pages.lua")
 
 ctx.notify("Loaded", "Core UI module initialized.", 3)
+
+loadModule("modules/config_theme.lua")
+loadModule("modules/ui.lua")
+loadModule("modules/features.lua")
+loadModule("modules/vcb.lua")
+loadModule("modules/reanim.lua")
+loadModule("modules/pages.lua")
