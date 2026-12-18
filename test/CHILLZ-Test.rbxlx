@@ -518,12 +518,13 @@ end
 ----------------------------------------------------------------------
 -- Shell
 ----------------------------------------------------------------------
-local NAV_W = 38
+local NAV_W = 32
 local TAB_H_MAX = 44
-local TAB_H_MIN = 24
+local TAB_H_MIN = 32
 local tabH = TAB_H_MAX
 local HEADER_H = 96
 local MARGIN = 8
+local NAV_MARGIN = 4 -- the navbar is allowed closer to the top/bottom edges than other UI
 
 local playerGui = LP:WaitForChild("PlayerGui")
 
@@ -580,6 +581,10 @@ local navScroll = UI.new("ScrollingFrame", {
 	ScrollingDirection = Enum.ScrollingDirection.Y,
 	Parent = nav,
 })
+
+-- Last-resort fit: if shrinking row height (tabH) still doesn't make everything fit,
+-- scale the whole tab list down so the navbar never needs to scroll.
+local navUIScale = UI.new("UIScale", { Parent = navScroll })
 
 local indicator = UI.new("Frame", {
 	Size = UDim2.new(1, -8, 0, tabH - 4),
@@ -1544,7 +1549,7 @@ local function computeTabH(h)
 		return TAB_H_MAX
 	end
 	local fixed = 12 + countDividers() * 8
-	local avail = math.max(0, h - MARGIN * 2 - fixed)
+	local avail = math.max(0, h - NAV_MARGIN * 2 - fixed)
 	return math.clamp(math.floor(avail / rowCount), TAB_H_MIN, TAB_H_MAX)
 end
 
@@ -1939,7 +1944,13 @@ function UI.layout()
 	PANEL_CLOSED = UDim2.new(1, panelW + 60, 0.5, 0)
 	panel.Position = isOpenRef() and PANEL_OPEN or PANEL_CLOSED
 
-	nav.Size = UDim2.fromOffset(NAV_W, math.max(80, math.min(navContentH, h - MARGIN * 2)))
+	-- The navbar is allowed almost the full screen height; if its tabs still don't fit
+	-- even at the smallest row height, scale the whole list down instead of scrolling.
+	local navAvail = math.max(1, h - NAV_MARGIN * 2)
+	local navScale = math.clamp(navAvail / math.max(1, navContentH), 0.5, 1)
+	navUIScale.Scale = navScale
+	navScroll.CanvasSize = UDim2.new(0, 0, 0, math.ceil(navContentH * navScale))
+	nav.Size = UDim2.fromOffset(NAV_W, math.max(80, math.min(navContentH * navScale, navAvail)))
 	toastHolder.Size = UDim2.fromOffset(math.min(300, w - 24), 240)
 end
 
@@ -3785,12 +3796,14 @@ local function runChecks()
 	check("Selecting a page remembers it as cfg.lastPage", ctx.cfg.lastPage == "player")
 	UI.close()
 
-	-- Navbar is narrower and its rows adapt so it doesn't need to scroll on short screens
+	-- Navbar is narrower, and flexes (shrinking rows, then scaling as a last resort)
+	-- so it never needs to scroll, no matter how short the screen is.
 	local nav = UI.screenGui.Stage.Root.NavBar
-	check("Navbar is the new, thinner width", nav.Size.X.Offset == 38)
+	check("Navbar is the new, thinner width", nav.Size.X.Offset == 32)
 	for _, preset in ipairs({
-		{ name = "iPhone SE landscape", size = Vector2.new(667, 375) },
-		{ name = "Phone small landscape", size = Vector2.new(640, 360) },
+		{ name = "iPhone SE landscape", size = Vector2.new(667, 375), expectScale = false },
+		{ name = "Phone small landscape", size = Vector2.new(640, 360), expectScale = false },
+		{ name = "an extremely short screen", size = Vector2.new(700, 220), expectScale = true },
 	}) do
 		UI.setPreviewSize(preset.size)
 		task.wait(0.3)
@@ -3802,6 +3815,14 @@ local function runChecks()
 			type(canvasH) == "number" and canvasH <= navH + 1,
 			string.format("canvas=%s nav=%s", tostring(canvasH), tostring(navH))
 		)
+		local navScaleObj = scrollFrame and scrollFrame:FindFirstChildWhichIsA("UIScale")
+		if preset.expectScale then
+			check(
+				"Navbar flexes (scales down) on " .. preset.name,
+				navScaleObj ~= nil and navScaleObj.Scale < 0.99,
+				string.format("scale=%s", tostring(navScaleObj and navScaleObj.Scale))
+			)
+		end
 	end
 	UI.setPreviewSize(nil)
 	task.wait(0.3)

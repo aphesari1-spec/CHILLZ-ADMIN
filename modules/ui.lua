@@ -282,10 +282,11 @@ end
 ----------------------------------------------------------------------
 local NAV_W = 32
 local TAB_H_MAX = 44
-local TAB_H_MIN = 24
+local TAB_H_MIN = 32
 local tabH = TAB_H_MAX
 local HEADER_H = 96
 local MARGIN = 8
+local NAV_MARGIN = 4 -- the navbar is allowed closer to the top/bottom edges than other UI
 
 local playerGui = LP:WaitForChild("PlayerGui")
 
@@ -342,6 +343,10 @@ local navScroll = UI.new("ScrollingFrame", {
 	ScrollingDirection = Enum.ScrollingDirection.Y,
 	Parent = nav,
 })
+
+-- Last-resort fit: if shrinking row height (tabH) still doesn't make everything fit,
+-- scale the whole tab list down so the navbar never needs to scroll.
+local navUIScale = UI.new("UIScale", { Parent = navScroll })
 
 local indicator = UI.new("Frame", {
 	Size = UDim2.new(1, -8, 0, tabH - 4),
@@ -1306,7 +1311,7 @@ local function computeTabH(h)
 		return TAB_H_MAX
 	end
 	local fixed = 12 + countDividers() * 8
-	local avail = math.max(0, h - MARGIN * 2 - fixed)
+	local avail = math.max(0, h - NAV_MARGIN * 2 - fixed)
 	return math.clamp(math.floor(avail / rowCount), TAB_H_MIN, TAB_H_MAX)
 end
 
@@ -1701,7 +1706,13 @@ function UI.layout()
 	PANEL_CLOSED = UDim2.new(1, panelW + 60, 0.5, 0)
 	panel.Position = isOpenRef() and PANEL_OPEN or PANEL_CLOSED
 
-	nav.Size = UDim2.fromOffset(NAV_W, math.max(80, math.min(navContentH, h - MARGIN * 2)))
+	-- The navbar is allowed almost the full screen height; if its tabs still don't fit
+	-- even at the smallest row height, scale the whole list down instead of scrolling.
+	local navAvail = math.max(1, h - NAV_MARGIN * 2)
+	local navScale = math.clamp(navAvail / math.max(1, navContentH), 0.5, 1)
+	navUIScale.Scale = navScale
+	navScroll.CanvasSize = UDim2.new(0, 0, 0, math.ceil(navContentH * navScale))
+	nav.Size = UDim2.fromOffset(NAV_W, math.max(80, math.min(navContentH * navScale, navAvail)))
 	toastHolder.Size = UDim2.fromOffset(math.min(300, w - 24), 240)
 end
 
