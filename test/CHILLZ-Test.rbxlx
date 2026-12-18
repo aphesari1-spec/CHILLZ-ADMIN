@@ -161,12 +161,19 @@ local themeListeners = {}
 -- persist on its own, without needing a manual "Save config" tap.
 local saveConfig
 local autosaveToken = 0
+local warnedNoSave = false
 local function autosave()
 	autosaveToken += 1
 	local token = autosaveToken
 	task.delay(1.5, function()
 		if token == autosaveToken and saveConfig then
-			saveConfig()
+			local ok = saveConfig()
+			if not ok and not warnedNoSave then
+				warnedNoSave = true
+				if ctx.notify then
+					ctx.notify("Config", "Settings can't be saved on this executor (no writefile).", 4)
+				end
+			end
 		end
 	end)
 end
@@ -511,8 +518,10 @@ end
 ----------------------------------------------------------------------
 -- Shell
 ----------------------------------------------------------------------
-local NAV_W = 48
-local TAB_H = 44
+local NAV_W = 38
+local TAB_H_MAX = 44
+local TAB_H_MIN = 24
+local tabH = TAB_H_MAX
 local HEADER_H = 96
 local MARGIN = 8
 
@@ -573,7 +582,7 @@ local navScroll = UI.new("ScrollingFrame", {
 })
 
 local indicator = UI.new("Frame", {
-	Size = UDim2.new(1, -8, 0, TAB_H - 4),
+	Size = UDim2.new(1, -8, 0, tabH - 4),
 	Position = UDim2.new(0, 4, 0, 6),
 	BackgroundTransparency = 1,
 	BorderSizePixel = 0,
@@ -1515,6 +1524,30 @@ function UI.toggleFavorite(favId)
 	return now
 end
 
+-- Number of group-divider gaps the nav will draw: one per group change, plus one before the chevron.
+local function countDividers()
+	local n = 1
+	local lastGroup
+	for _, p in ipairs(pages) do
+		if lastGroup ~= nil and (p.group or 0) ~= lastGroup then
+			n += 1
+		end
+		lastGroup = p.group or 0
+	end
+	return n
+end
+
+-- Shrinks row height just enough that every tab fits without the navbar needing to scroll.
+local function computeTabH(h)
+	local rowCount = #pages + 2 -- brand + chevron
+	if rowCount <= 0 then
+		return TAB_H_MAX
+	end
+	local fixed = 12 + countDividers() * 8
+	local avail = math.max(0, h - MARGIN * 2 - fixed)
+	return math.clamp(math.floor(avail / rowCount), TAB_H_MIN, TAB_H_MAX)
+end
+
 local navDividers = {}
 local brandBtn, chevronBtn
 
@@ -1535,9 +1568,11 @@ local function rebuildNav()
 		navDividers[#navDividers + 1] = d
 	end
 
+	local rowSize = UDim2.new(1, -8, 0, tabH - 4)
 	local y = 6
 	brandBtn.Position = UDim2.new(0, 4, 0, y)
-	y += TAB_H
+	brandBtn.Size = rowSize
+	y += tabH
 	local lastGroup
 	for _, p in ipairs(pages) do
 		if lastGroup ~= nil and (p.group or 0) ~= lastGroup then
@@ -1548,19 +1583,21 @@ local function rebuildNav()
 		local tab = tabs[p.id]
 		tab.y = y
 		tab.button.Position = UDim2.new(0, 4, 0, y)
-		y += TAB_H
+		tab.button.Size = rowSize
+		y += tabH
 	end
 	divider(y)
 	y += 8
 	chevronBtn.Position = UDim2.new(0, 4, 0, y)
-	y += TAB_H
+	chevronBtn.Size = rowSize
+	y += tabH
 
+	indicator.Size = rowSize
 	navContentH = y + 6
 	navScroll.CanvasSize = UDim2.new(0, 0, 0, navContentH)
 	if current then
 		moveIndicator(current, false)
 	end
-	UI.layout()
 end
 
 function UI.registerPage(def)
@@ -1568,7 +1605,7 @@ function UI.registerPage(def)
 	pageById[def.id] = def
 
 	local btn = UI.new("TextButton", {
-		Size = UDim2.new(1, -8, 0, TAB_H - 4),
+		Size = UDim2.new(1, -8, 0, tabH - 4),
 		BackgroundTransparency = 1,
 		Text = "",
 		Parent = navScroll,
@@ -1603,11 +1640,12 @@ function UI.registerPage(def)
 	end)
 	tabs[def.id] = { button = btn, icon = icon, iconObj = iconObj }
 	rebuildNav()
+	UI.layout()
 end
 
 -- Brand button (top): opens/closes the panel. Chevron (bottom): collapses the navbar off-screen.
 brandBtn = UI.new("TextButton", {
-	Size = UDim2.new(1, -8, 0, TAB_H - 4),
+	Size = UDim2.new(1, -8, 0, tabH - 4),
 	Text = "C",
 	Font = Enum.Font.GothamBold,
 	TextSize = 18,
@@ -1628,7 +1666,7 @@ track(brandBtn, brandBtn.Activated, function()
 end)
 
 chevronBtn = UI.new("TextButton", {
-	Size = UDim2.new(1, -8, 0, TAB_H - 4),
+	Size = UDim2.new(1, -8, 0, tabH - 4),
 	BackgroundTransparency = 1,
 	Text = "›",
 	Font = Enum.Font.GothamBold,
@@ -1886,6 +1924,13 @@ function UI.layout()
 	end
 	local w, h = abs.X / scale, abs.Y / scale
 
+	-- Shrink nav rows just enough to avoid the navbar needing to scroll, when space is tight.
+	local newTabH = computeTabH(h)
+	if newTabH ~= tabH then
+		tabH = newTabH
+		rebuildNav()
+	end
+
 	-- Compact card: up to 320px wide, as tall as its content (max 560 / screen height).
 	local avail = w - NAV_W - MARGIN * 3
 	panelW = math.floor(math.max(120, math.min(avail, 320)) * math.clamp(tonumber(ctx.cfg.panelW) or 1, 0.5, 1))
@@ -2014,11 +2059,32 @@ local HttpService = ctx.services.HttpService
 local LP = ctx.LP
 
 local S = {
-	fly = false,
-	noclip = false,
-	infjump = false,
-	clicktp = false,
+	fly = ctx.cfg.fly or false,
+	noclip = ctx.cfg.noclip or false,
+	infjump = ctx.cfg.infjump or false,
+	clicktp = ctx.cfg.clicktp or false,
 }
+
+local function setFly(v)
+	S.fly = v
+	ctx.cfg.fly = v
+	ctx.config.autosave()
+	if ctx.ui and ctx.ui.setFlyControlsVisible then
+		ctx.ui.setFlyControlsVisible(v)
+	end
+end
+
+local function setNoclip(v)
+	S.noclip = v
+	ctx.cfg.noclip = v
+	ctx.config.autosave()
+end
+
+local function setInfJump(v)
+	S.infjump = v
+	ctx.cfg.infjump = v
+	ctx.config.autosave()
+end
 
 local F = {
 	ws = ctx.cfg.ws or 16,
@@ -2217,6 +2283,8 @@ end
 
 local function setClickTp(on)
 	S.clicktp = on
+	ctx.cfg.clicktp = on
+	ctx.config.autosave()
 	if on then
 		giveClickTool()
 		ctx.notify("Click TP", "Tool added to your backpack. Equip it, then tap.", 3)
@@ -2232,6 +2300,14 @@ ctx.bind(LP.CharacterAdded, function()
 	end
 end)
 ctx.onCleanup(removeClickTool)
+
+-- Restore toggle states saved from a previous session.
+if S.fly and ctx.ui and ctx.ui.setFlyControlsVisible then
+	ctx.ui.setFlyControlsVisible(true)
+end
+if S.clicktp then
+	task.defer(giveClickTool)
+end
 
 -- Main loop for persistent humanoid / noclip state
 ctx.bind(RunService.Stepped, function()
@@ -2277,6 +2353,9 @@ local Features = {
 	hop = hop,
 	isViewing = isViewing,
 	setClickTp = setClickTp,
+	setFly = setFly,
+	setNoclip = setNoclip,
+	setInfJump = setInfJump,
 	rejoin = rejoin,
 	setFov = setFov,
 	setGravity = setGravity,
@@ -2298,6 +2377,8 @@ local Players = ctx.services.Players
 local LP = ctx.LP
 local cfg = ctx.cfg
 
+local TOGGLE_SETTERS = { fly = "setFly", noclip = "setNoclip", infjump = "setInfJump" }
+
 local function toggleOf(name, desc, key, extra)
 	return {
 		type = "toggle",
@@ -2308,9 +2389,11 @@ local function toggleOf(name, desc, key, extra)
 			return ctx.S[key]
 		end,
 		set = function(v)
-			ctx.S[key] = v
-			if key == "fly" and ctx.ui.setFlyControlsVisible then
-				ctx.ui.setFlyControlsVisible(v)
+			local setterName = TOGGLE_SETTERS[key]
+			if setterName and ctx.features[setterName] then
+				ctx.features[setterName](v)
+			else
+				ctx.S[key] = v
 			end
 		end,
 	}
@@ -3652,8 +3735,8 @@ local function runChecks()
 	local flyControls = UI.screenGui.Stage.Root:FindFirstChild("FlyControls")
 	check("FlyControls exist", flyControls ~= nil)
 	check("FlyControls hidden while Fly is off", flyControls and flyControls.Visible == false)
-	ctx.S.fly = true
-	ctx.ui.setFlyControlsVisible(true)
+	ctx.features.setFly(true)
+	check("setFly(true) turns the toggle on and saves it", ctx.S.fly == true and ctx.cfg.fly == true)
 	task.wait(0.2)
 	check("FlyControls show once Fly is toggled on", flyControls.Visible == true)
 	local upBtn, downBtn
@@ -3677,16 +3760,51 @@ local function runChecks()
 	check("Holding down sets flyVertical to -1", ctx.F.flyVertical == -1)
 	ctx.features.setFlyVertical(0)
 	check("Releasing down resets flyVertical to 0", ctx.F.flyVertical == 0)
-	ctx.S.fly = false
-	ctx.ui.setFlyControlsVisible(false)
+	ctx.features.setFly(false)
+	check("setFly(false) turns the toggle off and saves it", ctx.S.fly == false and ctx.cfg.fly == false)
 	task.wait(0.2)
 	check("FlyControls hide once Fly is toggled off", flyControls.Visible == false)
+
+	-- Noclip / infinite jump / click-tp toggles also persist into cfg
+	ctx.features.setNoclip(true)
+	check("setNoclip(true) saves cfg.noclip", ctx.S.noclip == true and ctx.cfg.noclip == true)
+	ctx.features.setNoclip(false)
+	check("setNoclip(false) saves cfg.noclip", ctx.S.noclip == false and ctx.cfg.noclip == false)
+	ctx.features.setInfJump(true)
+	check("setInfJump(true) saves cfg.infjump", ctx.S.infjump == true and ctx.cfg.infjump == true)
+	ctx.features.setInfJump(false)
+	check("setInfJump(false) saves cfg.infjump", ctx.S.infjump == false and ctx.cfg.infjump == false)
+	ctx.features.setClickTp(true)
+	check("setClickTp(true) saves cfg.clicktp", ctx.S.clicktp == true and ctx.cfg.clicktp == true)
+	ctx.features.setClickTp(false)
+	check("setClickTp(false) saves cfg.clicktp", ctx.S.clicktp == false and ctx.cfg.clicktp == false)
 
 	-- Remembering the last page: selecting a page updates cfg.lastPage
 	UI.select("player")
 	task.wait(0.3)
 	check("Selecting a page remembers it as cfg.lastPage", ctx.cfg.lastPage == "player")
 	UI.close()
+
+	-- Navbar is narrower and its rows adapt so it doesn't need to scroll on short screens
+	local nav = UI.screenGui.Stage.Root.NavBar
+	check("Navbar is the new, thinner width", nav.Size.X.Offset == 38)
+	for _, preset in ipairs({
+		{ name = "iPhone SE landscape", size = Vector2.new(667, 375) },
+		{ name = "Phone small landscape", size = Vector2.new(640, 360) },
+	}) do
+		UI.setPreviewSize(preset.size)
+		task.wait(0.3)
+		local navH = nav.AbsoluteSize.Y
+		local scrollFrame = nav:FindFirstChildWhichIsA("ScrollingFrame")
+		local canvasH = scrollFrame and scrollFrame.CanvasSize.Y.Offset
+		check(
+			"Navbar needs no scroll on " .. preset.name,
+			type(canvasH) == "number" and canvasH <= navH + 1,
+			string.format("canvas=%s nav=%s", tostring(canvasH), tostring(navH))
+		)
+	end
+	UI.setPreviewSize(nil)
+	task.wait(0.3)
 
 	log(string.format("DONE passed=%d failed=%d", passed, failed))
 end

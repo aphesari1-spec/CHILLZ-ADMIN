@@ -9,11 +9,32 @@ local HttpService = ctx.services.HttpService
 local LP = ctx.LP
 
 local S = {
-	fly = false,
-	noclip = false,
-	infjump = false,
-	clicktp = false,
+	fly = ctx.cfg.fly or false,
+	noclip = ctx.cfg.noclip or false,
+	infjump = ctx.cfg.infjump or false,
+	clicktp = ctx.cfg.clicktp or false,
 }
+
+local function setFly(v)
+	S.fly = v
+	ctx.cfg.fly = v
+	ctx.config.autosave()
+	if ctx.ui and ctx.ui.setFlyControlsVisible then
+		ctx.ui.setFlyControlsVisible(v)
+	end
+end
+
+local function setNoclip(v)
+	S.noclip = v
+	ctx.cfg.noclip = v
+	ctx.config.autosave()
+end
+
+local function setInfJump(v)
+	S.infjump = v
+	ctx.cfg.infjump = v
+	ctx.config.autosave()
+end
 
 local F = {
 	ws = ctx.cfg.ws or 16,
@@ -212,6 +233,8 @@ end
 
 local function setClickTp(on)
 	S.clicktp = on
+	ctx.cfg.clicktp = on
+	ctx.config.autosave()
 	if on then
 		giveClickTool()
 		ctx.notify("Click TP", "Tool added to your backpack. Equip it, then tap.", 3)
@@ -227,6 +250,14 @@ ctx.bind(LP.CharacterAdded, function()
 	end
 end)
 ctx.onCleanup(removeClickTool)
+
+-- Restore toggle states saved from a previous session.
+if S.fly and ctx.ui and ctx.ui.setFlyControlsVisible then
+	ctx.ui.setFlyControlsVisible(true)
+end
+if S.clicktp then
+	task.defer(giveClickTool)
+end
 
 -- Main loop for persistent humanoid / noclip state
 ctx.bind(RunService.Stepped, function()
@@ -272,6 +303,9 @@ local Features = {
 	hop = hop,
 	isViewing = isViewing,
 	setClickTp = setClickTp,
+	setFly = setFly,
+	setNoclip = setNoclip,
+	setInfJump = setInfJump,
 	rejoin = rejoin,
 	setFov = setFov,
 	setGravity = setGravity,

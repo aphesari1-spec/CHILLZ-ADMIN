@@ -442,8 +442,8 @@ local function runChecks()
 	local flyControls = UI.screenGui.Stage.Root:FindFirstChild("FlyControls")
 	check("FlyControls exist", flyControls ~= nil)
 	check("FlyControls hidden while Fly is off", flyControls and flyControls.Visible == false)
-	ctx.S.fly = true
-	ctx.ui.setFlyControlsVisible(true)
+	ctx.features.setFly(true)
+	check("setFly(true) turns the toggle on and saves it", ctx.S.fly == true and ctx.cfg.fly == true)
 	task.wait(0.2)
 	check("FlyControls show once Fly is toggled on", flyControls.Visible == true)
 	local upBtn, downBtn
@@ -467,16 +467,51 @@ local function runChecks()
 	check("Holding down sets flyVertical to -1", ctx.F.flyVertical == -1)
 	ctx.features.setFlyVertical(0)
 	check("Releasing down resets flyVertical to 0", ctx.F.flyVertical == 0)
-	ctx.S.fly = false
-	ctx.ui.setFlyControlsVisible(false)
+	ctx.features.setFly(false)
+	check("setFly(false) turns the toggle off and saves it", ctx.S.fly == false and ctx.cfg.fly == false)
 	task.wait(0.2)
 	check("FlyControls hide once Fly is toggled off", flyControls.Visible == false)
+
+	-- Noclip / infinite jump / click-tp toggles also persist into cfg
+	ctx.features.setNoclip(true)
+	check("setNoclip(true) saves cfg.noclip", ctx.S.noclip == true and ctx.cfg.noclip == true)
+	ctx.features.setNoclip(false)
+	check("setNoclip(false) saves cfg.noclip", ctx.S.noclip == false and ctx.cfg.noclip == false)
+	ctx.features.setInfJump(true)
+	check("setInfJump(true) saves cfg.infjump", ctx.S.infjump == true and ctx.cfg.infjump == true)
+	ctx.features.setInfJump(false)
+	check("setInfJump(false) saves cfg.infjump", ctx.S.infjump == false and ctx.cfg.infjump == false)
+	ctx.features.setClickTp(true)
+	check("setClickTp(true) saves cfg.clicktp", ctx.S.clicktp == true and ctx.cfg.clicktp == true)
+	ctx.features.setClickTp(false)
+	check("setClickTp(false) saves cfg.clicktp", ctx.S.clicktp == false and ctx.cfg.clicktp == false)
 
 	-- Remembering the last page: selecting a page updates cfg.lastPage
 	UI.select("player")
 	task.wait(0.3)
 	check("Selecting a page remembers it as cfg.lastPage", ctx.cfg.lastPage == "player")
 	UI.close()
+
+	-- Navbar is narrower and its rows adapt so it doesn't need to scroll on short screens
+	local nav = UI.screenGui.Stage.Root.NavBar
+	check("Navbar is the new, thinner width", nav.Size.X.Offset == 38)
+	for _, preset in ipairs({
+		{ name = "iPhone SE landscape", size = Vector2.new(667, 375) },
+		{ name = "Phone small landscape", size = Vector2.new(640, 360) },
+	}) do
+		UI.setPreviewSize(preset.size)
+		task.wait(0.3)
+		local navH = nav.AbsoluteSize.Y
+		local scrollFrame = nav:FindFirstChildWhichIsA("ScrollingFrame")
+		local canvasH = scrollFrame and scrollFrame.CanvasSize.Y.Offset
+		check(
+			"Navbar needs no scroll on " .. preset.name,
+			type(canvasH) == "number" and canvasH <= navH + 1,
+			string.format("canvas=%s nav=%s", tostring(canvasH), tostring(navH))
+		)
+	end
+	UI.setPreviewSize(nil)
+	task.wait(0.3)
 
 	log(string.format("DONE passed=%d failed=%d", passed, failed))
 end

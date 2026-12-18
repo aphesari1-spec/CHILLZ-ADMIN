@@ -280,8 +280,10 @@ end
 ----------------------------------------------------------------------
 -- Shell
 ----------------------------------------------------------------------
-local NAV_W = 48
-local TAB_H = 44
+local NAV_W = 38
+local TAB_H_MAX = 44
+local TAB_H_MIN = 24
+local tabH = TAB_H_MAX
 local HEADER_H = 96
 local MARGIN = 8
 
@@ -342,7 +344,7 @@ local navScroll = UI.new("ScrollingFrame", {
 })
 
 local indicator = UI.new("Frame", {
-	Size = UDim2.new(1, -8, 0, TAB_H - 4),
+	Size = UDim2.new(1, -8, 0, tabH - 4),
 	Position = UDim2.new(0, 4, 0, 6),
 	BackgroundTransparency = 1,
 	BorderSizePixel = 0,
@@ -1284,6 +1286,30 @@ function UI.toggleFavorite(favId)
 	return now
 end
 
+-- Number of group-divider gaps the nav will draw: one per group change, plus one before the chevron.
+local function countDividers()
+	local n = 1
+	local lastGroup
+	for _, p in ipairs(pages) do
+		if lastGroup ~= nil and (p.group or 0) ~= lastGroup then
+			n += 1
+		end
+		lastGroup = p.group or 0
+	end
+	return n
+end
+
+-- Shrinks row height just enough that every tab fits without the navbar needing to scroll.
+local function computeTabH(h)
+	local rowCount = #pages + 2 -- brand + chevron
+	if rowCount <= 0 then
+		return TAB_H_MAX
+	end
+	local fixed = 12 + countDividers() * 8
+	local avail = math.max(0, h - MARGIN * 2 - fixed)
+	return math.clamp(math.floor(avail / rowCount), TAB_H_MIN, TAB_H_MAX)
+end
+
 local navDividers = {}
 local brandBtn, chevronBtn
 
@@ -1304,9 +1330,11 @@ local function rebuildNav()
 		navDividers[#navDividers + 1] = d
 	end
 
+	local rowSize = UDim2.new(1, -8, 0, tabH - 4)
 	local y = 6
 	brandBtn.Position = UDim2.new(0, 4, 0, y)
-	y += TAB_H
+	brandBtn.Size = rowSize
+	y += tabH
 	local lastGroup
 	for _, p in ipairs(pages) do
 		if lastGroup ~= nil and (p.group or 0) ~= lastGroup then
@@ -1317,19 +1345,21 @@ local function rebuildNav()
 		local tab = tabs[p.id]
 		tab.y = y
 		tab.button.Position = UDim2.new(0, 4, 0, y)
-		y += TAB_H
+		tab.button.Size = rowSize
+		y += tabH
 	end
 	divider(y)
 	y += 8
 	chevronBtn.Position = UDim2.new(0, 4, 0, y)
-	y += TAB_H
+	chevronBtn.Size = rowSize
+	y += tabH
 
+	indicator.Size = rowSize
 	navContentH = y + 6
 	navScroll.CanvasSize = UDim2.new(0, 0, 0, navContentH)
 	if current then
 		moveIndicator(current, false)
 	end
-	UI.layout()
 end
 
 function UI.registerPage(def)
@@ -1337,7 +1367,7 @@ function UI.registerPage(def)
 	pageById[def.id] = def
 
 	local btn = UI.new("TextButton", {
-		Size = UDim2.new(1, -8, 0, TAB_H - 4),
+		Size = UDim2.new(1, -8, 0, tabH - 4),
 		BackgroundTransparency = 1,
 		Text = "",
 		Parent = navScroll,
@@ -1372,11 +1402,12 @@ function UI.registerPage(def)
 	end)
 	tabs[def.id] = { button = btn, icon = icon, iconObj = iconObj }
 	rebuildNav()
+	UI.layout()
 end
 
 -- Brand button (top): opens/closes the panel. Chevron (bottom): collapses the navbar off-screen.
 brandBtn = UI.new("TextButton", {
-	Size = UDim2.new(1, -8, 0, TAB_H - 4),
+	Size = UDim2.new(1, -8, 0, tabH - 4),
 	Text = "C",
 	Font = Enum.Font.GothamBold,
 	TextSize = 18,
@@ -1397,7 +1428,7 @@ track(brandBtn, brandBtn.Activated, function()
 end)
 
 chevronBtn = UI.new("TextButton", {
-	Size = UDim2.new(1, -8, 0, TAB_H - 4),
+	Size = UDim2.new(1, -8, 0, tabH - 4),
 	BackgroundTransparency = 1,
 	Text = "›",
 	Font = Enum.Font.GothamBold,
@@ -1654,6 +1685,13 @@ function UI.layout()
 		abs = cam and cam.ViewportSize or Vector2.new(800, 600)
 	end
 	local w, h = abs.X / scale, abs.Y / scale
+
+	-- Shrink nav rows just enough to avoid the navbar needing to scroll, when space is tight.
+	local newTabH = computeTabH(h)
+	if newTabH ~= tabH then
+		tabH = newTabH
+		rebuildNav()
+	end
 
 	-- Compact card: up to 320px wide, as tall as its content (max 560 / screen height).
 	local avail = w - NAV_W - MARGIN * 3

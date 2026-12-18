@@ -7,6 +7,8 @@ local Players = ctx.services.Players
 local LP = ctx.LP
 local cfg = ctx.cfg
 
+local TOGGLE_SETTERS = { fly = "setFly", noclip = "setNoclip", infjump = "setInfJump" }
+
 local function toggleOf(name, desc, key, extra)
 	return {
 		type = "toggle",
@@ -17,9 +19,11 @@ local function toggleOf(name, desc, key, extra)
 			return ctx.S[key]
 		end,
 		set = function(v)
-			ctx.S[key] = v
-			if key == "fly" and ctx.ui.setFlyControlsVisible then
-				ctx.ui.setFlyControlsVisible(v)
+			local setterName = TOGGLE_SETTERS[key]
+			if setterName and ctx.features[setterName] then
+				ctx.features[setterName](v)
+			else
+				ctx.S[key] = v
 			end
 		end,
 	}

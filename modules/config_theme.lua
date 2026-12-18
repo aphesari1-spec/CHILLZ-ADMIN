@@ -46,12 +46,19 @@ local themeListeners = {}
 -- persist on its own, without needing a manual "Save config" tap.
 local saveConfig
 local autosaveToken = 0
+local warnedNoSave = false
 local function autosave()
 	autosaveToken += 1
 	local token = autosaveToken
 	task.delay(1.5, function()
 		if token == autosaveToken and saveConfig then
-			saveConfig()
+			local ok = saveConfig()
+			if not ok and not warnedNoSave then
+				warnedNoSave = true
+				if ctx.notify then
+					ctx.notify("Config", "Settings can't be saved on this executor (no writefile).", 4)
+				end
+			end
 		end
 	end)
 end
