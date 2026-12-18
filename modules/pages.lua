@@ -312,22 +312,49 @@ UI.registerPage({
 	group = 4,
 	icon = "mic",
 	title = "Voice",
-	subtitle = "Mic controls",
+	subtitle = "VC bypass and mic controls",
 	items = function()
+		local st = ctx.vcb.state
 		return {
+			{ type = "section", name = "Version" },
+			{
+				type = "segmented",
+				options = { "Bypass V1", "Bypass V2" },
+				get = function()
+					return st.version == 2 and "Bypass V2" or "Bypass V1"
+				end,
+				set = function(choice)
+					ctx.vcb.setVersion(choice == "Bypass V2" and 2 or 1)
+				end,
+			},
+			{
+				type = "label",
+				text = st.version == 2
+					and "V2: CustomVoiceController + mute sync"
+					or "V1: Not supported on Xeno or Solara",
+			},
+			{ type = "section", name = "Controls" },
+			{
+				type = "button",
+				name = st.status == "Idle" and "Execute Bypass" or st.status,
+				desc = "Unmute your mic, talk for 5s, then execute",
+				keywords = "microphone vcb bypass",
+				run = function()
+					ctx.vcb.execute()
+				end,
+			},
 			{
 				type = "toggle",
 				name = "Mute mic",
-				desc = "Local mute flag",
-				keywords = "microphone vcb",
-				get = function() return ctx.vcb.state.muted end,
+				desc = "Toggle voice publish pause",
+				keywords = "microphone vcb mute",
+				get = function() return st.muted end,
 				set = function(v)
-					if ctx.vcb.state.muted ~= v then
+					if st.muted ~= v then
 						ctx.vcb.toggleMute()
 					end
 				end,
 			},
-			{ type = "button", name = "Run VCB", desc = "Execute default mode", keywords = "microphone", run = function() ctx.vcb.execute() end },
 		}
 	end,
 })
