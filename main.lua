@@ -27,6 +27,7 @@ local ctx = {
 	-- Test hooks (set by the test place harness through `shared`; nil when run normally)
 	previewSize = shared and shared.CHILLZ_PREVIEW or nil,
 	extraPlayers = shared and shared.CHILLZ_BOTS or nil,
+	mockServers = shared and shared.CHILLZ_SERVERS or nil,
 	C = {
 		bg = Color3.fromRGB(18, 18, 22),
 		panel = Color3.fromRGB(26, 26, 32),

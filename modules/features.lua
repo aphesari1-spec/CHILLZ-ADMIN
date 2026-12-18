@@ -102,6 +102,9 @@ ctx.bind(LP.CharacterAdded, function()
 end)
 
 local function fetchServers(limit)
+	if ctx.mockServers then
+		return ctx.mockServers
+	end
 	local url = string.format(
 		"https://games.roblox.com/v1/games/%d/servers/Public?sortOrder=Asc&limit=%d",
 		game.PlaceId,
@@ -119,6 +122,10 @@ local function fetchServers(limit)
 end
 
 local function joinServer(jobId)
+	if ctx.mockServers then
+		ctx.notify("Join (test)", "Would join " .. string.sub(tostring(jobId), 1, 8), 2)
+		return
+	end
 	local TeleportService = game:GetService("TeleportService")
 	TeleportService:TeleportToPlaceInstance(game.PlaceId, jobId, LP)
 end

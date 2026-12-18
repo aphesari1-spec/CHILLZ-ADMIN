@@ -88,7 +88,8 @@ end
 
 UI.registerPage({
 	id = "home",
-	icon = "⌂",
+	group = 1,
+	icon = "home",
 	title = "Home",
 	subtitle = "Quick actions",
 	items = function()
@@ -100,6 +101,20 @@ UI.registerPage({
 			{ type = "section", name = "Actions" },
 			{ type = "button", name = "Server hop", desc = "Join a different public server", keywords = "server", run = function() ctx.features.hop() end },
 			{ type = "button", name = "Rejoin", desc = "Reconnect to this server", keywords = "server reconnect", run = function() ctx.features.rejoin() end },
+			{
+				type = "button",
+				name = "Copy job ID",
+				desc = "Copy this server's id",
+				keywords = "jobid clipboard server",
+				run = function()
+					if setclipboard then
+						setclipboard(game.JobId)
+						ctx.notify("Server", "Job ID copied.", 2)
+					else
+						ctx.notify("Server", "setclipboard unavailable.", 2)
+					end
+				end,
+			},
 			{
 				type = "button",
 				name = "Save config",
@@ -116,7 +131,8 @@ UI.registerPage({
 
 UI.registerPage({
 	id = "player",
-	icon = "🏃",
+	group = 2,
+	icon = "person",
 	title = "Player",
 	subtitle = "Movement and physics",
 	items = function()
@@ -155,7 +171,8 @@ UI.registerPage({
 
 UI.registerPage({
 	id = "players",
-	icon = "👥",
+	group = 2,
+	icon = "players",
 	title = "Players",
 	subtitle = "Teleport and spectate",
 	items = playerItems,
@@ -163,7 +180,8 @@ UI.registerPage({
 
 UI.registerPage({
 	id = "world",
-	icon = "🌍",
+	group = 3,
+	icon = "globe",
 	title = "World",
 	subtitle = "Camera and gravity",
 	items = function()
@@ -184,38 +202,115 @@ UI.registerPage({
 	end,
 })
 
+-- Server browser: sortable list of public servers (data comes from features.fetchServers)
+local serverState = { sort = "Ping", servers = nil, loading = false }
+
+local function loadServers(force)
+	if serverState.loading or (serverState.servers and not force) then
+		return
+	end
+	serverState.loading = true
+	serverState.servers = nil
+	task.spawn(function()
+		local list = ctx.features.fetchServers(100)
+		serverState.servers = list
+		serverState.loading = false
+		if UI.currentPage() == "server" and not UI.isSearching() then
+			UI.refresh()
+		end
+	end)
+end
+
+local function pingColor(ping)
+	if not ping then
+		return nil
+	end
+	if ping <= 60 then
+		return Color3.fromRGB(74, 222, 128)
+	elseif ping <= 120 then
+		return Color3.fromRGB(250, 204, 21)
+	end
+	return Color3.fromRGB(248, 113, 113)
+end
+
+local function serverItems()
+	loadServers(false)
+	local items = {
+		{
+			type = "segmented",
+			options = { "Ping", "Most", "Fewest" },
+			get = function() return serverState.sort end,
+			set = function(v)
+				serverState.sort = v
+				task.delay(0.2, UI.refresh)
+			end,
+		},
+	}
+	local servers = serverState.servers
+	if not servers then
+		items[#items + 1] = { type = "label", text = "Loading servers…" }
+		return items
+	end
+
+	local sorted = table.clone(servers)
+	local mode = serverState.sort
+	table.sort(sorted, function(a, b)
+		if mode == "Most" then
+			return (a.playing or 0) > (b.playing or 0)
+		elseif mode == "Fewest" then
+			return (a.playing or 0) < (b.playing or 0)
+		end
+		return (a.ping or math.huge) < (b.ping or math.huge)
+	end)
+
+	for i, s in ipairs(sorted) do
+		if i > 40 then
+			break
+		end
+		local here = s.id == game.JobId
+		local ping = s.ping and math.floor(s.ping + 0.5)
+		items[#items + 1] = {
+			type = "server",
+			name = string.format("%d / %d players", s.playing or 0, s.maxPlayers or 0),
+			meta = (ping and (ping .. "ms") or "—") .. "  ·  " .. string.sub(tostring(s.id), 1, 8),
+			dotColor = pingColor(ping),
+			here = here,
+			run = function()
+				if here then
+					ctx.notify("Server", "You are already in this server.", 2)
+				else
+					ctx.features.joinServer(s.id)
+				end
+			end,
+		}
+	end
+	if #sorted == 0 then
+		items[#items + 1] = { type = "label", text = "No servers found." }
+	end
+	items[#items + 1] = {
+		type = "footer",
+		text = #sorted .. " servers  ·  tap to refresh",
+		run = function()
+			loadServers(true)
+			UI.refresh()
+		end,
+	}
+	return items
+end
+
 UI.registerPage({
 	id = "server",
-	icon = "🛰",
-	title = "Server",
-	subtitle = "Current session",
-	items = function()
-		return {
-			{ type = "label", text = "Players: " .. #Players:GetPlayers() .. " / " .. Players.MaxPlayers },
-			{ type = "label", text = "Place ID: " .. game.PlaceId },
-			{ type = "button", name = "Server hop", desc = "Join a different public server", run = function() ctx.features.hop() end },
-			{ type = "button", name = "Rejoin", desc = "Reconnect to this server", run = function() ctx.features.rejoin() end },
-			{
-				type = "button",
-				name = "Copy job ID",
-				desc = "Copy this server's id to the clipboard",
-				keywords = "jobid clipboard",
-				run = function()
-					if setclipboard then
-						setclipboard(game.JobId)
-						ctx.notify("Server", "Job ID copied.", 2)
-					else
-						ctx.notify("Server", "setclipboard unavailable.", 2)
-					end
-				end,
-			},
-		}
-	end,
+	group = 3,
+	icon = "server",
+	title = "Server Browser",
+	subtitle = "Public servers",
+	items = serverItems,
 })
 
 UI.registerPage({
 	id = "voice",
-	icon = "🎙",
+	group = 4,
+	icon = "mic",
 	title = "Voice",
 	subtitle = "Mic controls",
 	items = function()
@@ -239,7 +334,8 @@ UI.registerPage({
 
 UI.registerPage({
 	id = "reanim",
-	icon = "🦴",
+	group = 4,
+	icon = "figure",
 	title = "Reanimate",
 	subtitle = "Limb sync and recording",
 	items = function()
@@ -266,7 +362,8 @@ UI.registerPage({
 
 UI.registerPage({
 	id = "settings",
-	icon = "⚙",
+	group = 5,
+	icon = "sliders",
 	title = "Settings",
 	subtitle = "Theme and config",
 	items = function()

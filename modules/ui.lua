@@ -95,6 +95,158 @@ local function track(inst, signal, fn)
 	return conn
 end
 
+----------------------------------------------------------------------
+-- Line icons drawn from UI shapes (22x22 grid), so they stay crisp and tint with the theme
+----------------------------------------------------------------------
+local ICONS = {}
+
+ICONS.home = function(b)
+	local roof = b.clip(2, 1, 18, 10)
+	b.ring(roof, 3, 3, 12, 12, 2, 45)
+	b.ring(b.root, 5, 10, 12, 10, 2)
+	b.ring(b.root, 9, 14, 4, 6, 1)
+end
+
+ICONS.person = function(b)
+	b.ring(b.root, 7, 2, 8, 8, 4)
+	local sh = b.clip(4, 12, 14, 8)
+	b.ring(sh, 0, 0, 14, 14, 7)
+end
+
+ICONS.players = function(b)
+	b.ring(b.root, 3, 4, 7, 7, 3.5)
+	local a = b.clip(1, 13, 11, 6)
+	b.ring(a, 0, 0, 11, 11, 5.5)
+	b.ring(b.root, 13, 4, 6, 6, 3)
+	local c = b.clip(12, 12, 9, 6)
+	b.ring(c, 0, 0, 9, 9, 4.5)
+end
+
+ICONS.globe = function(b)
+	b.ring(b.root, 2, 2, 18, 18, 9)
+	b.ring(b.root, 7, 2, 8, 18, 4)
+	b.fill(b.root, 2, 10.2, 18, 1.6)
+end
+
+ICONS.server = function(b)
+	b.ring(b.root, 3, 3, 16, 7, 2.5)
+	b.ring(b.root, 3, 12, 16, 7, 2.5)
+	b.fill(b.root, 6, 5.5, 2, 2, 1)
+	b.fill(b.root, 6, 14.5, 2, 2, 1)
+end
+
+ICONS.mic = function(b)
+	b.ring(b.root, 7.5, 1.5, 7, 11, 3.5)
+	local u = b.clip(4, 10, 14, 6)
+	b.ring(u, 0, -8, 14, 14, 7)
+	b.fill(b.root, 10.2, 16, 1.6, 3)
+	b.fill(b.root, 7.5, 19, 7, 1.6, 0.8)
+end
+
+ICONS.figure = function(b)
+	b.ring(b.root, 8, 1.5, 6, 6, 3)
+	b.fill(b.root, 10.2, 8, 1.6, 6)
+	b.fill(b.root, 4.5, 9.5, 13, 1.6, 0.8)
+	b.fill(b.root, 8.4, 14, 1.6, 7, 0.8, 18)
+	b.fill(b.root, 12, 14, 1.6, 7, 0.8, -18)
+end
+
+ICONS.sliders = function(b)
+	b.fill(b.root, 3, 3.2, 16, 1.6, 0.8)
+	b.fill(b.root, 3, 10.2, 16, 1.6, 0.8)
+	b.fill(b.root, 3, 17.2, 16, 1.6, 0.8)
+	b.knob(b.root, 12.5, 1.2, 5.6, 5.6)
+	b.knob(b.root, 4, 8.2, 5.6, 5.6)
+	b.knob(b.root, 9.5, 15.2, 5.6, 5.6)
+end
+
+ICONS.search = function(b)
+	b.ring(b.root, 2, 2, 12, 12, 6)
+	b.fill(b.root, 12, 15, 8, 1.8, 0.9, 45)
+end
+
+-- Returns { root, setColor(color, animate) } or nil if the name is unknown.
+local function newIcon(name, size, parent)
+	local draw = ICONS[name]
+	if not draw then
+		return nil
+	end
+	local root = UI.new("Frame", {
+		AnchorPoint = Vector2.new(0.5, 0.5),
+		Position = UDim2.fromScale(0.5, 0.5),
+		Size = UDim2.fromOffset(22, 22),
+		BackgroundTransparency = 1,
+		Parent = parent,
+	})
+	UI.new("UIScale", { Scale = (size or 20) / 22, Parent = root })
+	local strokes, fills = {}, {}
+
+	local b = { root = root }
+	function b.ring(par, x, y, w, h, r, rot)
+		local f = UI.new("Frame", {
+			BackgroundTransparency = 1,
+			Position = UDim2.fromOffset(x, y),
+			Size = UDim2.fromOffset(w, h),
+			Rotation = rot or 0,
+			BorderSizePixel = 0,
+			Parent = par,
+		})
+		UI.new("UICorner", { CornerRadius = UDim.new(0, r or 0), Parent = f })
+		strokes[#strokes + 1] = UI.new("UIStroke", { Thickness = 1.7, Parent = f })
+		return f
+	end
+	function b.fill(par, x, y, w, h, r, rot)
+		local f = UI.new("Frame", {
+			Position = UDim2.fromOffset(x, y),
+			Size = UDim2.fromOffset(w, h),
+			Rotation = rot or 0,
+			BorderSizePixel = 0,
+			Parent = par,
+		})
+		UI.new("UICorner", { CornerRadius = UDim.new(0, r or 0), Parent = f })
+		fills[#fills + 1] = f
+		return f
+	end
+	function b.clip(x, y, w, h)
+		return UI.new("Frame", {
+			BackgroundTransparency = 1,
+			ClipsDescendants = true,
+			Position = UDim2.fromOffset(x, y),
+			Size = UDim2.fromOffset(w, h),
+			Parent = root,
+		})
+	end
+	function b.knob(par, x, y, w, h)
+		local f = b.ring(par, x, y, w, h, w / 2)
+		f.BackgroundTransparency = 0
+		UI.themed(f, { BackgroundColor3 = "panel" })
+		return f
+	end
+
+	draw(b)
+
+	local icon = { root = root }
+	function icon.setColor(color, animate)
+		for _, st in ipairs(strokes) do
+			if animate then
+				tween(st, QUICK, { Color = color })
+			else
+				st.Color = color
+			end
+		end
+		for _, f in ipairs(fills) do
+			if animate then
+				tween(f, QUICK, { BackgroundColor3 = color })
+			else
+				f.BackgroundColor3 = color
+			end
+		end
+	end
+	icon.setColor(C.subtext, false)
+	return icon
+end
+UI.newIcon = newIcon
+
 -- Tap handlers are remembered so tests can trigger a "tap" (Activated cannot be fired by hand).
 local tapHandlers = setmetatable({}, { __mode = "k" })
 local function onTap(inst, fn)
@@ -113,8 +265,9 @@ end
 ----------------------------------------------------------------------
 -- Shell
 ----------------------------------------------------------------------
-local NAV_W = 60
-local TAB_H = 52
+local NAV_W = 48
+local TAB_H = 44
+local HEADER_H = 96
 local MARGIN = 8
 
 local playerGui = LP:WaitForChild("PlayerGui")
@@ -159,7 +312,7 @@ local nav = UI.new("Frame", {
 	Parent = root,
 })
 UI.themed(nav, { BackgroundColor3 = "panel" })
-UI.corner(nav, 30)
+UI.corner(nav, 24)
 local navStroke = UI.new("UIStroke", { Thickness = 1, Parent = nav })
 UI.themed(navStroke, { Color = "border" })
 
@@ -174,14 +327,17 @@ local navScroll = UI.new("ScrollingFrame", {
 })
 
 local indicator = UI.new("Frame", {
-	Size = UDim2.new(1, -12, 0, TAB_H - 6),
-	Position = UDim2.new(0, 6, 0, 6),
+	Size = UDim2.new(1, -8, 0, TAB_H - 4),
+	Position = UDim2.new(0, 4, 0, 6),
+	BackgroundTransparency = 1,
 	BorderSizePixel = 0,
 	Visible = false,
 	Parent = navScroll,
 })
 UI.themed(indicator, { BackgroundColor3 = "accent" })
-UI.corner(indicator, 22)
+UI.corner(indicator, 14)
+local indicatorStroke = UI.new("UIStroke", { Thickness = 1, Transparency = 1, Parent = indicator })
+UI.themed(indicatorStroke, { Color = "accent" })
 
 -- Panel (slides in from the right, left of the navbar). Size is set by UI.layout().
 local PANEL_OPEN = UDim2.new(1, -(NAV_W + MARGIN * 2), 0.5, 0)
@@ -197,72 +353,101 @@ local panel = UI.new("Frame", {
 	Parent = root,
 })
 UI.themed(panel, { BackgroundColor3 = "bg" })
-UI.corner(panel, 22)
+UI.corner(panel, 18)
 local panelStroke = UI.new("UIStroke", { Thickness = 1, Parent = panel })
 UI.themed(panelStroke, { Color = "border" })
 
+local handle = UI.new("Frame", {
+	AnchorPoint = Vector2.new(0.5, 0),
+	Position = UDim2.new(0.5, 0, 0, 6),
+	Size = UDim2.fromOffset(34, 4),
+	BorderSizePixel = 0,
+	Parent = panel,
+})
+UI.themed(handle, { BackgroundColor3 = "border" })
+UI.corner(handle, 2)
+
 local titleLbl = text(panel, {
-	Position = UDim2.new(0, 18, 0, 12),
-	Size = UDim2.new(1, -76, 0, 26),
+	AnchorPoint = Vector2.new(0.5, 0),
+	Position = UDim2.new(0.5, 0, 0, 16),
+	Size = UDim2.new(1, -100, 0, 28),
 	Text = "",
 	Font = Enum.Font.GothamBold,
-	TextSize = 22,
+	TextSize = 14,
+	TextXAlignment = Enum.TextXAlignment.Center,
 	TextTruncate = Enum.TextTruncate.AtEnd,
 })
 UI.themed(titleLbl, { TextColor3 = "text" })
 
-local subLbl = text(panel, {
-	Position = UDim2.new(0, 18, 0, 40),
-	Size = UDim2.new(1, -76, 0, 18),
-	Text = "",
-	TextSize = 13,
-	TextTruncate = Enum.TextTruncate.AtEnd,
+local headerIconHolder = UI.new("Frame", {
+	AnchorPoint = Vector2.new(0.5, 0.5),
+	Position = UDim2.new(0.5, -40, 0, 30),
+	Size = UDim2.fromOffset(20, 20),
+	BackgroundTransparency = 1,
+	Parent = panel,
 })
-UI.themed(subLbl, { TextColor3 = "subtext" })
+local headerIconName
+local function setHeaderIcon(name)
+	if headerIconName == name then
+		return
+	end
+	headerIconName = name
+	headerIconHolder:ClearAllChildren()
+	local ic = name and newIcon(name, 16, headerIconHolder)
+	if ic then
+		ic.setColor(C.text, false)
+	end
+end
+local function placeHeaderIcon()
+	local w = titleLbl.TextBounds.X
+	headerIconHolder.Position = UDim2.new(0.5, -(w / 2) - 16, 0, 30)
+end
+
+-- Kept for API compatibility; the compact header has no subtitle row.
+local subLbl = text(panel, { Visible = false, Text = "" })
 
 local closeBtn = UI.new("TextButton", {
-	AnchorPoint = Vector2.new(1, 0),
-	Position = UDim2.new(1, -12, 0, 12),
-	Size = UDim2.fromOffset(42, 42),
+	Position = UDim2.new(0, 10, 0, 16),
+	Size = UDim2.fromOffset(30, 30),
 	Text = "×",
 	Font = Enum.Font.GothamBold,
-	TextSize = 16,
+	TextSize = 20,
 	AutoButtonColor = false,
 	BorderSizePixel = 0,
 	Parent = panel,
 })
 UI.themed(closeBtn, { BackgroundColor3 = "panel", TextColor3 = "subtext" })
-UI.corner(closeBtn, 21)
+UI.corner(closeBtn, 15)
 
 -- Search
 local searchBar = UI.new("Frame", {
-	Position = UDim2.new(0, 14, 0, 66),
-	Size = UDim2.new(1, -28, 0, 46),
+	Position = UDim2.new(0, 10, 0, 50),
+	Size = UDim2.new(1, -20, 0, 38),
 	BorderSizePixel = 0,
 	Parent = panel,
 })
 UI.themed(searchBar, { BackgroundColor3 = "panel" })
-UI.corner(searchBar, 14)
+UI.corner(searchBar, 12)
 local searchStroke = UI.new("UIStroke", { Thickness = 1, Parent = searchBar })
 UI.themed(searchStroke, { Color = "border" })
 
-local searchIcon = text(searchBar, {
-	Position = UDim2.new(0, 12, 0, 0),
-	Size = UDim2.new(0, 20, 1, 0),
-	Text = "🔍",
-	TextSize = 16,
-	TextXAlignment = Enum.TextXAlignment.Center,
+local searchIconHolder = UI.new("Frame", {
+	Position = UDim2.new(0, 8, 0, 0),
+	Size = UDim2.new(0, 24, 1, 0),
+	BackgroundTransparency = 1,
+	Parent = searchBar,
 })
+newIcon("search", 16, searchIconHolder)
 
 local searchBox = UI.new("TextBox", {
-	Position = UDim2.new(0, 38, 0, 0),
-	Size = UDim2.new(1, -76, 1, 0),
+	Position = UDim2.new(0, 34, 0, 0),
+	Size = UDim2.new(1, -68, 1, 0),
 	BackgroundTransparency = 1,
 	Text = "",
 	PlaceholderText = "Search options…",
 	ClearTextOnFocus = false,
 	Font = Enum.Font.GothamMedium,
-	TextSize = 16,
+	TextSize = 14,
 	TextXAlignment = Enum.TextXAlignment.Left,
 	Parent = searchBar,
 })
@@ -270,23 +455,23 @@ UI.themed(searchBox, { TextColor3 = "text", PlaceholderColor3 = "subtext" })
 
 local clearBtn = UI.new("TextButton", {
 	AnchorPoint = Vector2.new(1, 0.5),
-	Position = UDim2.new(1, -8, 0.5, 0),
-	Size = UDim2.fromOffset(32, 32),
+	Position = UDim2.new(1, -6, 0.5, 0),
+	Size = UDim2.fromOffset(28, 28),
 	Text = "×",
 	Font = Enum.Font.GothamBold,
-	TextSize = 13,
+	TextSize = 16,
 	Visible = false,
 	AutoButtonColor = false,
 	BorderSizePixel = 0,
 	Parent = searchBar,
 })
 UI.themed(clearBtn, { BackgroundColor3 = "border", TextColor3 = "text" })
-UI.corner(clearBtn, 16)
+UI.corner(clearBtn, 14)
 
 -- Scrolling content
 local list = UI.new("ScrollingFrame", {
-	Position = UDim2.new(0, 0, 0, 120),
-	Size = UDim2.new(1, 0, 1, -128),
+	Position = UDim2.new(0, 0, 0, HEADER_H),
+	Size = UDim2.new(1, 0, 1, -(HEADER_H + 4)),
 	BackgroundTransparency = 1,
 	BorderSizePixel = 0,
 	ScrollBarThickness = 3,
@@ -297,9 +482,9 @@ local list = UI.new("ScrollingFrame", {
 	Parent = panel,
 })
 UI.themed(list, { ScrollBarImageColor3 = "accent" })
-UI.pad(list, 0, 2, 12, 14, 14)
-UI.new("UIListLayout", {
-	Padding = UDim.new(0, 8),
+UI.pad(list, 0, 2, 10, 10, 10)
+local listLayout = UI.new("UIListLayout", {
+	Padding = UDim.new(0, 6),
 	SortOrder = Enum.SortOrder.LayoutOrder,
 	Parent = list,
 })
@@ -316,13 +501,13 @@ local function makeRow(height, order, idx)
 	})
 	local row = UI.new("CanvasGroup", {
 		Size = UDim2.fromScale(1, 1),
-		Position = UDim2.new(0, 26, 0, 0),
+		Position = UDim2.new(0, 20, 0, 0),
 		GroupTransparency = 1,
 		BorderSizePixel = 0,
 		Parent = holder,
 	})
 	UI.themed(row, { BackgroundColor3 = "panel" })
-	UI.corner(row, 14)
+	UI.corner(row, 12)
 	local stroke = UI.new("UIStroke", { Thickness = 1, Parent = row })
 	UI.themed(stroke, { Color = "border" })
 
@@ -337,20 +522,20 @@ end
 local function titleBlock(row, def, sub, inset)
 	local hasSub = sub and sub ~= ""
 	local t = text(row, {
-		Position = UDim2.new(0, 14, 0, hasSub and 10 or 0),
-		Size = UDim2.new(1, -(14 + inset), hasSub and 0 or 1, hasSub and 22 or 0),
+		Position = UDim2.new(0, 12, 0, hasSub and 7 or 0),
+		Size = UDim2.new(1, -(12 + inset), hasSub and 0 or 1, hasSub and 20 or 0),
 		Text = def.name or "",
 		Font = Enum.Font.GothamBold,
-		TextSize = 15,
+		TextSize = 14,
 		TextTruncate = Enum.TextTruncate.AtEnd,
 	})
 	UI.themed(t, { TextColor3 = "text" })
 	if hasSub then
 		local s = text(row, {
-			Position = UDim2.new(0, 14, 0, 33),
-			Size = UDim2.new(1, -(14 + inset), 0, 20),
+			Position = UDim2.new(0, 12, 0, 28),
+			Size = UDim2.new(1, -(12 + inset), 0, 18),
 			Text = sub,
-			TextSize = 13,
+			TextSize = 12,
 			TextTruncate = Enum.TextTruncate.AtEnd,
 		})
 		UI.themed(s, { TextColor3 = "subtext" })
@@ -381,47 +566,47 @@ end
 local builders = {}
 
 function builders.toggle(def, sub, order, idx)
-	local holder, row = makeRow(sub ~= "" and 64 or 54, order, idx)
-	titleBlock(row, def, sub, 78)
+	local holder, row = makeRow(sub ~= "" and 54 or 46, order, idx)
+	titleBlock(row, def, sub, 64)
 
 	local on = def.get() and true or false
 	local trackF = UI.new("Frame", {
 		AnchorPoint = Vector2.new(1, 0.5),
-		Position = UDim2.new(1, -14, 0.5, 0),
-		Size = UDim2.fromOffset(54, 30),
+		Position = UDim2.new(1, -12, 0.5, 0),
+		Size = UDim2.fromOffset(46, 26),
 		BackgroundColor3 = on and C.accent or C.border,
 		BorderSizePixel = 0,
 		Parent = row,
 	})
-	UI.corner(trackF, 15)
+	UI.corner(trackF, 13)
 	local knob = UI.new("Frame", {
 		AnchorPoint = Vector2.new(0, 0.5),
-		Position = on and UDim2.new(0, 27, 0.5, 0) or UDim2.new(0, 3, 0.5, 0),
-		Size = UDim2.fromOffset(24, 24),
+		Position = on and UDim2.new(0, 23, 0.5, 0) or UDim2.new(0, 3, 0.5, 0),
+		Size = UDim2.fromOffset(20, 20),
 		BackgroundColor3 = Color3.new(1, 1, 1),
 		BorderSizePixel = 0,
 		Parent = trackF,
 	})
-	UI.corner(knob, 12)
+	UI.corner(knob, 10)
 
 	pressable(row, function()
 		on = not on
 		def.set(on)
 		tween(trackF, QUICK, { BackgroundColor3 = on and C.accent or C.border })
-		tween(knob, SPRING, { Position = on and UDim2.new(0, 27, 0.5, 0) or UDim2.new(0, 3, 0.5, 0) })
+		tween(knob, SPRING, { Position = on and UDim2.new(0, 23, 0.5, 0) or UDim2.new(0, 3, 0.5, 0) })
 	end)
 end
 
 function builders.button(def, sub, order, idx)
-	local holder, row = makeRow(sub ~= "" and 64 or 54, order, idx)
-	titleBlock(row, def, sub, 44)
+	local holder, row = makeRow(sub ~= "" and 54 or 46, order, idx)
+	titleBlock(row, def, sub, 36)
 	local arrow = text(row, {
 		AnchorPoint = Vector2.new(1, 0.5),
-		Position = UDim2.new(1, -14, 0.5, 0),
-		Size = UDim2.fromOffset(24, 28),
+		Position = UDim2.new(1, -12, 0.5, 0),
+		Size = UDim2.fromOffset(20, 26),
 		Text = def.glyph or "›",
 		Font = Enum.Font.GothamBold,
-		TextSize = 26,
+		TextSize = 22,
 		TextXAlignment = Enum.TextXAlignment.Center,
 	})
 	UI.themed(arrow, { TextColor3 = "accent" })
@@ -433,8 +618,8 @@ function builders.button(def, sub, order, idx)
 end
 
 function builders.slider(def, sub, order, idx)
-	local holder, row = makeRow(84, order, idx)
-	titleBlock(row, def, nil, 96)
+	local holder, row = makeRow(68, order, idx)
+	titleBlock(row, def, nil, 90)
 	local min, max, step = def.min, def.max, def.step or 1
 	local fmt = def.format or function(v)
 		return tostring(v)
@@ -443,18 +628,18 @@ function builders.slider(def, sub, order, idx)
 
 	local valLbl = text(row, {
 		AnchorPoint = Vector2.new(1, 0),
-		Position = UDim2.new(1, -14, 0, 14),
-		Size = UDim2.fromOffset(90, 22),
+		Position = UDim2.new(1, -12, 0, 8),
+		Size = UDim2.fromOffset(84, 20),
 		Text = fmt(value),
 		Font = Enum.Font.GothamBold,
-		TextSize = 15,
+		TextSize = 14,
 		TextXAlignment = Enum.TextXAlignment.Right,
 	})
 	UI.themed(valLbl, { TextColor3 = "accent" })
 
 	local hit = UI.new("TextButton", {
-		Position = UDim2.new(0, 14, 0, 40),
-		Size = UDim2.new(1, -28, 0, 36),
+		Position = UDim2.new(0, 12, 0, 30),
+		Size = UDim2.new(1, -24, 0, 32),
 		BackgroundTransparency = 1,
 		Text = "",
 		Parent = row,
@@ -462,27 +647,27 @@ function builders.slider(def, sub, order, idx)
 	local bar = UI.new("Frame", {
 		AnchorPoint = Vector2.new(0, 0.5),
 		Position = UDim2.new(0, 0, 0.5, 0),
-		Size = UDim2.new(1, 0, 0, 8),
+		Size = UDim2.new(1, 0, 0, 6),
 		BackgroundColor3 = C.border,
 		BorderSizePixel = 0,
 		Parent = hit,
 	})
-	UI.corner(bar, 4)
+	UI.corner(bar, 3)
 	local fill = UI.new("Frame", {
 		Size = UDim2.new(0, 0, 1, 0),
 		BackgroundColor3 = C.accent,
 		BorderSizePixel = 0,
 		Parent = bar,
 	})
-	UI.corner(fill, 4)
+	UI.corner(fill, 3)
 	local knob = UI.new("Frame", {
 		AnchorPoint = Vector2.new(0.5, 0.5),
-		Size = UDim2.fromOffset(24, 24),
+		Size = UDim2.fromOffset(20, 20),
 		BackgroundColor3 = Color3.new(1, 1, 1),
 		BorderSizePixel = 0,
 		Parent = bar,
 	})
-	UI.corner(knob, 12)
+	UI.corner(knob, 10)
 
 	local function visual(v, animate)
 		local a = max > min and math.clamp((v - min) / (max - min), 0, 1) or 0
@@ -517,7 +702,7 @@ function builders.slider(def, sub, order, idx)
 			or input.UserInputType == Enum.UserInputType.Touch then
 			dragging = true
 			list.ScrollingEnabled = false
-			tween(knob, QUICK, { Size = UDim2.fromOffset(30, 30) })
+			tween(knob, QUICK, { Size = UDim2.fromOffset(26, 26) })
 			applyX(input.Position.X)
 		end
 	end)
@@ -532,7 +717,7 @@ function builders.slider(def, sub, order, idx)
 			or input.UserInputType == Enum.UserInputType.Touch) then
 			dragging = false
 			list.ScrollingEnabled = true
-			tween(knob, SPRING, { Size = UDim2.fromOffset(24, 24) })
+			tween(knob, SPRING, { Size = UDim2.fromOffset(20, 20) })
 			if def.deferred then
 				def.set(value)
 			end
@@ -541,11 +726,11 @@ function builders.slider(def, sub, order, idx)
 end
 
 function builders.choice(def, sub, order, idx)
-	local holder, row = makeRow(104, order, idx)
+	local holder, row = makeRow(88, order, idx)
 	titleBlock(row, def, sub ~= "" and sub or nil, 14)
 	local scroller = UI.new("ScrollingFrame", {
-		Position = UDim2.new(0, 14, 0, 56),
-		Size = UDim2.new(1, -28, 0, 38),
+		Position = UDim2.new(0, 12, 0, 44),
+		Size = UDim2.new(1, -24, 0, 34),
 		BackgroundTransparency = 1,
 		BorderSizePixel = 0,
 		ScrollBarThickness = 0,
@@ -574,18 +759,18 @@ function builders.choice(def, sub, order, idx)
 	for _, opt in ipairs(def.options) do
 		local chip = UI.new("TextButton", {
 			AutomaticSize = Enum.AutomaticSize.X,
-			Size = UDim2.new(0, 0, 0, 36),
+			Size = UDim2.new(0, 0, 0, 30),
 			Text = tostring(opt),
 			Font = Enum.Font.GothamBold,
-			TextSize = 14,
+			TextSize = 13,
 			AutoButtonColor = false,
 			BackgroundColor3 = C.border,
 			TextColor3 = C.subtext,
 			BorderSizePixel = 0,
 			Parent = scroller,
 		})
-		UI.corner(chip, 18)
-		UI.pad(chip, 0, 0, 0, 16, 16)
+		UI.corner(chip, 15)
+		UI.pad(chip, 0, 0, 0, 14, 14)
 		chips[opt] = chip
 		track(chip, chip.Activated, function()
 			current = opt
@@ -616,16 +801,16 @@ local function paintAction(entry)
 end
 
 function builders.actions(def, sub, order, idx)
-	local holder, row = makeRow(64, order, idx)
-	local inset = #def.actions * 66 + 14
+	local holder, row = makeRow(54, order, idx)
+	local inset = #def.actions * 56 + 12
 	titleBlock(row, def, sub, inset)
 	for i, act in ipairs(def.actions) do
 		local b = UI.new("TextButton", {
 			AnchorPoint = Vector2.new(1, 0.5),
-			Position = UDim2.new(1, -(14 + (#def.actions - i) * 66), 0.5, 0),
-			Size = UDim2.fromOffset(58, 40),
+			Position = UDim2.new(1, -(12 + (#def.actions - i) * 56), 0.5, 0),
+			Size = UDim2.fromOffset(50, 34),
 			Font = Enum.Font.GothamBold,
-			TextSize = 14,
+			TextSize = 13,
 			Text = "",
 			AutoButtonColor = false,
 			BackgroundColor3 = C.border,
@@ -633,7 +818,7 @@ function builders.actions(def, sub, order, idx)
 			BorderSizePixel = 0,
 			Parent = row,
 		})
-		UI.corner(b, 12)
+		UI.corner(b, 10)
 		local entry = { btn = b, act = act }
 		liveActions[#liveActions + 1] = entry
 		paintAction(entry)
@@ -649,17 +834,136 @@ function builders.actions(def, sub, order, idx)
 	end
 end
 
+function builders.segmented(def, sub, order, idx)
+	local holder, row = makeRow(40, order, idx)
+	local n = #def.options
+	local cur = def.get()
+	local curIndex = 1
+	for i, opt in ipairs(def.options) do
+		if opt == cur then
+			curIndex = i
+		end
+	end
+	local sel = UI.new("Frame", {
+		Position = UDim2.new((curIndex - 1) / n, 3, 0, 3),
+		Size = UDim2.new(1 / n, -6, 1, -6),
+		BorderSizePixel = 0,
+		Parent = row,
+	})
+	UI.themed(sel, { BackgroundColor3 = "border" })
+	UI.corner(sel, 9)
+	local buttons = {}
+	for i, opt in ipairs(def.options) do
+		local b = UI.new("TextButton", {
+			Position = UDim2.new((i - 1) / n, 0, 0, 0),
+			Size = UDim2.new(1 / n, 0, 1, 0),
+			BackgroundTransparency = 1,
+			Text = tostring(opt),
+			Font = Enum.Font.GothamBold,
+			TextSize = 13,
+			TextColor3 = i == curIndex and C.text or C.subtext,
+			Parent = row,
+		})
+		buttons[i] = b
+		onTap(b, function()
+			if cur == opt then
+				return
+			end
+			cur = opt
+			tween(sel, SMOOTH, { Position = UDim2.new((i - 1) / n, 3, 0, 3) })
+			for j, other in ipairs(buttons) do
+				tween(other, QUICK, { TextColor3 = j == i and C.text or C.subtext })
+			end
+			def.set(opt)
+		end)
+	end
+end
+
+function builders.server(def, sub, order, idx)
+	local holder, row = makeRow(58, order, idx)
+	local t = text(row, {
+		Position = UDim2.new(0, 12, 0, 8),
+		Size = UDim2.new(1, -90, 0, 20),
+		Text = def.name or "",
+		Font = Enum.Font.GothamBold,
+		TextSize = 14,
+		TextTruncate = Enum.TextTruncate.AtEnd,
+	})
+	UI.themed(t, { TextColor3 = "text" })
+	local dot = UI.new("Frame", {
+		Position = UDim2.new(0, 12, 0, 37),
+		Size = UDim2.fromOffset(7, 7),
+		BackgroundColor3 = def.dotColor or C.subtext,
+		BorderSizePixel = 0,
+		Parent = row,
+	})
+	UI.corner(dot, 4)
+	local m = text(row, {
+		Position = UDim2.new(0, 26, 0, 30),
+		Size = UDim2.new(1, -104, 0, 20),
+		Text = def.meta or "",
+		TextSize = 12,
+		TextTruncate = Enum.TextTruncate.AtEnd,
+	})
+	UI.themed(m, { TextColor3 = "subtext" })
+	local join = UI.new("TextButton", {
+		AnchorPoint = Vector2.new(1, 0.5),
+		Position = UDim2.new(1, -10, 0.5, 0),
+		Size = UDim2.fromOffset(58, 32),
+		Text = def.here and "Here" or "Join",
+		Font = Enum.Font.GothamBold,
+		TextSize = 13,
+		AutoButtonColor = false,
+		BackgroundColor3 = def.here and C.border or Color3.fromRGB(244, 244, 248),
+		TextColor3 = def.here and C.subtext or Color3.fromRGB(20, 20, 26),
+		BorderSizePixel = 0,
+		Parent = row,
+	})
+	UI.corner(join, 16)
+	track(join, join.MouseButton1Down, function()
+		tween(join, QUICK, { Size = UDim2.fromOffset(54, 30) })
+	end)
+	local function release()
+		tween(join, SPRING, { Size = UDim2.fromOffset(58, 32) })
+	end
+	track(join, join.MouseButton1Up, release)
+	track(join, join.MouseLeave, release)
+	onTap(join, function()
+		if def.run then
+			def.run()
+		end
+	end)
+end
+
+function builders.footer(def, sub, order)
+	local b = UI.new("TextButton", {
+		Size = UDim2.new(1, 0, 0, 30),
+		BackgroundTransparency = 1,
+		LayoutOrder = order,
+		Text = def.text or "",
+		Font = Enum.Font.GothamMedium,
+		TextSize = 12,
+		Parent = list,
+	})
+	UI.themed(b, { TextColor3 = "subtext" })
+	onTap(b, function()
+		if def.run then
+			def.run()
+		end
+	end)
+end
+
 function builders.label(def, sub, order, idx)
 	local lines = def.text
 	if type(lines) == "function" then
 		lines = lines()
 	end
-	local holder, row = makeRow(46, order, idx)
+	local holder, row = makeRow(40, order, idx)
 	local t = text(row, {
 		Position = UDim2.new(0, 14, 0, 0),
 		Size = UDim2.new(1, -28, 1, 0),
 		Text = tostring(lines),
-		TextSize = 14,
+		TextSize = 13,
 		TextTruncate = Enum.TextTruncate.AtEnd,
 	})
 	UI.themed(t, { TextColor3 = "subtext" })
@@ -667,7 +971,7 @@ end
 
 function builders.section(def, sub, order)
 	local holder = UI.new("Frame", {
-		Size = UDim2.new(1, 0, 0, 28),
+		Size = UDim2.new(1, 0, 0, 24),
 		BackgroundTransparency = 1,
 		LayoutOrder = order,
 		Parent = list,
@@ -677,7 +981,7 @@ function builders.section(def, sub, order)
 		Size = UDim2.new(1, -8, 1, -6),
 		Text = string.upper(def.name or ""),
 		Font = Enum.Font.GothamBold,
-		TextSize = 12,
+		TextSize = 11,
 	})
 	UI.themed(t, { TextColor3 = "accent" })
 end
@@ -714,7 +1018,8 @@ local function clearList()
 end
 
 local function matches(def, page, words)
-	if def.type == "section" or def.type == "label" then
+	local t = def.type
+	if t == "section" or t == "label" or t == "segmented" or t == "footer" or t == "server" then
 		return false
 	end
 	local hay = string.lower((def.name or "") .. " " .. (def.desc or "") .. " " .. (def.keywords or "") .. " " .. page.title)
@@ -759,7 +1064,9 @@ function UI.refresh()
 				end
 			end
 		end
-		titleLbl.Text = "Search"
+		titleLbl.Text = "SEARCH"
+		setHeaderIcon("search")
+		task.defer(placeHeaderIcon)
 		subLbl.Text = n .. (n == 1 and " result" or " results")
 		if n == 0 then
 			builders.label({ text = "Nothing matches “" .. query .. "”" }, "", 1, 1)
@@ -770,7 +1077,9 @@ function UI.refresh()
 	if not page then
 		return
 	end
-	titleLbl.Text = page.title
+	titleLbl.Text = string.upper(page.title)
+	setHeaderIcon(page.icon)
+	task.defer(placeHeaderIcon)
 	subLbl.Text = page.subtitle or ""
 	local n = 0
 	for _, def in ipairs(resolve(page)) do
@@ -780,9 +1089,38 @@ function UI.refresh()
 	end
 end
 
-local function moveIndicator(i, animate)
+local panelW, maxPanelH = 300, 500
+local navContentH = 0
+local fitToken = 0
+
+-- The panel is a compact card: it grows/shrinks to fit its content (up to maxPanelH).
+local function fitPanel(animate)
+	local want = HEADER_H + listLayout.AbsoluteContentSize.Y + 16
+	local size = UDim2.fromOffset(panelW, math.clamp(want, 150, maxPanelH))
+	if animate and panel.Visible then
+		tween(panel, SMOOTH, { Size = size })
+	else
+		panel.Size = size
+	end
+end
+
+ctx.bind(listLayout:GetPropertyChangedSignal("AbsoluteContentSize"), function()
+	fitToken += 1
+	local t = fitToken
+	task.delay(0.05, function()
+		if t == fitToken then
+			fitPanel(true)
+		end
+	end)
+end)
+
+local function moveIndicator(id, animate)
+	local tab = tabs[id]
+	if not tab or not tab.y then
+		return
+	end
 	indicator.Visible = true
-	local pos = UDim2.new(0, 6, 0, 6 + (i - 1) * TAB_H)
+	local pos = UDim2.new(0, 4, 0, tab.y)
 	if animate then
 		tween(indicator, SPRING, { Position = pos })
 	else
@@ -795,6 +1133,8 @@ local function setOpen(open)
 		return
 	end
 	isOpen = open
+	tween(indicator, QUICK, { BackgroundTransparency = open and 0.78 or 1 })
+	tween(indicatorStroke, QUICK, { Transparency = open and 0.2 or 1 })
 	openToken += 1
 	local token = openToken
 	if open then
@@ -814,7 +1154,12 @@ end
 local function paintTabs()
 	for id, tab in pairs(tabs) do
 		local active = id == current and isOpen
-		tween(tab.icon, QUICK, { TextColor3 = active and Color3.new(1, 1, 1) or C.subtext })
+		local color = active and Color3.new(1, 1, 1) or C.subtext
+		if tab.iconObj then
+			tab.iconObj.setColor(color, true)
+		else
+			tween(tab.icon, QUICK, { TextColor3 = color })
+		end
 	end
 end
 
@@ -833,11 +1178,7 @@ function UI.select(id)
 	end
 	local changed = current ~= id
 	current = id
-	for i, p in ipairs(pages) do
-		if p.id == id then
-			moveIndicator(i, true)
-		end
-	end
+	moveIndicator(id, true)
 	if changed or not isOpen then
 		UI.refresh()
 	end
@@ -853,27 +1194,81 @@ function UI.isSearching()
 	return query ~= ""
 end
 
+local navDividers = {}
+local brandBtn, chevronBtn
+
+local function rebuildNav()
+	for _, d in ipairs(navDividers) do
+		d:Destroy()
+	end
+	table.clear(navDividers)
+
+	local function divider(y)
+		local d = UI.new("Frame", {
+			Position = UDim2.new(0, 10, 0, y + 3),
+			Size = UDim2.new(1, -20, 0, 1),
+			BorderSizePixel = 0,
+			Parent = navScroll,
+		})
+		UI.themed(d, { BackgroundColor3 = "border" })
+		navDividers[#navDividers + 1] = d
+	end
+
+	local y = 6
+	brandBtn.Position = UDim2.new(0, 4, 0, y)
+	y += TAB_H
+	local lastGroup
+	for _, p in ipairs(pages) do
+		if lastGroup ~= nil and (p.group or 0) ~= lastGroup then
+			divider(y)
+			y += 8
+		end
+		lastGroup = p.group or 0
+		local tab = tabs[p.id]
+		tab.y = y
+		tab.button.Position = UDim2.new(0, 4, 0, y)
+		y += TAB_H
+	end
+	divider(y)
+	y += 8
+	chevronBtn.Position = UDim2.new(0, 4, 0, y)
+	y += TAB_H
+
+	navContentH = y + 6
+	navScroll.CanvasSize = UDim2.new(0, 0, 0, navContentH)
+	if current then
+		moveIndicator(current, false)
+	end
+	UI.layout()
+end
+
 function UI.registerPage(def)
 	pages[#pages + 1] = def
 	pageById[def.id] = def
-	local i = #pages
 
 	local btn = UI.new("TextButton", {
-		Position = UDim2.new(0, 6, 0, 6 + (i - 1) * TAB_H),
-		Size = UDim2.new(1, -12, 0, TAB_H - 6),
+		Size = UDim2.new(1, -8, 0, TAB_H - 4),
 		BackgroundTransparency = 1,
 		Text = "",
 		Parent = navScroll,
 	})
-	local icon = text(btn, {
+	local holder = UI.new("Frame", {
+		AnchorPoint = Vector2.new(0.5, 0.5),
+		Position = UDim2.fromScale(0.5, 0.5),
+		Size = UDim2.fromScale(1, 1),
+		BackgroundTransparency = 1,
+		Parent = btn,
+	})
+	local iconObj = newIcon(def.icon, 20, holder)
+	local icon = iconObj and iconObj.root or text(holder, {
 		Size = UDim2.fromScale(1, 1),
 		Text = def.icon or "•",
 		Font = Enum.Font.GothamBold,
-		TextSize = 24,
+		TextSize = 20,
 		TextXAlignment = Enum.TextXAlignment.Center,
 		TextColor3 = C.subtext,
 	})
-	local scale = UI.new("UIScale", { Parent = icon })
+	local scale = UI.new("UIScale", { Parent = holder })
 	track(btn, btn.MouseButton1Down, function()
 		tween(scale, QUICK, { Scale = 0.8 })
 	end)
@@ -885,11 +1280,80 @@ function UI.registerPage(def)
 	track(btn, btn.Activated, function()
 		UI.select(def.id)
 	end)
-	tabs[def.id] = { button = btn, icon = icon }
-
-	navScroll.CanvasSize = UDim2.new(0, 0, 0, #pages * TAB_H + 12)
-	UI.layout()
+	tabs[def.id] = { button = btn, icon = icon, iconObj = iconObj }
+	rebuildNav()
 end
+
+-- Brand button (top): opens/closes the panel. Chevron (bottom): collapses the navbar off-screen.
+brandBtn = UI.new("TextButton", {
+	Size = UDim2.new(1, -8, 0, TAB_H - 4),
+	Text = "C",
+	Font = Enum.Font.GothamBold,
+	TextSize = 18,
+	AutoButtonColor = false,
+	BorderSizePixel = 0,
+	Parent = navScroll,
+})
+UI.themed(brandBtn, { BackgroundColor3 = "accent" })
+brandBtn.TextColor3 = Color3.new(1, 1, 1)
+UI.corner(brandBtn, 20)
+track(brandBtn, brandBtn.Activated, function()
+	if isOpen then
+		UI.close()
+	elseif pages[1] then
+		UI.select(current or pages[1].id)
+	end
+end)
+
+chevronBtn = UI.new("TextButton", {
+	Size = UDim2.new(1, -8, 0, TAB_H - 4),
+	BackgroundTransparency = 1,
+	Text = "›",
+	Font = Enum.Font.GothamBold,
+	TextSize = 24,
+	Parent = navScroll,
+})
+UI.themed(chevronBtn, { TextColor3 = "subtext" })
+
+local reopenTab = UI.new("TextButton", {
+	AnchorPoint = Vector2.new(1, 0.5),
+	Position = UDim2.new(1, 30, 0.5, 0),
+	Size = UDim2.fromOffset(26, 70),
+	Text = "‹",
+	Font = Enum.Font.GothamBold,
+	TextSize = 22,
+	AutoButtonColor = false,
+	BorderSizePixel = 0,
+	Visible = false,
+	Parent = root,
+})
+UI.themed(reopenTab, { BackgroundColor3 = "panel", TextColor3 = "accent" })
+UI.corner(reopenTab, 13)
+
+local navCollapsed = false
+local function setNavCollapsed(v)
+	navCollapsed = v
+	if v then
+		UI.close()
+		tween(nav, SMOOTH, { Position = UDim2.new(1, NAV_W + 24, 0.5, 0) })
+		reopenTab.Visible = true
+		tween(reopenTab, SMOOTH, { Position = UDim2.new(1, 0, 0.5, 0) })
+	else
+		tween(nav, SMOOTH, { Position = UDim2.new(1, -MARGIN, 0.5, 0) })
+		local t = tween(reopenTab, SMOOTH, { Position = UDim2.new(1, 30, 0.5, 0) })
+		t.Completed:Connect(function()
+			if not navCollapsed then
+				reopenTab.Visible = false
+			end
+		end)
+	end
+end
+track(chevronBtn, chevronBtn.Activated, function()
+	setNavCollapsed(true)
+end)
+track(reopenTab, reopenTab.Activated, function()
+	setNavCollapsed(false)
+end)
 
 -- Search wiring
 local searchToken = 0
@@ -1035,17 +1499,15 @@ function UI.layout()
 	end
 	local w, h = abs.X / scale, abs.Y / scale
 
-	-- Panel fills the space left of the navbar (up to 460px on big screens).
+	-- Compact card: up to 320px wide, as tall as its content (max 560 / screen height).
 	local avail = w - NAV_W - MARGIN * 3
-	local pw = math.max(120, math.min(avail, 460)) * math.clamp(tonumber(ctx.cfg.panelW) or 1, 0.5, 1)
-	local ph = math.max(200, h - MARGIN * 2) * math.clamp(tonumber(ctx.cfg.panelH) or 1, 0.5, 1)
-	ph = math.min(ph, 640)
-	panel.Size = UDim2.fromOffset(math.floor(pw), math.floor(ph))
-	PANEL_CLOSED = UDim2.new(1, math.floor(pw) + 60, 0.5, 0)
+	panelW = math.floor(math.max(120, math.min(avail, 320)) * math.clamp(tonumber(ctx.cfg.panelW) or 1, 0.5, 1))
+	maxPanelH = math.floor(math.min(math.max(160, h - MARGIN * 2) * math.clamp(tonumber(ctx.cfg.panelH) or 1, 0.5, 1), 560))
+	fitPanel(false)
+	PANEL_CLOSED = UDim2.new(1, panelW + 60, 0.5, 0)
 	panel.Position = isOpenRef() and PANEL_OPEN or PANEL_CLOSED
 
-	local contentH = #pages * TAB_H + 12
-	nav.Size = UDim2.fromOffset(NAV_W, math.max(80, math.min(contentH, h - MARGIN * 2)))
+	nav.Size = UDim2.fromOffset(NAV_W, math.max(80, math.min(navContentH, h - MARGIN * 2)))
 	toastHolder.Size = UDim2.fromOffset(math.min(300, w - 24), 240)
 end
 

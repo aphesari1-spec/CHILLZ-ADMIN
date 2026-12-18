@@ -44,6 +44,21 @@ shared.CHILLZ_BOTS = {
 	makeBot("TestBot3", "Charlie Bot", Vector3.new(0, 4, -40)),
 }
 
+-- Mock public servers for the Server Browser page (no network needed)
+do
+	local rng = Random.new(7)
+	local servers = {}
+	for i = 1, 14 do
+		table.insert(servers, {
+			id = string.format("%08x-mock-%d", rng:NextInteger(0, 0x7fffffff), i),
+			playing = rng:NextInteger(1, 60),
+			maxPlayers = 70,
+			ping = rng:NextInteger(18, 190),
+		})
+	end
+	shared.CHILLZ_SERVERS = servers
+end
+
 ----------------------------------------------------------------------
 -- Load CHILLZ ADMIN from bundled ModuleScripts
 ----------------------------------------------------------------------
@@ -306,6 +321,51 @@ local function runChecks()
 			check("Camera returns to own character", workspace.CurrentCamera.CameraSubject == LP.Character.Humanoid)
 		end
 	end
+	UI.close()
+
+	-- Server browser: cards, Join buttons, sorting, footer
+	UI.select("server")
+	task.wait(1)
+	local function countText(txt)
+		local n = 0
+		for _, d in ipairs(UI.panel:GetDescendants()) do
+			if d:IsA("TextButton") and d.Text == txt then
+				n += 1
+			end
+		end
+		return n
+	end
+	check("Server page lists servers with Join buttons", countText("Join") >= 5, tostring(countText("Join")))
+	local mostBtn = findButtonByText(UI.panel, "Most")
+	check("Server page has Ping/Most/Fewest tabs", mostBtn ~= nil and findButtonByText(UI.panel, "Ping") ~= nil and findButtonByText(UI.panel, "Fewest") ~= nil)
+	local function firstPlayers()
+		local best, bestY
+		for _, d in ipairs(UI.panel:GetDescendants()) do
+			if d:IsA("TextLabel") and string.find(d.Text, "players") then
+				if not bestY or d.AbsolutePosition.Y < bestY then
+					best, bestY = d.Text, d.AbsolutePosition.Y
+				end
+			end
+		end
+		return tonumber(string.match(best or "", "^(%d+)"))
+	end
+	if mostBtn then
+		UI.tap(mostBtn)
+		task.wait(1)
+		local top = firstPlayers()
+		local maxPlayers = 0
+		for _, sv in ipairs(shared.CHILLZ_SERVERS) do
+			maxPlayers = math.max(maxPlayers, sv.playing)
+		end
+		check("Most tab puts the fullest server first", top == maxPlayers, tostring(top) .. " vs " .. tostring(maxPlayers))
+	end
+	local hasFooter = false
+	for _, d in ipairs(UI.panel:GetDescendants()) do
+		if d:IsA("TextButton") and string.find(d.Text, "tap to refresh") then
+			hasFooter = true
+		end
+	end
+	check("Server page has refresh footer", hasFooter)
 	UI.close()
 
 	-- Search finds options across pages
