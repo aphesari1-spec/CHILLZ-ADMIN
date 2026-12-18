@@ -18,6 +18,9 @@ local function toggleOf(name, desc, key, extra)
 		end,
 		set = function(v)
 			ctx.S[key] = v
+			if key == "fly" and ctx.ui.setFlyControlsVisible then
+				ctx.ui.setFlyControlsVisible(v)
+			end
 		end,
 	}
 end
@@ -141,17 +144,17 @@ UI.registerPage({
 			sliderOf("Walk speed", "Default is 16", {
 				min = 0, max = 200, step = 1,
 				get = function() return ctx.F.ws end,
-				set = function(v) ctx.F.ws = v cfg.ws = v end,
+				set = function(v) ctx.F.ws = v cfg.ws = v ctx.config.autosave() end,
 			}),
 			sliderOf("Jump power", "Default is 50", {
 				min = 0, max = 300, step = 1,
 				get = function() return ctx.F.jp end,
-				set = function(v) ctx.F.jp = v cfg.jp = v end,
+				set = function(v) ctx.F.jp = v cfg.jp = v ctx.config.autosave() end,
 			}),
 			sliderOf("Fly speed", "Used while Fly is on", {
 				min = 10, max = 300, step = 5,
 				get = function() return ctx.F.flySpeed end,
-				set = function(v) ctx.F.flySpeed = v cfg.flySpeed = v end,
+				set = function(v) ctx.F.flySpeed = v cfg.flySpeed = v ctx.config.autosave() end,
 			}),
 			{ type = "section", name = "Abilities" },
 			toggleOf("Fly", "Fly where the camera looks", "fly", "flight"),
@@ -409,19 +412,19 @@ UI.registerPage({
 				min = 0.6, max = 1.6, step = 0.05, deferred = true,
 				format = function(v) return math.floor(v * 100 + 0.5) .. "%" end,
 				get = function() return cfg.uiScale or 1 end,
-				set = function(v) cfg.uiScale = v UI.layout() end,
+				set = function(v) cfg.uiScale = v UI.layout() ctx.config.autosave() end,
 			}),
 			sliderOf("Panel width", "Share of the available width", {
 				min = 0.5, max = 1, step = 0.05, deferred = true,
 				format = function(v) return math.floor(v * 100 + 0.5) .. "%" end,
 				get = function() return cfg.panelW or 1 end,
-				set = function(v) cfg.panelW = v UI.layout() end,
+				set = function(v) cfg.panelW = v UI.layout() ctx.config.autosave() end,
 			}),
 			sliderOf("Panel height", "Share of the screen height", {
 				min = 0.5, max = 1, step = 0.05, deferred = true,
 				format = function(v) return math.floor(v * 100 + 0.5) .. "%" end,
 				get = function() return cfg.panelH or 1 end,
-				set = function(v) cfg.panelH = v UI.layout() end,
+				set = function(v) cfg.panelH = v UI.layout() ctx.config.autosave() end,
 			}),
 			{
 				type = "button",
@@ -432,13 +435,15 @@ UI.registerPage({
 					cfg.uiScale, cfg.panelW, cfg.panelH = nil, nil, nil
 					UI.layout()
 					UI.refresh()
+					ctx.config.autosave()
 				end,
 			},
 			{ type = "section", name = "Config" },
+			{ type = "label", text = "Settings save automatically a moment after you change them." },
 			{
 				type = "button",
 				name = "Save config",
-				desc = "Write settings to disk",
+				desc = "Force an immediate save",
 				run = function()
 					local ok = ctx.config.save()
 					ctx.notify("Config", ok and "Saved." or "writefile unavailable.", 2)

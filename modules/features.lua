@@ -19,6 +19,7 @@ local F = {
 	ws = ctx.cfg.ws or 16,
 	jp = ctx.cfg.jp or 50,
 	flySpeed = ctx.cfg.flySpeed or 60,
+	flyVertical = 0, -- -1/0/1, set by the on-screen fly up/down buttons
 	grav = workspace.Gravity,
 	fov = workspace.CurrentCamera and workspace.CurrentCamera.FieldOfView or 70,
 }
@@ -162,6 +163,10 @@ local function setGravity(v)
 	workspace.Gravity = v
 end
 
+local function setFlyVertical(dir)
+	F.flyVertical = dir
+end
+
 -- Infinite jump
 ctx.bind(UserInputService.JumpRequest, function()
 	if S.infjump then
@@ -237,7 +242,8 @@ ctx.bind(RunService.Stepped, function()
 			local look = cam.CFrame.LookVector
 			local flat = Vector3.new(look.X, 0, look.Z)
 			local forward = (flat.Magnitude > 0 and move.Magnitude > 0) and move:Dot(flat.Unit) or 0
-			root.AssemblyLinearVelocity = move * F.flySpeed + Vector3.new(0, look.Y * forward * F.flySpeed, 0)
+			local vertical = look.Y * forward * F.flySpeed + F.flyVertical * F.flySpeed
+			root.AssemblyLinearVelocity = move * F.flySpeed + Vector3.new(0, vertical, 0)
 		end
 	end
 	if S.noclip then
@@ -269,6 +275,7 @@ local Features = {
 	rejoin = rejoin,
 	setFov = setFov,
 	setGravity = setGravity,
+	setFlyVertical = setFlyVertical,
 }
 
 ctx.S = S

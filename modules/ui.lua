@@ -165,6 +165,21 @@ ICONS.search = function(b)
 	b.fill(b.root, 12, 15, 8, 1.8, 0.9, 45)
 end
 
+ICONS.star = function(b)
+	b.ring(b.root, 3, 3, 16, 16, 3, 0)
+	b.ring(b.root, 3, 3, 16, 16, 3, 45)
+end
+
+ICONS.chevronUp = function(b)
+	b.fill(b.root, 4, 10, 9, 2, 1, -40)
+	b.fill(b.root, 9, 10, 9, 2, 1, 40)
+end
+
+ICONS.chevronDown = function(b)
+	b.fill(b.root, 4, 10, 9, 2, 1, 40)
+	b.fill(b.root, 9, 10, 9, 2, 1, -40)
+end
+
 -- Returns { root, setColor(color, animate) } or nil if the name is unknown.
 local function newIcon(name, size, parent)
 	local draw = ICONS[name]
@@ -519,11 +534,64 @@ local function makeRow(height, order, idx)
 	return holder, row
 end
 
+-- Small diamond "favorite" marker. Tap to pin/unpin an option onto the Favorites page.
+local function makeFavStar(row, favId)
+	local btn = UI.new("TextButton", {
+		AnchorPoint = Vector2.new(0, 0.5),
+		Position = UDim2.new(0, 6, 0.5, 0),
+		Size = UDim2.fromOffset(20, 20),
+		BackgroundTransparency = 1,
+		Text = "",
+		ZIndex = 6,
+		Parent = row,
+	})
+	local diamond = UI.new("Frame", {
+		AnchorPoint = Vector2.new(0.5, 0.5),
+		Position = UDim2.fromScale(0.5, 0.5),
+		Size = UDim2.fromOffset(11, 11),
+		Rotation = 45,
+		BackgroundTransparency = 1,
+		BorderSizePixel = 0,
+		Parent = btn,
+	})
+	UI.corner(diamond, 3)
+	local stroke = UI.new("UIStroke", { Thickness = 1.6, Parent = diamond })
+
+	local function isOn()
+		return ctx.cfg.favorites ~= nil and ctx.cfg.favorites[favId] == true
+	end
+	local function paint(animate)
+		local on = isOn()
+		local bgT = on and 0 or 1
+		local col = on and C.accent or C.subtext
+		if animate then
+			tween(diamond, QUICK, { BackgroundTransparency = bgT, BackgroundColor3 = C.accent })
+			tween(stroke, QUICK, { Color = col })
+		else
+			diamond.BackgroundTransparency = bgT
+			diamond.BackgroundColor3 = C.accent
+			stroke.Color = col
+		end
+	end
+	paint(false)
+
+	onTap(btn, function()
+		UI.toggleFavorite(favId)
+		paint(true)
+	end)
+	return btn
+end
+
 local function titleBlock(row, def, sub, inset)
 	local hasSub = sub and sub ~= ""
+	local leftX = 12
+	if def.favId then
+		makeFavStar(row, def.favId)
+		leftX = 34
+	end
 	local t = text(row, {
-		Position = UDim2.new(0, 12, 0, hasSub and 7 or 0),
-		Size = UDim2.new(1, -(12 + inset), hasSub and 0 or 1, hasSub and 20 or 0),
+		Position = UDim2.new(0, leftX, 0, hasSub and 7 or 0),
+		Size = UDim2.new(1, -(leftX + inset), hasSub and 0 or 1, hasSub and 20 or 0),
 		Text = def.name or "",
 		Font = Enum.Font.GothamBold,
 		TextSize = 14,
@@ -532,8 +600,8 @@ local function titleBlock(row, def, sub, inset)
 	UI.themed(t, { TextColor3 = "text" })
 	if hasSub then
 		local s = text(row, {
-			Position = UDim2.new(0, 12, 0, 28),
-			Size = UDim2.new(1, -(12 + inset), 0, 18),
+			Position = UDim2.new(0, leftX, 0, 28),
+			Size = UDim2.new(1, -(leftX + inset), 0, 18),
 			Text = sub,
 			TextSize = 12,
 			TextTruncate = Enum.TextTruncate.AtEnd,
@@ -1017,6 +1085,9 @@ local function clearList()
 	list.CanvasPosition = Vector2.new(0, 0)
 end
 
+-- Row types a star can be pinned on (shown on the built-in Favorites page).
+local FAVORITABLE = { toggle = true, slider = true, button = true, choice = true }
+
 local function matches(def, page, words)
 	local t = def.type
 	if t == "section" or t == "label" or t == "segmented" or t == "footer" or t == "server" then
@@ -1031,10 +1102,13 @@ local function matches(def, page, words)
 	return true
 end
 
-local function build(def, sub, order, idx)
+local function build(def, sub, order, idx, pageId)
 	local fn = builders[def.type]
 	if not fn then
 		return false
+	end
+	if pageId and not def.favId and FAVORITABLE[def.type] and def.name then
+		def.favId = pageId .. ":" .. tostring(def.name)
 	end
 	local ok, err = pcall(fn, def, sub or "", order, idx)
 	if not ok then
@@ -1055,12 +1129,14 @@ function UI.refresh()
 		end
 		local n = 0
 		for _, p in ipairs(pages) do
-			for _, def in ipairs(resolve(p)) do
-				if matches(def, p, words) then
-					n += 1
-					order += 1
-					local sub = p.title .. (def.desc and (" · " .. def.desc) or "")
-					build(def, sub, order, n)
+			if p.id ~= "favorites" then
+				for _, def in ipairs(resolve(p)) do
+					if matches(def, p, words) then
+						n += 1
+						order += 1
+						local sub = p.title .. (def.desc and (" · " .. def.desc) or "")
+						build(def, sub, order, n, p.id)
+					end
 				end
 			end
 		end
@@ -1085,7 +1161,7 @@ function UI.refresh()
 	for _, def in ipairs(resolve(page)) do
 		order += 1
 		n += 1
-		build(def, def.desc, order, n)
+		build(def, def.desc, order, n, page.id)
 	end
 end
 
@@ -1178,6 +1254,8 @@ function UI.select(id)
 	end
 	local changed = current ~= id
 	current = id
+	ctx.cfg.lastPage = id
+	ctx.config.autosave()
 	moveIndicator(id, true)
 	if changed or not isOpen then
 		UI.refresh()
@@ -1192,6 +1270,18 @@ end
 
 function UI.isSearching()
 	return query ~= ""
+end
+
+-- Pins/unpins favId on the Favorites page; returns the new state (true = now favorited).
+function UI.toggleFavorite(favId)
+	ctx.cfg.favorites = ctx.cfg.favorites or {}
+	local now = not (ctx.cfg.favorites[favId] == true)
+	ctx.cfg.favorites[favId] = now or nil
+	ctx.config.autosave()
+	if UI.currentPage() == "favorites" and not UI.isSearching() then
+		UI.refresh()
+	end
+	return now
 end
 
 local navDividers = {}
@@ -1301,7 +1391,8 @@ track(brandBtn, brandBtn.Activated, function()
 	if isOpen then
 		UI.close()
 	elseif pages[1] then
-		UI.select(current or pages[1].id)
+		local remembered = ctx.cfg.lastPage
+		UI.select(current or (remembered and pageById[remembered] and remembered) or pages[1].id)
 	end
 end)
 
@@ -1354,6 +1445,71 @@ end)
 track(reopenTab, reopenTab.Activated, function()
 	setNavCollapsed(false)
 end)
+
+----------------------------------------------------------------------
+-- Fly up/down controls: shown whenever Fly is on, independent of the panel
+----------------------------------------------------------------------
+local flyControls = UI.new("Frame", {
+	Name = "FlyControls",
+	AnchorPoint = Vector2.new(0, 1),
+	Position = UDim2.new(0, 16, 1, -16),
+	Size = UDim2.fromOffset(52, 112),
+	BackgroundTransparency = 1,
+	Visible = false,
+	Parent = root,
+})
+
+local function flyButton(y, iconName, dir)
+	local b = UI.new("TextButton", {
+		Position = UDim2.new(0, 0, 0, y),
+		Size = UDim2.fromOffset(52, 52),
+		Text = "",
+		AutoButtonColor = false,
+		BorderSizePixel = 0,
+		Parent = flyControls,
+	})
+	UI.themed(b, { BackgroundColor3 = "panel" })
+	UI.corner(b, 26)
+	local stroke = UI.new("UIStroke", { Thickness = 1, Parent = b })
+	UI.themed(stroke, { Color = "border" })
+	local holder = UI.new("Frame", {
+		AnchorPoint = Vector2.new(0.5, 0.5),
+		Position = UDim2.fromScale(0.5, 0.5),
+		Size = UDim2.fromOffset(22, 22),
+		BackgroundTransparency = 1,
+		Parent = b,
+	})
+	local ic = newIcon(iconName, 20, holder)
+
+	local function press()
+		ctx.features.setFlyVertical(dir)
+		tween(b, QUICK, { BackgroundColor3 = C.accent })
+		if ic then
+			ic.setColor(Color3.new(1, 1, 1), true)
+		end
+	end
+	local function release()
+		ctx.features.setFlyVertical(0)
+		tween(b, QUICK, { BackgroundColor3 = C.panel })
+		if ic then
+			ic.setColor(C.subtext, true)
+		end
+	end
+	track(b, b.MouseButton1Down, press)
+	track(b, b.MouseButton1Up, release)
+	track(b, b.MouseLeave, release)
+	return b
+end
+
+flyButton(0, "chevronUp", 1)
+flyButton(60, "chevronDown", -1)
+
+function UI.setFlyControlsVisible(v)
+	flyControls.Visible = v
+	if not v then
+		ctx.features.setFlyVertical(0)
+	end
+end
 
 -- Search wiring
 local searchToken = 0
@@ -1540,6 +1696,42 @@ if ctx.previewSize then
 	UI.setPreviewSize(ctx.previewSize)
 end
 UI.layout()
+
+-- Favorites: a built-in page that collects every starred option from every other page.
+-- Registered here (not earlier) because UI.layout, which registerPage relies on, must exist first.
+UI.registerPage({
+	id = "favorites",
+	group = 0,
+	icon = "star",
+	title = "Favorites",
+	subtitle = "Pinned options",
+	items = function()
+		local items = {}
+		local favs = ctx.cfg.favorites
+		if favs then
+			for _, p in ipairs(pages) do
+				if p.id ~= "favorites" then
+					for _, def in ipairs(resolve(p)) do
+						if FAVORITABLE[def.type] and def.name then
+							local fid = p.id .. ":" .. tostring(def.name)
+							if favs[fid] then
+								def.favId = fid
+								items[#items + 1] = def
+							end
+						end
+					end
+				end
+			end
+		end
+		if #items == 0 then
+			items[#items + 1] = {
+				type = "label",
+				text = "No favorites yet. Tap the ◆ on any option to pin it here.",
+			}
+		end
+		return items
+	end,
+})
 
 ----------------------------------------------------------------------
 -- Theme + lifecycle

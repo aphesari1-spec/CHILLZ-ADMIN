@@ -389,6 +389,95 @@ local function runChecks()
 	searchBox.Text = ""
 	UI.close()
 
+	-- Favorites: star an option, see it on the Favorites page, unstar it, see it gone again
+	local function findStarButton(pageId, rowName)
+		UI.select(pageId)
+		task.wait(0.6)
+		for _, d in ipairs(UI.panel:GetDescendants()) do
+			if d:IsA("TextLabel") and d.Text == rowName then
+				local row = d.Parent
+				for _, sib in ipairs(row:GetChildren()) do
+					if sib:IsA("TextButton") and sib.AbsoluteSize.X < 24 then
+						return sib
+					end
+				end
+			end
+		end
+		return nil
+	end
+	local star = findStarButton("world", "Gravity")
+	check("Gravity row renders a favorite star", star ~= nil)
+
+	-- Drive the actual toggle through UI.toggleFavorite (what the star button itself calls),
+	-- since an RBXScriptSignal can't be fired by hand to simulate a real tap.
+	local nowOn = UI.toggleFavorite("world:Gravity")
+	check("Starring sets a favorites entry", nowOn == true and ctx.cfg.favorites["world:Gravity"] == true)
+	UI.close()
+	UI.select("favorites")
+	task.wait(0.6)
+	local onFavPage = false
+	for _, d in ipairs(UI.panel:GetDescendants()) do
+		if d:IsA("TextLabel") and d.Text == "Gravity" then
+			onFavPage = true
+		end
+	end
+	check("Favorites page lists the starred option", onFavPage)
+
+	local nowOff = UI.toggleFavorite("world:Gravity")
+	check("Unstarring clears the favorites entry", nowOff == false and ctx.cfg.favorites["world:Gravity"] == nil)
+	UI.select("favorites")
+	task.wait(0.6)
+	local empty = false
+	for _, d in ipairs(UI.panel:GetDescendants()) do
+		if d:IsA("TextLabel") and string.find(d.Text, "No favorites yet") then
+			empty = true
+		end
+	end
+	check("Favorites page shows the empty state again", empty)
+	UI.close()
+
+	-- Fly up/down controls appear only while Fly is on, and drive flyVertical
+	UI.select("home")
+	task.wait(0.5)
+	local flyControls = UI.screenGui.Stage.Root:FindFirstChild("FlyControls")
+	check("FlyControls exist", flyControls ~= nil)
+	check("FlyControls hidden while Fly is off", flyControls and flyControls.Visible == false)
+	ctx.S.fly = true
+	ctx.ui.setFlyControlsVisible(true)
+	task.wait(0.2)
+	check("FlyControls show once Fly is toggled on", flyControls.Visible == true)
+	local upBtn, downBtn
+	for _, c in ipairs(flyControls:GetChildren()) do
+		if c:IsA("TextButton") then
+			if not upBtn then
+				upBtn = c
+			else
+				downBtn = c
+			end
+		end
+	end
+	check("Fly has an up and a down button", upBtn ~= nil and downBtn ~= nil)
+	-- The buttons wire straight to ctx.features.setFlyVertical on press/release (see modules/ui.lua);
+	-- RBXScriptSignal can't be fired by hand, so this exercises the same function they call.
+	ctx.features.setFlyVertical(1)
+	check("Holding up sets flyVertical to 1", ctx.F.flyVertical == 1)
+	ctx.features.setFlyVertical(0)
+	check("Releasing up resets flyVertical to 0", ctx.F.flyVertical == 0)
+	ctx.features.setFlyVertical(-1)
+	check("Holding down sets flyVertical to -1", ctx.F.flyVertical == -1)
+	ctx.features.setFlyVertical(0)
+	check("Releasing down resets flyVertical to 0", ctx.F.flyVertical == 0)
+	ctx.S.fly = false
+	ctx.ui.setFlyControlsVisible(false)
+	task.wait(0.2)
+	check("FlyControls hide once Fly is toggled off", flyControls.Visible == false)
+
+	-- Remembering the last page: selecting a page updates cfg.lastPage
+	UI.select("player")
+	task.wait(0.3)
+	check("Selecting a page remembers it as cfg.lastPage", ctx.cfg.lastPage == "player")
+	UI.close()
+
 	log(string.format("DONE passed=%d failed=%d", passed, failed))
 end
 

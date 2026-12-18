@@ -42,6 +42,20 @@ local DEFAULT_CFG = {
 
 local themeListeners = {}
 
+-- Debounced autosave: lets every setting change (theme, sliders, favorites, last page)
+-- persist on its own, without needing a manual "Save config" tap.
+local saveConfig
+local autosaveToken = 0
+local function autosave()
+	autosaveToken += 1
+	local token = autosaveToken
+	task.delay(1.5, function()
+		if token == autosaveToken and saveConfig then
+			saveConfig()
+		end
+	end)
+end
+
 local function applyTheme(themeName)
 	local preset = THEMES[themeName] or THEMES.Midnight
 	for k, v in pairs(preset) do
@@ -51,6 +65,7 @@ local function applyTheme(themeName)
 	for _, fn in ipairs(themeListeners) do
 		pcall(fn, ctx.C)
 	end
+	autosave()
 end
 
 local function loadConfig()
@@ -70,7 +85,7 @@ local function loadConfig()
 	applyTheme(ctx.cfg.theme)
 end
 
-local function saveConfig()
+function saveConfig()
 	if not writefile then
 		return false
 	end
@@ -87,6 +102,7 @@ local ConfigTheme = {
 	THEMES = THEMES,
 	load = loadConfig,
 	save = saveConfig,
+	autosave = autosave,
 	applyTheme = applyTheme,
 	onThemeChanged = function(fn)
 		table.insert(themeListeners, fn)

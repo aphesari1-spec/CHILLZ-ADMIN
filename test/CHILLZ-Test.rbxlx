@@ -101,12 +101,13 @@ if getgenv then
 end
 
 -- Load modules in dependency order
+-- Load modules in dependency order
 loadModule("modules/config_theme.lua")
 loadModule("modules/ui.lua")
 loadModule("modules/features.lua")
-loadModule("modules/pages.lua")
 loadModule("modules/vcb.lua")
 loadModule("modules/reanim.lua")
+loadModule("modules/pages.lua")
 
 ctx.notify("CHILLZ ADMIN", "Tap the bar on the right to open.", 3.5)
 
@@ -156,6 +157,20 @@ local DEFAULT_CFG = {
 
 local themeListeners = {}
 
+-- Debounced autosave: lets every setting change (theme, sliders, favorites, last page)
+-- persist on its own, without needing a manual "Save config" tap.
+local saveConfig
+local autosaveToken = 0
+local function autosave()
+	autosaveToken += 1
+	local token = autosaveToken
+	task.delay(1.5, function()
+		if token == autosaveToken and saveConfig then
+			saveConfig()
+		end
+	end)
+end
+
 local function applyTheme(themeName)
 	local preset = THEMES[themeName] or THEMES.Midnight
 	for k, v in pairs(preset) do
@@ -165,6 +180,7 @@ local function applyTheme(themeName)
 	for _, fn in ipairs(themeListeners) do
 		pcall(fn, ctx.C)
 	end
+	autosave()
 end
 
 local function loadConfig()
@@ -184,7 +200,7 @@ local function loadConfig()
 	applyTheme(ctx.cfg.theme)
 end
 
-local function saveConfig()
+function saveConfig()
 	if not writefile then
 		return false
 	end
@@ -201,6 +217,7 @@ local ConfigTheme = {
 	THEMES = THEMES,
 	load = loadConfig,
 	save = saveConfig,
+	autosave = autosave,
 	applyTheme = applyTheme,
 	onThemeChanged = function(fn)
 		table.insert(themeListeners, fn)
@@ -377,6 +394,21 @@ end
 ICONS.search = function(b)
 	b.ring(b.root, 2, 2, 12, 12, 6)
 	b.fill(b.root, 12, 15, 8, 1.8, 0.9, 45)
+end
+
+ICONS.star = function(b)
+	b.ring(b.root, 3, 3, 16, 16, 3, 0)
+	b.ring(b.root, 3, 3, 16, 16, 3, 45)
+end
+
+ICONS.chevronUp = function(b)
+	b.fill(b.root, 4, 10, 9, 2, 1, -40)
+	b.fill(b.root, 9, 10, 9, 2, 1, 40)
+end
+
+ICONS.chevronDown = function(b)
+	b.fill(b.root, 4, 10, 9, 2, 1, 40)
+	b.fill(b.root, 9, 10, 9, 2, 1, -40)
 end
 
 -- Returns { root, setColor(color, animate) } or nil if the name is unknown.
@@ -733,11 +765,64 @@ local function makeRow(height, order, idx)
 	return holder, row
 end
 
+-- Small diamond "favorite" marker. Tap to pin/unpin an option onto the Favorites page.
+local function makeFavStar(row, favId)
+	local btn = UI.new("TextButton", {
+		AnchorPoint = Vector2.new(0, 0.5),
+		Position = UDim2.new(0, 6, 0.5, 0),
+		Size = UDim2.fromOffset(20, 20),
+		BackgroundTransparency = 1,
+		Text = "",
+		ZIndex = 6,
+		Parent = row,
+	})
+	local diamond = UI.new("Frame", {
+		AnchorPoint = Vector2.new(0.5, 0.5),
+		Position = UDim2.fromScale(0.5, 0.5),
+		Size = UDim2.fromOffset(11, 11),
+		Rotation = 45,
+		BackgroundTransparency = 1,
+		BorderSizePixel = 0,
+		Parent = btn,
+	})
+	UI.corner(diamond, 3)
+	local stroke = UI.new("UIStroke", { Thickness = 1.6, Parent = diamond })
+
+	local function isOn()
+		return ctx.cfg.favorites ~= nil and ctx.cfg.favorites[favId] == true
+	end
+	local function paint(animate)
+		local on = isOn()
+		local bgT = on and 0 or 1
+		local col = on and C.accent or C.subtext
+		if animate then
+			tween(diamond, QUICK, { BackgroundTransparency = bgT, BackgroundColor3 = C.accent })
+			tween(stroke, QUICK, { Color = col })
+		else
+			diamond.BackgroundTransparency = bgT
+			diamond.BackgroundColor3 = C.accent
+			stroke.Color = col
+		end
+	end
+	paint(false)
+
+	onTap(btn, function()
+		UI.toggleFavorite(favId)
+		paint(true)
+	end)
+	return btn
+end
+
 local function titleBlock(row, def, sub, inset)
 	local hasSub = sub and sub ~= ""
+	local leftX = 12
+	if def.favId then
+		makeFavStar(row, def.favId)
+		leftX = 34
+	end
 	local t = text(row, {
-		Position = UDim2.new(0, 12, 0, hasSub and 7 or 0),
-		Size = UDim2.new(1, -(12 + inset), hasSub and 0 or 1, hasSub and 20 or 0),
+		Position = UDim2.new(0, leftX, 0, hasSub and 7 or 0),
+		Size = UDim2.new(1, -(leftX + inset), hasSub and 0 or 1, hasSub and 20 or 0),
 		Text = def.name or "",
 		Font = Enum.Font.GothamBold,
 		TextSize = 14,
@@ -746,8 +831,8 @@ local function titleBlock(row, def, sub, inset)
 	UI.themed(t, { TextColor3 = "text" })
 	if hasSub then
 		local s = text(row, {
-			Position = UDim2.new(0, 12, 0, 28),
-			Size = UDim2.new(1, -(12 + inset), 0, 18),
+			Position = UDim2.new(0, leftX, 0, 28),
+			Size = UDim2.new(1, -(leftX + inset), 0, 18),
 			Text = sub,
 			TextSize = 12,
 			TextTruncate = Enum.TextTruncate.AtEnd,
@@ -1231,6 +1316,9 @@ local function clearList()
 	list.CanvasPosition = Vector2.new(0, 0)
 end
 
+-- Row types a star can be pinned on (shown on the built-in Favorites page).
+local FAVORITABLE = { toggle = true, slider = true, button = true, choice = true }
+
 local function matches(def, page, words)
 	local t = def.type
 	if t == "section" or t == "label" or t == "segmented" or t == "footer" or t == "server" then
@@ -1245,10 +1333,13 @@ local function matches(def, page, words)
 	return true
 end
 
-local function build(def, sub, order, idx)
+local function build(def, sub, order, idx, pageId)
 	local fn = builders[def.type]
 	if not fn then
 		return false
+	end
+	if pageId and not def.favId and FAVORITABLE[def.type] and def.name then
+		def.favId = pageId .. ":" .. tostring(def.name)
 	end
 	local ok, err = pcall(fn, def, sub or "", order, idx)
 	if not ok then
@@ -1269,12 +1360,14 @@ function UI.refresh()
 		end
 		local n = 0
 		for _, p in ipairs(pages) do
-			for _, def in ipairs(resolve(p)) do
-				if matches(def, p, words) then
-					n += 1
-					order += 1
-					local sub = p.title .. (def.desc and (" · " .. def.desc) or "")
-					build(def, sub, order, n)
+			if p.id ~= "favorites" then
+				for _, def in ipairs(resolve(p)) do
+					if matches(def, p, words) then
+						n += 1
+						order += 1
+						local sub = p.title .. (def.desc and (" · " .. def.desc) or "")
+						build(def, sub, order, n, p.id)
+					end
 				end
 			end
 		end
@@ -1299,7 +1392,7 @@ function UI.refresh()
 	for _, def in ipairs(resolve(page)) do
 		order += 1
 		n += 1
-		build(def, def.desc, order, n)
+		build(def, def.desc, order, n, page.id)
 	end
 end
 
@@ -1392,6 +1485,8 @@ function UI.select(id)
 	end
 	local changed = current ~= id
 	current = id
+	ctx.cfg.lastPage = id
+	ctx.config.autosave()
 	moveIndicator(id, true)
 	if changed or not isOpen then
 		UI.refresh()
@@ -1406,6 +1501,18 @@ end
 
 function UI.isSearching()
 	return query ~= ""
+end
+
+-- Pins/unpins favId on the Favorites page; returns the new state (true = now favorited).
+function UI.toggleFavorite(favId)
+	ctx.cfg.favorites = ctx.cfg.favorites or {}
+	local now = not (ctx.cfg.favorites[favId] == true)
+	ctx.cfg.favorites[favId] = now or nil
+	ctx.config.autosave()
+	if UI.currentPage() == "favorites" and not UI.isSearching() then
+		UI.refresh()
+	end
+	return now
 end
 
 local navDividers = {}
@@ -1515,7 +1622,8 @@ track(brandBtn, brandBtn.Activated, function()
 	if isOpen then
 		UI.close()
 	elseif pages[1] then
-		UI.select(current or pages[1].id)
+		local remembered = ctx.cfg.lastPage
+		UI.select(current or (remembered and pageById[remembered] and remembered) or pages[1].id)
 	end
 end)
 
@@ -1568,6 +1676,71 @@ end)
 track(reopenTab, reopenTab.Activated, function()
 	setNavCollapsed(false)
 end)
+
+----------------------------------------------------------------------
+-- Fly up/down controls: shown whenever Fly is on, independent of the panel
+----------------------------------------------------------------------
+local flyControls = UI.new("Frame", {
+	Name = "FlyControls",
+	AnchorPoint = Vector2.new(0, 1),
+	Position = UDim2.new(0, 16, 1, -16),
+	Size = UDim2.fromOffset(52, 112),
+	BackgroundTransparency = 1,
+	Visible = false,
+	Parent = root,
+})
+
+local function flyButton(y, iconName, dir)
+	local b = UI.new("TextButton", {
+		Position = UDim2.new(0, 0, 0, y),
+		Size = UDim2.fromOffset(52, 52),
+		Text = "",
+		AutoButtonColor = false,
+		BorderSizePixel = 0,
+		Parent = flyControls,
+	})
+	UI.themed(b, { BackgroundColor3 = "panel" })
+	UI.corner(b, 26)
+	local stroke = UI.new("UIStroke", { Thickness = 1, Parent = b })
+	UI.themed(stroke, { Color = "border" })
+	local holder = UI.new("Frame", {
+		AnchorPoint = Vector2.new(0.5, 0.5),
+		Position = UDim2.fromScale(0.5, 0.5),
+		Size = UDim2.fromOffset(22, 22),
+		BackgroundTransparency = 1,
+		Parent = b,
+	})
+	local ic = newIcon(iconName, 20, holder)
+
+	local function press()
+		ctx.features.setFlyVertical(dir)
+		tween(b, QUICK, { BackgroundColor3 = C.accent })
+		if ic then
+			ic.setColor(Color3.new(1, 1, 1), true)
+		end
+	end
+	local function release()
+		ctx.features.setFlyVertical(0)
+		tween(b, QUICK, { BackgroundColor3 = C.panel })
+		if ic then
+			ic.setColor(C.subtext, true)
+		end
+	end
+	track(b, b.MouseButton1Down, press)
+	track(b, b.MouseButton1Up, release)
+	track(b, b.MouseLeave, release)
+	return b
+end
+
+flyButton(0, "chevronUp", 1)
+flyButton(60, "chevronDown", -1)
+
+function UI.setFlyControlsVisible(v)
+	flyControls.Visible = v
+	if not v then
+		ctx.features.setFlyVertical(0)
+	end
+end
 
 -- Search wiring
 local searchToken = 0
@@ -1755,6 +1928,42 @@ if ctx.previewSize then
 end
 UI.layout()
 
+-- Favorites: a built-in page that collects every starred option from every other page.
+-- Registered here (not earlier) because UI.layout, which registerPage relies on, must exist first.
+UI.registerPage({
+	id = "favorites",
+	group = 0,
+	icon = "star",
+	title = "Favorites",
+	subtitle = "Pinned options",
+	items = function()
+		local items = {}
+		local favs = ctx.cfg.favorites
+		if favs then
+			for _, p in ipairs(pages) do
+				if p.id ~= "favorites" then
+					for _, def in ipairs(resolve(p)) do
+						if FAVORITABLE[def.type] and def.name then
+							local fid = p.id .. ":" .. tostring(def.name)
+							if favs[fid] then
+								def.favId = fid
+								items[#items + 1] = def
+							end
+						end
+					end
+				end
+			end
+		end
+		if #items == 0 then
+			items[#items + 1] = {
+				type = "label",
+				text = "No favorites yet. Tap the ◆ on any option to pin it here.",
+			}
+		end
+		return items
+	end,
+})
+
 ----------------------------------------------------------------------
 -- Theme + lifecycle
 ----------------------------------------------------------------------
@@ -1815,6 +2024,7 @@ local F = {
 	ws = ctx.cfg.ws or 16,
 	jp = ctx.cfg.jp or 50,
 	flySpeed = ctx.cfg.flySpeed or 60,
+	flyVertical = 0, -- -1/0/1, set by the on-screen fly up/down buttons
 	grav = workspace.Gravity,
 	fov = workspace.CurrentCamera and workspace.CurrentCamera.FieldOfView or 70,
 }
@@ -1958,6 +2168,10 @@ local function setGravity(v)
 	workspace.Gravity = v
 end
 
+local function setFlyVertical(dir)
+	F.flyVertical = dir
+end
+
 -- Infinite jump
 ctx.bind(UserInputService.JumpRequest, function()
 	if S.infjump then
@@ -2033,7 +2247,8 @@ ctx.bind(RunService.Stepped, function()
 			local look = cam.CFrame.LookVector
 			local flat = Vector3.new(look.X, 0, look.Z)
 			local forward = (flat.Magnitude > 0 and move.Magnitude > 0) and move:Dot(flat.Unit) or 0
-			root.AssemblyLinearVelocity = move * F.flySpeed + Vector3.new(0, look.Y * forward * F.flySpeed, 0)
+			local vertical = look.Y * forward * F.flySpeed + F.flyVertical * F.flySpeed
+			root.AssemblyLinearVelocity = move * F.flySpeed + Vector3.new(0, vertical, 0)
 		end
 	end
 	if S.noclip then
@@ -2065,6 +2280,7 @@ local Features = {
 	rejoin = rejoin,
 	setFov = setFov,
 	setGravity = setGravity,
+	setFlyVertical = setFlyVertical,
 }
 
 ctx.S = S
@@ -2093,6 +2309,9 @@ local function toggleOf(name, desc, key, extra)
 		end,
 		set = function(v)
 			ctx.S[key] = v
+			if key == "fly" and ctx.ui.setFlyControlsVisible then
+				ctx.ui.setFlyControlsVisible(v)
+			end
 		end,
 	}
 end
@@ -2216,17 +2435,17 @@ UI.registerPage({
 			sliderOf("Walk speed", "Default is 16", {
 				min = 0, max = 200, step = 1,
 				get = function() return ctx.F.ws end,
-				set = function(v) ctx.F.ws = v cfg.ws = v end,
+				set = function(v) ctx.F.ws = v cfg.ws = v ctx.config.autosave() end,
 			}),
 			sliderOf("Jump power", "Default is 50", {
 				min = 0, max = 300, step = 1,
 				get = function() return ctx.F.jp end,
-				set = function(v) ctx.F.jp = v cfg.jp = v end,
+				set = function(v) ctx.F.jp = v cfg.jp = v ctx.config.autosave() end,
 			}),
 			sliderOf("Fly speed", "Used while Fly is on", {
 				min = 10, max = 300, step = 5,
 				get = function() return ctx.F.flySpeed end,
-				set = function(v) ctx.F.flySpeed = v cfg.flySpeed = v end,
+				set = function(v) ctx.F.flySpeed = v cfg.flySpeed = v ctx.config.autosave() end,
 			}),
 			{ type = "section", name = "Abilities" },
 			toggleOf("Fly", "Fly where the camera looks", "fly", "flight"),
@@ -2387,22 +2606,49 @@ UI.registerPage({
 	group = 4,
 	icon = "mic",
 	title = "Voice",
-	subtitle = "Mic controls",
+	subtitle = "VC bypass and mic controls",
 	items = function()
+		local st = ctx.vcb.state
 		return {
+			{ type = "section", name = "Version" },
+			{
+				type = "segmented",
+				options = { "Bypass V1", "Bypass V2" },
+				get = function()
+					return st.version == 2 and "Bypass V2" or "Bypass V1"
+				end,
+				set = function(choice)
+					ctx.vcb.setVersion(choice == "Bypass V2" and 2 or 1)
+				end,
+			},
+			{
+				type = "label",
+				text = st.version == 2
+					and "V2: CustomVoiceController + mute sync"
+					or "V1: Not supported on Xeno or Solara",
+			},
+			{ type = "section", name = "Controls" },
+			{
+				type = "button",
+				name = st.status == "Idle" and "Execute Bypass" or st.status,
+				desc = "Unmute your mic, talk for 5s, then execute",
+				keywords = "microphone vcb bypass",
+				run = function()
+					ctx.vcb.execute()
+				end,
+			},
 			{
 				type = "toggle",
 				name = "Mute mic",
-				desc = "Local mute flag",
-				keywords = "microphone vcb",
-				get = function() return ctx.vcb.state.muted end,
+				desc = "Toggle voice publish pause",
+				keywords = "microphone vcb mute",
+				get = function() return st.muted end,
 				set = function(v)
-					if ctx.vcb.state.muted ~= v then
+					if st.muted ~= v then
 						ctx.vcb.toggleMute()
 					end
 				end,
 			},
-			{ type = "button", name = "Run VCB", desc = "Execute default mode", keywords = "microphone", run = function() ctx.vcb.execute() end },
 		}
 	end,
 })
@@ -2457,19 +2703,19 @@ UI.registerPage({
 				min = 0.6, max = 1.6, step = 0.05, deferred = true,
 				format = function(v) return math.floor(v * 100 + 0.5) .. "%" end,
 				get = function() return cfg.uiScale or 1 end,
-				set = function(v) cfg.uiScale = v UI.layout() end,
+				set = function(v) cfg.uiScale = v UI.layout() ctx.config.autosave() end,
 			}),
 			sliderOf("Panel width", "Share of the available width", {
 				min = 0.5, max = 1, step = 0.05, deferred = true,
 				format = function(v) return math.floor(v * 100 + 0.5) .. "%" end,
 				get = function() return cfg.panelW or 1 end,
-				set = function(v) cfg.panelW = v UI.layout() end,
+				set = function(v) cfg.panelW = v UI.layout() ctx.config.autosave() end,
 			}),
 			sliderOf("Panel height", "Share of the screen height", {
 				min = 0.5, max = 1, step = 0.05, deferred = true,
 				format = function(v) return math.floor(v * 100 + 0.5) .. "%" end,
 				get = function() return cfg.panelH or 1 end,
-				set = function(v) cfg.panelH = v UI.layout() end,
+				set = function(v) cfg.panelH = v UI.layout() ctx.config.autosave() end,
 			}),
 			{
 				type = "button",
@@ -2480,13 +2726,15 @@ UI.registerPage({
 					cfg.uiScale, cfg.panelW, cfg.panelH = nil, nil, nil
 					UI.layout()
 					UI.refresh()
+					ctx.config.autosave()
 				end,
 			},
 			{ type = "section", name = "Config" },
+			{ type = "label", text = "Settings save automatically a moment after you change them." },
 			{
 				type = "button",
 				name = "Save config",
-				desc = "Write settings to disk",
+				desc = "Force an immediate save",
 				run = function()
 					local ok = ctx.config.save()
 					ctx.notify("Config", ok and "Saved." or "writefile unavailable.", 2)
@@ -2532,59 +2780,380 @@ return Pages
 
 end
 ]]></ProtectedString></Properties></Item><Item class="ModuleScript" referent="RBX18"><Properties><string name="Name">vcb</string><ProtectedString name="Source"><![CDATA[return function(...)
--- VCB module: isolates mic HUD, mute toggle, and cleanup logic.
+-- VCB module: V1 and V2 voice chat bypass with HUD/mute sync and cleanup.
 local ctx = ...
 assert(type(ctx) == "table", "modules/vcb.lua expected context table")
 
+local CoreGui = game:GetService("CoreGui")
 local LP = ctx.LP
+local ref = cloneref or function(v) return v end
 
 local state = {
+	version = 1,      -- 1 or 2 (selected in UI)
+	mode = nil,       -- "v1" or "v2" once started
+	status = "Idle",  -- "Idle", "Bypassing...", "Bypassed"
+	executed = false,
 	muted = false,
 	hud = nil,
+	ctrlGui = nil,
+	stateConn = nil,
+	setV2Muted = nil,
 }
 
-local function vcbCleanupGuis()
-	if state.hud and state.hud.Parent then
-		state.hud:Destroy()
+local function refreshVoicePage()
+	if ctx.ui and ctx.ui.currentPage and ctx.ui.currentPage() == "voice" and not ctx.ui.isSearching() then
+		ctx.ui.refresh()
+	end
+end
+
+local function getVoice()
+	local okV, v = pcall(function() return ref(game:GetService("VoiceChatService")) end)
+	local okI, vi = pcall(function() return ref(game:GetService("VoiceChatInternal")) end)
+	return okV and v or nil, okI and vi or nil
+end
+
+local function publishMute()
+	local _, vi = getVoice()
+	if vi then
+		pcall(function() vi:PublishPause(state.muted) end)
+	end
+end
+
+local function waitMicUnmuted()
+	local mutedImg = "rbxasset://textures/ui/VoiceChat/MicLight/Muted.png"
+	local tba = CoreGui:WaitForChild("TopBarApp", 5)
+	tba = tba and tba:WaitForChild("TopBarApp", 5)
+	local lf = tba and tba:WaitForChild("UnibarLeftFrame", 5)
+	local um = lf and lf:WaitForChild("UnibarMenu", 5)
+	local n2 = um and um:WaitForChild("2", 5)
+	local n3 = n2 and n2:WaitForChild("3", 5)
+	local tmi = n3 and n3:FindFirstChild("toggle_mic_mute", true)
+	if not tmi then return end
+
+	local function getIcon(b)
+		local f = b:WaitForChild("IntegrationIconFrame", 5)
+		local i = f and f:WaitForChild("IntegrationIcon", 5)
+		return i and i:FindFirstChild("1")
+	end
+
+	repeat
+		task.wait(1)
+		local ico = getIcon(tmi)
+	until not ico or ico.Image ~= mutedImg
+end
+
+local function cleanupGuis()
+	if state.stateConn then
+		pcall(function() state.stateConn:Disconnect() end)
+		state.stateConn = nil
+	end
+	if state.hud then
+		pcall(function() state.hud:Destroy() end)
 		state.hud = nil
 	end
-end
-
-local function vcbEnsureMicHud()
-	if state.hud and state.hud.Parent then
-		return state.hud
+	if state.ctrlGui then
+		pcall(function() state.ctrlGui:Destroy() end)
+		state.ctrlGui = nil
 	end
-	local playerGui = LP:WaitForChild("PlayerGui")
-	local gui = ctx.ui.new("ScreenGui", {
-		Name = "ModularVCB_Hud",
+	pcall(function()
+		local cg = ref(CoreGui)
+		local oldHud = cg:FindFirstChild("Chillz_MicToggleGUI")
+		if oldHud then oldHud:Destroy() end
+		local oldCtrl = cg:FindFirstChild("CustomVoiceController")
+		if oldCtrl then oldCtrl:Destroy() end
+	end)
+end
+
+local function ensureV1MicHud()
+	cleanupGuis()
+	local parentGui = (gethui and gethui()) or ref(CoreGui) or LP:WaitForChild("PlayerGui")
+	local topOrder = 49
+	pcall(function()
+		local tba = ref(CoreGui):FindFirstChild("TopBarApp")
+		if tba and tba:IsA("ScreenGui") then topOrder = tba.DisplayOrder end
+	end)
+
+	local micSG = ctx.ui.new("ScreenGui", {
+		Name = "Chillz_MicToggleGUI",
 		ResetOnSpawn = false,
-		Parent = playerGui,
+		DisplayOrder = topOrder + 1,
+		Parent = parentGui,
 	})
-	state.hud = gui
-	return gui
+	state.hud = micSG
+
+	local micFrame = ctx.ui.new("Frame", {
+		Name = "StatusFrame",
+		Position = UDim2.new(0, 165, 0, -45),
+		Size = UDim2.fromOffset(40, 40),
+		Active = true,
+		BackgroundColor3 = ctx.C.panel,
+		BorderSizePixel = 0,
+		Parent = micSG,
+	})
+	ctx.ui.corner(micFrame, 20)
+	ctx.ui.new("UIStroke", { Color = ctx.C.border, Thickness = 1, Parent = micFrame })
+
+	local micLbl = ctx.ui.new("TextLabel", {
+		Name = "MicStateLabel",
+		BackgroundTransparency = 1,
+		Size = UDim2.fromScale(1, 1),
+		Font = Enum.Font.GothamBold,
+		TextSize = 11,
+		Text = state.muted and "MUTE" or "MIC",
+		TextColor3 = state.muted and Color3.fromRGB(248, 113, 113) or ctx.C.text,
+		Parent = micFrame,
+	})
+
+	local micBtn = ctx.ui.new("TextButton", {
+		BackgroundTransparency = 1,
+		Size = UDim2.fromScale(1, 1),
+		Text = "",
+		ZIndex = 2,
+		Parent = micFrame,
+	})
+
+	micBtn.Activated:Connect(function()
+		state.muted = not state.muted
+		micLbl.Text = state.muted and "MUTE" or "MIC"
+		micLbl.TextColor3 = state.muted and Color3.fromRGB(248, 113, 113) or ctx.C.text
+		pcall(publishMute)
+		refreshVoicePage()
+	end)
 end
 
-local function vcbToggleMute()
+local function runV1()
+	local v, vi = getVoice()
+	if not v or not vi then error("VoiceChat services unavailable") end
+
+	ctx.notify("VC Bypass", "Unmute your mic to continue...", 4)
+	pcall(waitMicUnmuted)
+
+	v:leaveVoice()
+	task.wait(3)
+	if getconnections then
+		local conns = getconnections(vi.StateChanged)
+		for i = 7, #conns do
+			if conns[i] and conns[i].Disable then
+				conns[i]:Disable()
+			end
+		end
+	end
+	task.wait(3)
+	v:joinVoice()
+	vi:PublishPause(state.muted)
+	pcall(ensureV1MicHud)
+end
+
+local function runV2()
+	local g, h = getVoice()
+	if not g or not h then error("VoiceChat services unavailable") end
+
+	local j = ref(CoreGui)
+	local l = LP:WaitForChild("PlayerGui")
+	local mutedImg = "rbxasset://textures/ui/VoiceChat/MicLight/Muted.png"
+	local talkImg = "rbxasset://textures/ui/VoiceChat/MicLight/Talking0.png"
+
+	local q, r, s, t = nil, nil, nil, nil
+	local function findMicUI()
+		for _, item in ipairs(j:GetDescendants()) do
+			if item.Name == "toggle_mic_mute" then
+				q = item
+			elseif item.Name == "RedVoiceDot" and item:IsA("GuiObject") then
+				t = item
+			end
+		end
+		if q then
+			r = q:FindFirstChild("IntegrationIconFrame", true)
+			if r then s = r:FindFirstChild("IntegrationIcon", true) end
+		end
+	end
+
+	findMicUI()
+	if not q then
+		task.spawn(function() pcall(function() g:joinVoice() end) end)
+		task.wait(1.5)
+		findMicUI()
+	end
+
+	ctx.notify("VC Bypass", "Unmute your mic to continue...", 4)
+	while true do
+		local img = s and s:FindFirstChild("1") and s["1"].Image
+		if img and img ~= mutedImg and img ~= "" then
+			talkImg = img
+			break
+		end
+		task.wait(0.5)
+	end
+
+	task.wait(1)
+	task.spawn(function() pcall(function() g:leaveVoice() end) end)
+	task.wait(2)
+
+	if getconnections then
+		local conns = getconnections(h.StateChanged)
+		for i = 7, #conns do
+			if conns[i] and conns[i].Disable then
+				conns[i]:Disable()
+			end
+		end
+	end
+
+	task.wait(2)
+	task.spawn(function() pcall(function() g:joinVoice() end) end)
+	task.wait(1)
+	findMicUI()
+
+	if q then
+		for _, obj in ipairs(q:GetDescendants()) do
+			if obj:IsA("ImageLabel") or obj:IsA("ImageButton") then
+				obj.ImageTransparency = 1
+			elseif obj:IsA("TextLabel") or obj:IsA("TextButton") then
+				obj.TextTransparency = 1
+			end
+		end
+	end
+
+	cleanupGuis()
+	local parentGui = (gethui and gethui()) or j or l
+	local old = parentGui:FindFirstChild("CustomVoiceController")
+	if old then old:Destroy() end
+
+	local sg = ctx.ui.new("ScreenGui", {
+		Name = "CustomVoiceController",
+		ResetOnSpawn = false,
+		IgnoreGuiInset = true,
+		DisplayOrder = 999999,
+		ZIndexBehavior = Enum.ZIndexBehavior.Sibling,
+		Parent = parentGui,
+	})
+	state.ctrlGui = sg
+
+	local hitBtn = ctx.ui.new("TextButton", {
+		Name = "MicHitArea",
+		Size = UDim2.fromOffset(35, 35),
+		Position = UDim2.fromOffset(164, 17),
+		BackgroundTransparency = 1,
+		Text = "",
+		Active = true,
+		ZIndex = 10000,
+		Parent = sg,
+	})
+
+	local icon = ctx.ui.new("ImageLabel", {
+		Name = "MicIcon",
+		Size = UDim2.fromScale(1, 1),
+		BackgroundTransparency = 1,
+		Image = mutedImg,
+		ScaleType = Enum.ScaleType.Fit,
+		ZIndex = 10001,
+		Parent = hitBtn,
+	})
+
+	local function applyMuted(isMuted)
+		state.muted = isMuted and true or false
+		icon.Image = state.muted and mutedImg or talkImg
+		if t and t.Parent then t.Visible = not state.muted end
+		task.spawn(function() pcall(function() h:PublishPause(state.muted) end) end)
+		refreshVoicePage()
+	end
+
+	state.setV2Muted = applyMuted
+	hitBtn.Activated:Connect(function()
+		applyMuted(not state.muted)
+	end)
+
+	local pos = (s and s.AbsolutePosition.X > 50 and s.AbsolutePosition)
+		or (q and q.AbsolutePosition.X > 50 and q.AbsolutePosition)
+	if pos and pos.X > 0 and pos.Y >= 0 then
+		hitBtn.Position = UDim2.fromOffset(pos.X + 14, pos.Y + 13)
+	end
+
+	applyMuted(true)
+	state.stateConn = h.StateChanged:Connect(function()
+		local paused = false
+		pcall(function() paused = h:IsPublishPaused() end)
+		state.muted = paused
+		if t and t.Parent then t.Visible = not paused end
+		refreshVoicePage()
+	end)
+end
+
+local function setVersion(ver)
+	local target = (ver == 2) and 2 or 1
+	if state.version == target then return end
+	if state.mode then
+		ctx.notify("VC Bypass", "Already running " .. string.upper(state.mode) .. ". Rejoin to switch.", 3)
+		refreshVoicePage()
+		return
+	end
+	state.version = target
+	refreshVoicePage()
+end
+
+local function execute(version)
+	local targetVer = version or state.version
+	local targetMode = (targetVer == 2) and "v2" or "v1"
+	if state.mode then
+		ctx.notify("VC Bypass", state.executed and "Already bypassed." or "Already running.", 3)
+		return
+	end
+
+	state.version = targetVer
+	state.mode = targetMode
+	state.status = "Bypassing..."
+	refreshVoicePage()
+
+	task.spawn(function()
+		local ok, err = pcall(targetMode == "v2" and runV2 or runV1)
+		if ok then
+			state.executed = true
+			state.status = "Bypassed (" .. string.upper(targetMode) .. ")"
+			ctx.notify("VC Bypass", "Bypass active. Use the mic toggle to mute/unmute.", 4)
+		else
+			state.mode = nil
+			state.status = "Idle"
+			cleanupGuis()
+			ctx.notify("VC Bypass", "Failed: " .. tostring(err), 4)
+		end
+		refreshVoicePage()
+	end)
+end
+
+local function toggleMute()
+	if not state.executed then
+		ctx.notify("VC Bypass", "Execute bypass first.", 2)
+		refreshVoicePage()
+		return state.muted
+	end
 	state.muted = not state.muted
+	if state.mode == "v2" and state.setV2Muted then
+		pcall(state.setV2Muted, state.muted)
+	else
+		publishMute()
+		if state.hud then
+			local sf = state.hud:FindFirstChild("StatusFrame")
+			local lbl = sf and sf:FindFirstChild("MicStateLabel")
+			if lbl then
+				lbl.Text = state.muted and "MUTE" or "MIC"
+				lbl.TextColor3 = state.muted and Color3.fromRGB(248, 113, 113) or ctx.C.text
+			end
+		end
+	end
 	ctx.notify("Voice", state.muted and "Muted" or "Unmuted", 2)
+	refreshVoicePage()
 	return state.muted
-end
-
-local function vcbExecute(mode)
-	vcbEnsureMicHud()
-	ctx.notify("VCB", "Executed mode: " .. tostring(mode or "default"), 2)
 end
 
 local VCB = {
 	state = state,
-	ensureMicHud = vcbEnsureMicHud,
-	cleanupGuis = vcbCleanupGuis,
-	toggleMute = vcbToggleMute,
-	execute = vcbExecute,
+	setVersion = setVersion,
+	execute = execute,
+	toggleMute = toggleMute,
+	cleanupGuis = cleanupGuis,
 }
 
 ctx.vcb = VCB
-ctx.onCleanup(vcbCleanupGuis)
+ctx.onCleanup(cleanupGuis)
 return VCB
 end
 ]]></ProtectedString></Properties></Item><Item class="ModuleScript" referent="RBX19"><Properties><string name="Name">reanim</string><ProtectedString name="Source"><![CDATA[return function(...)
@@ -3030,10 +3599,99 @@ local function runChecks()
 	searchBox.Text = ""
 	UI.close()
 
+	-- Favorites: star an option, see it on the Favorites page, unstar it, see it gone again
+	local function findStarButton(pageId, rowName)
+		UI.select(pageId)
+		task.wait(0.6)
+		for _, d in ipairs(UI.panel:GetDescendants()) do
+			if d:IsA("TextLabel") and d.Text == rowName then
+				local row = d.Parent
+				for _, sib in ipairs(row:GetChildren()) do
+					if sib:IsA("TextButton") and sib.AbsoluteSize.X < 24 then
+						return sib
+					end
+				end
+			end
+		end
+		return nil
+	end
+	local star = findStarButton("world", "Gravity")
+	check("Gravity row renders a favorite star", star ~= nil)
+
+	-- Drive the actual toggle through UI.toggleFavorite (what the star button itself calls),
+	-- since an RBXScriptSignal can't be fired by hand to simulate a real tap.
+	local nowOn = UI.toggleFavorite("world:Gravity")
+	check("Starring sets a favorites entry", nowOn == true and ctx.cfg.favorites["world:Gravity"] == true)
+	UI.close()
+	UI.select("favorites")
+	task.wait(0.6)
+	local onFavPage = false
+	for _, d in ipairs(UI.panel:GetDescendants()) do
+		if d:IsA("TextLabel") and d.Text == "Gravity" then
+			onFavPage = true
+		end
+	end
+	check("Favorites page lists the starred option", onFavPage)
+
+	local nowOff = UI.toggleFavorite("world:Gravity")
+	check("Unstarring clears the favorites entry", nowOff == false and ctx.cfg.favorites["world:Gravity"] == nil)
+	UI.select("favorites")
+	task.wait(0.6)
+	local empty = false
+	for _, d in ipairs(UI.panel:GetDescendants()) do
+		if d:IsA("TextLabel") and string.find(d.Text, "No favorites yet") then
+			empty = true
+		end
+	end
+	check("Favorites page shows the empty state again", empty)
+	UI.close()
+
+	-- Fly up/down controls appear only while Fly is on, and drive flyVertical
+	UI.select("home")
+	task.wait(0.5)
+	local flyControls = UI.screenGui.Stage.Root:FindFirstChild("FlyControls")
+	check("FlyControls exist", flyControls ~= nil)
+	check("FlyControls hidden while Fly is off", flyControls and flyControls.Visible == false)
+	ctx.S.fly = true
+	ctx.ui.setFlyControlsVisible(true)
+	task.wait(0.2)
+	check("FlyControls show once Fly is toggled on", flyControls.Visible == true)
+	local upBtn, downBtn
+	for _, c in ipairs(flyControls:GetChildren()) do
+		if c:IsA("TextButton") then
+			if not upBtn then
+				upBtn = c
+			else
+				downBtn = c
+			end
+		end
+	end
+	check("Fly has an up and a down button", upBtn ~= nil and downBtn ~= nil)
+	-- The buttons wire straight to ctx.features.setFlyVertical on press/release (see modules/ui.lua);
+	-- RBXScriptSignal can't be fired by hand, so this exercises the same function they call.
+	ctx.features.setFlyVertical(1)
+	check("Holding up sets flyVertical to 1", ctx.F.flyVertical == 1)
+	ctx.features.setFlyVertical(0)
+	check("Releasing up resets flyVertical to 0", ctx.F.flyVertical == 0)
+	ctx.features.setFlyVertical(-1)
+	check("Holding down sets flyVertical to -1", ctx.F.flyVertical == -1)
+	ctx.features.setFlyVertical(0)
+	check("Releasing down resets flyVertical to 0", ctx.F.flyVertical == 0)
+	ctx.S.fly = false
+	ctx.ui.setFlyControlsVisible(false)
+	task.wait(0.2)
+	check("FlyControls hide once Fly is toggled off", flyControls.Visible == false)
+
+	-- Remembering the last page: selecting a page updates cfg.lastPage
+	UI.select("player")
+	task.wait(0.3)
+	check("Selecting a page remembers it as cfg.lastPage", ctx.cfg.lastPage == "player")
+	UI.close()
+
 	log(string.format("DONE passed=%d failed=%d", passed, failed))
 end
 
-if workspace:GetAttribute("AutoTest") then
+if true then
 	task.spawn(function()
 		local ok, err = pcall(runChecks)
 		if not ok then
