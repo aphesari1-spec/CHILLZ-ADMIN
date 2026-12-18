@@ -1,5 +1,5 @@
 --[[
-	CHILLZ ADMIN  -  original build
+	CHILLZ ADMIN  -  original build + VC Bypass
 	Luau / Roblox executor script. Mobile + PC.
 	Sidebar dock on the right, tap the "C" to collapse, hold + drag the "C" to move it.
 	RightShift (PC) hides / shows everything.
@@ -398,7 +398,6 @@ local function giveTpTool()
 	t.Activated:Connect(function()
 		local r = rootPart()
 		if not r then return end
-		-- Mouse.Hit follows the tap while a tool is equipped; TouchTapInWorld raycast is the fallback
 		local m = LP:GetMouse()
 		pcall(function() m.TargetFilter = LP.Character end)
 		local pos = m.Target and m.Hit.Position
@@ -515,8 +514,6 @@ local function hop()
 end
 
 ---------------------------------------------------------------- auto execute on rejoin
--- queue_on_teleport runs the loader after rejoin / serverhop / any teleport.
--- The loader reads config.json first, so turning the toggle off stops it even though the queue can't be cancelled.
 local queueTp = queue_on_teleport or queueonteleport
 	or (syn and syn.queue_on_teleport) or (fluxus and fluxus.queue_on_teleport)
 local aeQueued = false
@@ -562,10 +559,382 @@ local function setAutoexec(v, silent)
 	if not silent then notify("Auto execute " .. (v and "on" or "off")) end
 end
 
+---------------------------------------------------------------- vc bypass
+local vcbRef = cloneref or function(v) return v end
+local vcbVersion = 1
+local vcbExecuted = false
+local vcbMuted = false
+local vcbMicGui = nil
+local vcbCtrlGui = nil
+local vcbStateConn = nil
+
+local function vcbGetVoice()
+	local okV, v = pcall(function() return vcbRef(game:GetService("VoiceChatService")) end)
+	local okI, vi = pcall(function() return vcbRef(game:GetService("VoiceChatInternal")) end)
+	return okV and v or nil, okI and vi or nil
+end
+
+local function vcbPublishMute()
+	local _, vi = vcbGetVoice()
+	if vi then
+		pcall(function() vi:PublishPause(vcbMuted) end)
+	end
+end
+
+local function vcbWaitMicUnmuted()
+	local mutedIcon = "rbxasset://textures/ui/VoiceChat/MicLight/Muted.png"
+	local tba = CoreGui:WaitForChild("TopBarApp", 5)
+	tba = tba and tba:WaitForChild("TopBarApp", 5)
+	local lf = tba and tba:WaitForChild("UnibarLeftFrame", 5)
+	local um = lf and lf:WaitForChild("UnibarMenu", 5)
+	local n2 = um and um:WaitForChild("2", 5)
+	local n3 = n2 and n2:WaitForChild("3", 5)
+	local tmi = n3 and n3:FindFirstChild("toggle_mic_mute", true)
+	if not tmi then return end
+	local function getIcon(b)
+		local icf = b:WaitForChild("IntegrationIconFrame", 5)
+		local ici = icf and icf:WaitForChild("IntegrationIcon", 5)
+		return ici and ici:FindFirstChild("1")
+	end
+	repeat
+		task.wait(1)
+		local iconObj = getIcon(tmi)
+	until not iconObj or iconObj.Image ~= mutedIcon
+end
+
+local function vcbRunBypassV1()
+	local v, vi = vcbGetVoice()
+	if not v or not vi then error("VoiceChat services unavailable") end
+	notify("Unmute your mic to continue bypass...")
+	pcall(vcbWaitMicUnmuted)
+	v:leaveVoice()
+	task.wait(3)
+	if getconnections then
+		local h = getconnections(vi.StateChanged)
+		for y = 7, #h do
+			if h[y] and h[y].Disable then h[y]:Disable() end
+		end
+	end
+	task.wait(3)
+	v:joinVoice()
+	vi:PublishPause(vcbMuted)
+end
+
+local function vcbCleanupGuis()
+	if vcbStateConn then
+		pcall(function() vcbStateConn:Disconnect() end)
+		vcbStateConn = nil
+	end
+	if vcbMicGui then
+		pcall(function() vcbMicGui:Destroy() end)
+		vcbMicGui = nil
+	end
+	if vcbCtrlGui then
+		pcall(function() vcbCtrlGui:Destroy() end)
+		vcbCtrlGui = nil
+	end
+	pcall(function()
+		local cg = vcbRef(CoreGui)
+		local oldHud = cg:FindFirstChild("NV_MicToggleGUI")
+		if oldHud then oldHud:Destroy() end
+		local oldCtrl = cg:FindFirstChild("CustomVoiceController")
+		if oldCtrl then oldCtrl:Destroy() end
+	end)
+end
+
+local function vcbEnsureMicHud()
+	vcbCleanupGuis()
+	local cg = vcbRef(CoreGui)
+	local topOrder = 49
+	pcall(function()
+		local tba = cg:FindFirstChild("TopBarApp")
+		if tba and tba:IsA("ScreenGui") then topOrder = tba.DisplayOrder end
+	end)
+
+	local micSG = new("ScreenGui", {
+		Name = "NV_MicToggleGUI",
+		ResetOnSpawn = false,
+		DisplayOrder = topOrder + 1,
+		Parent = cg,
+	})
+	vcbMicGui = micSG
+
+	local micFrame = new("Frame", {
+		Name = "StatusFrame",
+		Position = UDim2.new(0, 165, 0, -45),
+		Size = UDim2.fromOffset(40, 40),
+		Active = true,
+		Parent = micSG,
+		BackgroundColor3 = C.card,
+		BorderSizePixel = 0,
+	}, { corner(20), new("UIStroke", { Color = C.card2, Thickness = 1 }) })
+
+	local micLabel = new("TextLabel", {
+		Name = "MicStateLabel",
+		BackgroundTransparency = 1,
+		Size = UDim2.fromScale(1, 1),
+		Font = Enum.Font.GothamBold,
+		TextSize = 11,
+		Text = vcbMuted and "MUTE" or "MIC",
+		TextColor3 = vcbMuted and C.bad or C.text,
+		Parent = micFrame,
+	})
+
+	local micBtn = new("TextButton", {
+		BackgroundTransparency = 1,
+		Size = UDim2.fromScale(1, 1),
+		Text = "",
+		ZIndex = 2,
+		Parent = micFrame,
+	})
+
+	micBtn.Activated:Connect(function()
+		vcbMuted = not vcbMuted
+		micLabel.Text = vcbMuted and "MUTE" or "MIC"
+		micLabel.TextColor3 = vcbMuted and C.bad or C.text
+		if ui.vcbSync then ui.vcbSync() end
+		pcall(vcbPublishMute)
+	end)
+end
+
+local function vcbRunBypassV2()
+	local a, b, c = 14, 13, 35
+	local g, h = vcbGetVoice()
+	if not g or not h then error("VoiceChat services unavailable") end
+
+	local j = vcbRef(CoreGui)
+	local l = LP:WaitForChild("PlayerGui")
+	local m = getconnections
+	local n = gethui
+
+	local o = "rbxasset://textures/ui/VoiceChat/MicLight/Muted.png"
+	local p = "rbxasset://textures/ui/VoiceChat/MicLight/Talking0.png"
+
+	local q, r, s, t = nil, nil, nil, nil
+	local function u()
+		for _, item in ipairs(j:GetDescendants()) do
+			if item.Name == "toggle_mic_mute" then
+				q = item
+			elseif item.Name == "RedVoiceDot" and item:IsA("GuiObject") then
+				t = item
+			end
+		end
+		if q then
+			r = q:FindFirstChild("IntegrationIconFrame", true)
+			if r then
+				s = r:FindFirstChild("IntegrationIcon", true)
+			end
+		end
+	end
+
+	u()
+	if not q then
+		task.spawn(function() pcall(function() g:joinVoice() end) end)
+		task.wait(1.5)
+		u()
+	end
+
+	notify("Unmute to continue.")
+
+	local function v()
+		if s and s:FindFirstChild("1") then
+			return s["1"].Image
+		end
+		return nil
+	end
+
+	local w = false
+	while not w do
+		local x = v()
+		if x and x ~= o and x ~= "" then
+			p = x
+			w = true
+		end
+		if not w then
+			task.wait(0.5)
+		end
+	end
+	task.wait(1)
+
+	task.spawn(function() pcall(function() g:leaveVoice() end) end)
+	task.wait(2)
+
+	if m then
+		task.spawn(function()
+			local y = m(h.StateChanged)
+			for z, aa in ipairs(y) do
+				if z >= 7 and aa and aa.Disable then
+					aa:Disable()
+				end
+			end
+		end)
+	end
+
+	task.wait(2)
+	task.spawn(function() pcall(function() g:joinVoice() end) end)
+
+	task.wait(1)
+	u()
+
+	if q then
+		task.spawn(function()
+			for _, ab in ipairs(q:GetDescendants()) do
+				if ab:IsA("ImageLabel") or ab:IsA("ImageButton") then
+					ab.ImageTransparency = 1
+				elseif ab:IsA("TextLabel") or ab:IsA("TextButton") then
+					ab.TextTransparency = 1
+				end
+			end
+		end)
+	end
+
+	vcbCleanupGuis()
+	local ac = (n and n()) or j or l
+	local ad = ac:FindFirstChild("CustomVoiceController")
+	if ad then ad:Destroy() end
+
+	local ae = new("ScreenGui", {
+		Name = "CustomVoiceController",
+		ResetOnSpawn = false,
+		IgnoreGuiInset = true,
+		DisplayOrder = 999999,
+		ZIndexBehavior = Enum.ZIndexBehavior.Sibling,
+		Parent = ac,
+	})
+	vcbCtrlGui = ae
+
+	local af = new("TextButton", {
+		Name = "MicHitArea",
+		Size = UDim2.fromOffset(c, c),
+		Position = UDim2.fromOffset(150 + a, 4 + b),
+		BackgroundTransparency = 1,
+		Text = "",
+		Active = true,
+		ZIndex = 10000,
+		Parent = ae,
+	})
+
+	local ag = new("ImageLabel", {
+		Name = "MicIcon",
+		Size = UDim2.fromScale(1, 1),
+		Position = UDim2.fromOffset(0, 0),
+		BackgroundTransparency = 1,
+		Image = o,
+		ScaleType = Enum.ScaleType.Fit,
+		ZIndex = 10001,
+		Parent = af,
+	})
+
+	local ah = false
+	pcall(function() ah = h:IsPublishPaused() end)
+
+	local function ai(aj)
+		ag.Image = aj and o or p
+		if t and t.Parent then
+			t.Visible = not aj
+		end
+		task.spawn(function()
+			pcall(function() h:PublishPause(aj) end)
+		end)
+	end
+
+	af.Activated:Connect(function()
+		ah = not ah
+		ai(ah)
+		vcbMuted = ah
+		if ui.vcbSync then ui.vcbSync() end
+	end)
+	genv._nvVcb2SetMuted = function(muted)
+		ah = muted and true or false
+		ai(ah)
+	end
+
+	ai(true)
+	ah = true
+
+	local function ak()
+		if not s or not s.Parent then u() end
+		if s and s.AbsolutePosition.X > 50 then
+			return s.AbsolutePosition, s.AbsoluteSize
+		elseif q and q.AbsolutePosition.X > 50 then
+			return q.AbsolutePosition, q.AbsoluteSize
+		end
+		return nil, nil
+	end
+
+	local al = ak()
+	if al and al.X > 0 and al.Y >= 0 then
+		af.Position = UDim2.fromOffset(al.X + a, al.Y + b)
+		af.Size = UDim2.fromOffset(c, c)
+	end
+
+	if t and t:IsA("GuiObject") then
+		t.Visible = not ah
+	end
+
+	vcbStateConn = h.StateChanged:Connect(function()
+		pcall(function() ah = h:IsPublishPaused() end)
+		if t and t.Parent then
+			t.Visible = not ah
+		end
+	end)
+end
+
+local function vcbExecute()
+	if genv._nvVcbMode then
+		if genv._nvVcbMode == (vcbVersion == 2 and "v2" or "v1") then
+			notify(vcbExecuted and "Already bypassed" or "Already running")
+		else
+			notify("Bypass " .. string.upper(genv._nvVcbMode) .. " is already on. Rejoin to switch")
+		end
+		return
+	end
+
+	local mode = vcbVersion == 2 and "v2" or "v1"
+	genv._nvVcbMode = mode
+	if ui.vcbSetStatus then ui.vcbSetStatus("BYPASSING...") end
+
+	task.spawn(function()
+		local ok, err = pcall(function()
+			if mode == "v2" then
+				vcbRunBypassV2()
+			else
+				vcbRunBypassV1()
+			end
+		end)
+		if ok then
+			vcbExecuted = true
+			vcbMuted = true
+			if mode == "v1" then
+				pcall(vcbEnsureMicHud)
+			end
+			if ui.vcbSync then ui.vcbSync() end
+			if ui.vcbSetStatus then ui.vcbSetStatus("BYPASSED") end
+			notify("Bypass active. Use the mic button to mute and unmute.")
+		else
+			genv._nvVcbMode = nil
+			vcbCleanupGuis()
+			if ui.vcbSetStatus then ui.vcbSetStatus("Execute Bypass") end
+			notify("Bypass failed: " .. tostring(err))
+		end
+	end)
+end
+
+local function vcbToggleMute()
+	if not vcbExecuted then
+		notify("Execute bypass first")
+		return
+	end
+	vcbMuted = not vcbMuted
+	if genv._nvVcbMode == "v2" and genv._nvVcb2SetMuted then
+		pcall(genv._nvVcb2SetMuted, vcbMuted)
+	else
+		pcall(vcbPublishMute)
+	end
+	if ui.vcbSync then ui.vcbSync() end
+end
 
 ---------------------------------------------------------------- reanimation
--- Detaches chosen limbs (Motor6D.Enabled = false) and drives them every frame.
--- Your client owns your own character parts, so the server replicates the movement.
 local LIMBS = {
 	ra = { r6 = { "Right Arm" }, r15 = { "RightUpperArm", "RightLowerArm", "RightHand" } },
 	la = { r6 = { "Left Arm" },  r15 = { "LeftUpperArm", "LeftLowerArm", "LeftHand" } },
@@ -686,7 +1055,6 @@ local function setPart(p, cf)
 	p.AssemblyAngularVelocity = Vector3.zero
 	p.CanCollide = false
 end
--- input-space screen point (touch / InputObject.Position) -> world point. Sky miss still gives a far point.
 local function worldAt(x, y)
 	local c = getCam()
 	local ray = c:ScreenPointToRay(x, y)
@@ -703,9 +1071,6 @@ local function aimPoint()
 	return hit and hit.Position or (ray.Origin + ray.Direction * (RE.infinite and 1000 or 80))
 end
 
--- Lays parts end to end along dir with no gaps. Each part's length is scaled so the chain
--- totals `len`, thickness stays natural. Part Size is client-side (other players see natural-size
--- parts on the same line). Roblox caps one part at 2048 studs per axis.
 local MAX_SIZE = 2048
 local function chain(parts, origin, d, len)
 	local n = #parts
@@ -717,7 +1082,6 @@ local function chain(parts, origin, d, len)
 		tot = tot + nat[i]
 	end
 	local up = math.abs(d.Y) > 0.99 and Vector3.new(0, 0, 1) or Vector3.new(0, 1, 0)
-	-- part local +Y points along d
 	local rot = CFrame.lookAt(Vector3.zero, d, up) * CFrame.Angles(-math.pi / 2, 0, 0)
 	local at = 0
 	for i, p in ipairs(parts) do
@@ -800,7 +1164,6 @@ local function reStep(dt)
 	end
 end
 bind(RunService.Heartbeat, reStep)
--- re-apply before physics too, so the state that replicates isn't a gravity tick off the chain
 bind(RunService.Stepped, function() reLimbs() end)
 bind(UIS.InputBegan, function(i, gp)
 	if gp then return end
@@ -950,6 +1313,7 @@ cmd("serverhop", "Hop to another server", nil, hop)
 cmd("autoexec", "Toggle auto execute on rejoin", nil, function() setAutoexec(not cfg.autoexec) end)
 cmd("reanim", "Toggle reanimation", nil, function() reMaster(not RE.on) end)
 cmd("stretch", "Toggle limb stretch (needs reanim)", nil, function() reSet("stretch", not RE.stretch) end)
+cmd("vcb", "Execute VC bypass", nil, vcbExecute)
 cmd("resetall", "Turn every feature off", nil, function()
 	reMaster(false); F.fly(false); F.noclip(false); F.infjump(false); F.clicktp(false)
 	F.ws(false); F.jp(false); F.grav(false); F.fov(false); viewPlayer(nil)
@@ -1023,6 +1387,7 @@ local PAGES = {
 	{ id = "local",   icon = "🏃", title = "LOCAL PLAYER" },
 	{ id = "players", icon = "👥", title = "PLAYERS" },
 	{ id = "reanim",  icon = "🤸", title = "REANIMATION" },
+	{ id = "vcb",     icon = "🎙️", title = "VC BYPASS" },
 }
 local collapsed = false
 local current = nil
@@ -1453,6 +1818,47 @@ local function buildReanim(page)
 	end)
 end
 
+---------------------------------------------------------------- page: vc bypass
+local function buildVcb(page)
+	local sc = scroller(page, 0)
+	section(sc, "VERSION")
+	local noteL = label(sc, "V1: leave/rejoin voice + mute hook", 11, C.sub, false, {
+		Size = UDim2.new(1, 0, 0, 18),
+	})
+	segmented(sc, UDim2.new(), UDim2.new(1, 0, 0, 34), { "Bypass V1", "Bypass V2" }, function(choice)
+		local targetVer = (choice == "Bypass V2") and 2 or 1
+		if vcbVersion == targetVer then return end
+		if genv._nvVcbMode then
+			notify("A bypass is already on. Rejoin to switch versions")
+			return
+		end
+		vcbVersion = targetVer
+		noteL.Text = (vcbVersion == 2)
+			and "V2: CustomVoiceController + mute sync"
+			or "V1: leave/rejoin voice + mute hook"
+	end)
+
+	section(sc, "CONTROLS")
+	local execBtn = addButton(sc, "Execute Bypass", vcbExecute)
+	local muteBtn = addButton(sc, "Mute: OFF", vcbToggleMute)
+
+	function ui.vcbSetStatus(txt)
+		execBtn.Text = tostring(txt)
+		if tostring(txt) == "BYPASSED" then
+			execBtn.BackgroundColor3 = C.good
+		elseif tostring(txt) == "BYPASSING..." then
+			execBtn.BackgroundColor3 = C.warn
+		else
+			execBtn.BackgroundColor3 = C.card2
+		end
+	end
+
+	function ui.vcbSync()
+		muteBtn.Text = vcbMuted and "Mute: ON" or "Mute: OFF"
+		muteBtn.BackgroundColor3 = vcbMuted and C.bad or C.card2
+	end
+end
+
 ---------------------------------------------------------------- build + wire
 buildCommands(pageFrames.cmds)
 buildServers(pageFrames.servers)
@@ -1461,6 +1867,7 @@ buildSettings(pageFrames.settings)
 buildLocal(pageFrames["local"])
 buildPlayers(pageFrames.players)
 buildReanim(pageFrames.reanim)
+buildVcb(pageFrames.vcb)
 
 layout()
 local function watchCam()
@@ -1478,6 +1885,9 @@ end)
 applyAccent()
 
 local function destroy()
+	pcall(vcbCleanupGuis)
+	genv._nvVcbMode = nil
+	genv._nvVcb2SetMuted = nil
 	pcall(function() reMaster(false) end)
 	pcall(function() F.fly(false) end)
 	pcall(function() F.ws(false); F.jp(false); F.grav(false); F.fov(false) end)
