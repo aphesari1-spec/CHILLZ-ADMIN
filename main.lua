@@ -6,7 +6,7 @@ local UserInputService = game:GetService("UserInputService")
 local HttpService = game:GetService("HttpService")
 
 local LP = Players.LocalPlayer
-local BASE_URL = "https://raw.githubusercontent.com/aphesari1-spec/CHILLZ-ADMIN/refs/heads/main/CHILLZ%20ADMIN"
+local BASE_URL = "https://raw.githubusercontent.com/aphesari1-spec/CHILLZ-ADMIN/refs/heads/main/"
 local CACHE_BUSTER = "" -- Optional during active dev, e.g. "?v=1"
 
 local function fetchSource(relPath)
@@ -86,15 +86,11 @@ end
 getgenv().ModularAppDestroy = destroyAll
 
 -- Load modules in dependency order
-loadModule("modules/ui.lua")
--- loadModule("modules/features.lua")
--- loadModule("modules/pages.lua")
-
-ctx.notify("Loaded", "Core UI module initialized.", 3)
-
 loadModule("modules/config_theme.lua")
 loadModule("modules/ui.lua")
 loadModule("modules/features.lua")
+loadModule("modules/pages.lua")
 loadModule("modules/vcb.lua")
 loadModule("modules/reanim.lua")
-loadModule("modules/pages.lua")
+
+ctx.notify("Loaded", "CHILLZ ADMIN initialized.", 3)
