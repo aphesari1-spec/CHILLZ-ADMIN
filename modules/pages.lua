@@ -36,7 +36,85 @@ local function sliderOf(name, desc, opts)
 	return opts
 end
 
-local function playerItems()
+-- Friends section inside the Players tab. Loads on demand with the Refresh friends button.
+local friendCache = { list = nil, presence = {}, loading = false, err = nil }
+
+local function loadFriends()
+	if friendCache.loading then
+		return
+	end
+	friendCache.loading = true
+	task.spawn(function()
+		local list, err = ctx.features.fetchFriends()
+		local ids = {}
+		for _, f in ipairs(list) do
+			ids[#ids + 1] = f.id
+		end
+		friendCache.presence = ctx.features.friendPresence(ids)
+		friendCache.list = list
+		friendCache.err = err
+		friendCache.loading = false
+		if UI.currentPage() == "players" and not UI.isSearching() then
+			UI.refresh()
+		end
+	end)
+end
+
+local PRESENCE_TEXT = { [0] = "Offline", [1] = "Online", [2] = "In game · tap to join", [3] = "In Studio" }
+
+local function friendItems()
+	local items = {
+		{ type = "section", name = "Friends" },
+		{
+			type = "button",
+			name = "Refresh friends",
+			desc = friendCache.loading and "Loading…" or (friendCache.list and (#friendCache.list .. " friends") or "Load your friend list"),
+			keywords = "friends refresh",
+			run = function()
+				loadFriends()
+				UI.refresh()
+			end,
+		},
+	}
+	if friendCache.err and not friendCache.list then
+		items[#items + 1] = { type = "label", text = "Could not load friends (" .. tostring(friendCache.err) .. ")." }
+		return items
+	end
+	if not friendCache.list then
+		return items
+	end
+	-- In-game friends first, then online, then the rest
+	local sorted = table.clone(friendCache.list)
+	local function rank(f)
+		local p = friendCache.presence[f.id]
+		local t = p and p.userPresenceType or 0
+		return t == 2 and 0 or (t == 1 and 1 or 2)
+	end
+	table.sort(sorted, function(a, b)
+		local ra, rb = rank(a), rank(b)
+		if ra ~= rb then
+			return ra < rb
+		end
+		return string.lower(a.displayName) < string.lower(b.displayName)
+	end)
+	for i = 1, math.min(#sorted, 40) do
+		local f = sorted[i]
+		local p = friendCache.presence[f.id]
+		local status = PRESENCE_TEXT[p and p.userPresenceType or 0] or "Offline"
+		items[#items + 1] = {
+			type = "button",
+			name = f.displayName,
+			desc = status,
+			keywords = "friend teleport join " .. f.name,
+			run = function()
+				ctx.features.joinFriend(friendCache.presence[f.id])
+			end,
+		}
+	end
+	return items
+end
+
+local function playerItemsBase()
 	local items = { { type = "section", name = "In server" } }
 	local others = {}
 	for _, plr in ipairs(Players:GetPlayers()) do
@@ -80,6 +158,14 @@ local function playerItems()
 	end
 	if #others == 0 then
 		items[#items + 1] = { type = "label", text = "No other players here." }
+	end
+	return items
+end
+
+local function playerItems()
+	local items = playerItemsBase()
+	for _, it in ipairs(friendItems()) do
+		items[#items + 1] = it
 	end
 	return items
 end
@@ -160,6 +246,16 @@ UI.registerPage({
 				get = function() return ctx.F.flySpeed end,
 				set = function(v) ctx.F.flySpeed = v cfg.flySpeed = v ctx.config.autosave() end,
 			}),
+			{
+				type = "button",
+				name = "Reset speed and jump",
+				desc = "Back to walk speed 16 and jump power 50",
+				keywords = "reset default walk jump speed",
+				run = function()
+					ctx.features.resetMovement()
+					UI.refresh()
+				end,
+			},
 			{ type = "section", name = "Abilities" },
 			toggleOf("Fly", "Fly where the camera looks", "fly", "flight"),
 			toggleOf("Noclip", "Walk through walls", "noclip", "collide clip"),
