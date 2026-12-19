@@ -149,8 +149,8 @@ end
 -- Join with automatic retries. Keeps trying the same server until Roblox accepts the teleport,
 -- which is when a full server stops failing. The status bubble shows the retry count.
 local TeleportService = game:GetService("TeleportService")
-local RETRY_DELAY = 2 -- seconds to wait after a failed attempt before the next one
-local ATTEMPT_WAIT = 8 -- seconds to wait for an attempt to fail before trying again anyway
+local RETRY_DELAY = 0.5 -- seconds to wait after a failed attempt before the next one
+local ATTEMPT_WAIT = 4 -- seconds to wait for an attempt to fail before trying again anyway
 local join = {
 	gen = 0, -- bumped to stop an old retry loop
 	active = false,
@@ -241,7 +241,7 @@ task.spawn(function()
 	end
 end)
 
-local POLL_DELAY = 1.5 -- seconds between server-list checks while waiting for a free slot
+local POLL_DELAY = 0.75 -- seconds between server-list checks while waiting for a free slot
 
 -- Looks up one server in the public list. Returns the entry, or nil and a short reason.
 local function findServer(jobId)
@@ -434,6 +434,7 @@ ctx.bind(RunService.Stepped, function()
 	local hum = getHumanoid()
 	if hum then
 		hum.WalkSpeed = F.ws
+		hum.UseJumpPower = true -- games that use JumpHeight ignore JumpPower unless this is on
 		hum.JumpPower = F.jp
 	end
 	if S.fly then
@@ -459,6 +460,89 @@ ctx.bind(RunService.Stepped, function()
 	end
 end)
 
+-- Reset walk speed and jump power to Roblox defaults and save them
+local function resetMovement()
+	F.ws = 16
+	F.jp = 50
+	ctx.cfg.ws = 16
+	ctx.cfg.jp = 50
+	ctx.config.autosave()
+end
+
+-- Friends and presence need the executor's HTTP request function. The endpoints are not
+-- verified on every executor, so every call fails soft and returns an empty list.
+local HttpService = game:GetService("HttpService")
+
+local function httpJson(opts)
+	local req = request or http_request or (syn and syn.request)
+	if not req then
+		return nil, "no request function"
+	end
+	local ok, res = pcall(req, opts)
+	if not ok or not res then
+		return nil, "request failed"
+	end
+	local body = res.Body or res.body
+	if not body then
+		return nil, "empty response"
+	end
+	local okJ, data = pcall(HttpService.JSONDecode, HttpService, body)
+	if not okJ then
+		return nil, "bad json"
+	end
+	return data
+end
+
+local function fetchFriends()
+	local data, err = httpJson({
+		Url = "https://friends.roblox.com/v1/users/" .. tostring(LP.UserId) .. "/friends?limit=100",
+		Method = "GET",
+	})
+	if not data or type(data.data) ~= "table" then
+		return {}, err or "no list"
+	end
+	local out = {}
+	for _, f in ipairs(data.data) do
+		out[#out + 1] = { id = f.id, name = f.name, displayName = f.displayName or f.name }
+	end
+	return out
+end
+
+-- Returns a table keyed by userId. userPresenceType 2 means in a game.
+local function friendPresence(ids)
+	local out = {}
+	if #ids == 0 then
+		return out
+	end
+	local data = httpJson({
+		Url = "https://presence.roblox.com/v1/presence/users",
+		Method = "POST",
+		Headers = { ["Content-Type"] = "application/json" },
+		Body = HttpService:JSONEncode({ userIds = ids }),
+	})
+	if data and type(data.userPresences) == "table" then
+		for _, p in ipairs(data.userPresences) do
+			out[p.userId] = p
+		end
+	end
+	return out
+end
+
+local function joinFriend(p)
+	if not p or p.userPresenceType ~= 2 or not p.gameId or not p.placeId then
+		ctx.notify("Friends", "That friend is not in a joinable game.", 2)
+		return
+	end
+	if tostring(p.gameId) == game.JobId then
+		ctx.notify("Friends", "You are already in their server.", 2)
+		return
+	end
+	local ok, err = pcall(TeleportService.TeleportToPlaceInstance, TeleportService, p.placeId, p.gameId, LP)
+	if not ok then
+		ctx.notify("Friends", "Teleport failed: " .. tostring(err), 3)
+	end
+end
+
 local Features = {
 	S = S,
 	F = F,
@@ -480,6 +564,10 @@ local Features = {
 	setFov = setFov,
 	setGravity = setGravity,
 	setFlyVertical = setFlyVertical,
+	resetMovement = resetMovement,
+	fetchFriends = fetchFriends,
+	friendPresence = friendPresence,
+	joinFriend = joinFriend,
 }
 
 ctx.S = S
