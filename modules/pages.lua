@@ -166,6 +166,14 @@ UI.registerPage({
 			toggleOf("Infinite jump", "Jump again in mid-air", "infjump", "jump"),
 			{
 				type = "toggle",
+				name = "Infinite baseplate",
+				desc = "Endless floor that follows you",
+				keywords = "baseplate floor platform",
+				get = function() return ctx.infbaseplate.get() end,
+				set = function(v) ctx.infbaseplate.set(v) end,
+			},
+			{
+				type = "toggle",
 				name = "Click teleport",
 				desc = "Adds a Click TP tool: equip it, then tap",
 				keywords = "tap mouse tool",
@@ -294,9 +302,13 @@ local function serverItems()
 	if #sorted == 0 then
 		items[#items + 1] = { type = "label", text = "No servers found." }
 	end
+	items[#items + 1] = { type = "section", name = "Refresh" }
 	items[#items + 1] = {
-		type = "footer",
-		text = #sorted .. " servers  ·  tap to refresh",
+		type = "button",
+		name = "Refresh server list",
+		desc = #sorted .. " servers listed",
+		keywords = "server refresh reload update",
+		glyph = "↻",
 		run = function()
 			loadServers(true)
 			UI.refresh()
