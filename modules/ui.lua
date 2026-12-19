@@ -1681,6 +1681,100 @@ function UI.notify(title, message, duration)
 end
 
 ----------------------------------------------------------------------
+-- Status bubble: one persistent pill for long-running work (server join retries).
+-- It lives in root with the toasts, so it follows the UI scale, panel layout and device preview.
+----------------------------------------------------------------------
+local bubbleFrame = UI.new("Frame", {
+	Name = "StatusBubble",
+	AnchorPoint = Vector2.new(0.5, 0),
+	Position = UDim2.new(0.5, 0, 0, 10),
+	Size = UDim2.fromOffset(300, 58),
+	BackgroundColor3 = C.panel,
+	BorderSizePixel = 0,
+	Visible = false,
+	ZIndex = 40,
+	Parent = root,
+})
+UI.corner(bubbleFrame, 16)
+UI.new("UIStroke", { Color = C.border, Thickness = 1, Parent = bubbleFrame })
+UI.new("Frame", {
+	Size = UDim2.new(0, 4, 1, 0),
+	BackgroundColor3 = C.accent,
+	BorderSizePixel = 0,
+	ZIndex = 41,
+	Parent = bubbleFrame,
+})
+
+local bubbleTitle = text(bubbleFrame, {
+	Position = UDim2.new(0, 16, 0, 8),
+	Size = UDim2.new(1, -106, 0, 20),
+	Font = Enum.Font.GothamBold,
+	TextSize = 15,
+	TextColor3 = C.text,
+	TextTruncate = Enum.TextTruncate.AtEnd,
+	ZIndex = 41,
+	Text = "",
+})
+local bubbleDetail = text(bubbleFrame, {
+	Position = UDim2.new(0, 16, 0, 30),
+	Size = UDim2.new(1, -106, 0, 20),
+	TextSize = 13,
+	TextColor3 = C.subtext,
+	TextTruncate = Enum.TextTruncate.AtEnd,
+	ZIndex = 41,
+	Text = "",
+})
+
+local bubbleCancel = UI.new("TextButton", {
+	Name = "Cancel",
+	AnchorPoint = Vector2.new(1, 0.5),
+	Position = UDim2.new(1, -10, 0.5, 0),
+	Size = UDim2.fromOffset(80, 30),
+	BackgroundColor3 = C.border,
+	BorderSizePixel = 0,
+	AutoButtonColor = true,
+	Font = Enum.Font.GothamBold,
+	TextSize = 12,
+	TextColor3 = C.text,
+	Text = "Cancel",
+	ZIndex = 41,
+	Parent = bubbleFrame,
+})
+UI.corner(bubbleCancel, 10)
+
+local bubbleOnCancel = nil
+ctx.bind(bubbleCancel.MouseButton1Click, function()
+	local fn = bubbleOnCancel
+	bubbleOnCancel = nil
+	if fn then
+		fn()
+	end
+end)
+
+-- Show (or replace) the bubble and move the toasts below it. onCancel runs when Cancel is tapped.
+function UI.bubbleShow(title, detail, onCancel)
+	bubbleTitle.Text = title or ""
+	bubbleDetail.Text = detail or ""
+	bubbleOnCancel = onCancel
+	if not bubbleFrame.Visible then
+		bubbleFrame.Visible = true
+		tween(toastHolder, SMOOTH, { Position = UDim2.new(0.5, 0, 0, 76) })
+	end
+end
+
+function UI.bubbleUpdate(detail)
+	bubbleDetail.Text = detail or ""
+end
+
+function UI.bubbleHide()
+	bubbleOnCancel = nil
+	if bubbleFrame.Visible then
+		bubbleFrame.Visible = false
+		tween(toastHolder, SMOOTH, { Position = UDim2.new(0.5, 0, 0, 10) })
+	end
+end
+
+----------------------------------------------------------------------
 -- Responsive layout, UI scale and device preview
 ----------------------------------------------------------------------
 local isOpenRef = function()
@@ -1719,6 +1813,7 @@ function UI.layout()
 	local navAvail = math.max(1, h - NAV_MARGIN * 2)
 	nav.Size = UDim2.fromOffset(NAV_W, math.max(80, math.min(navContentH, navAvail)))
 	toastHolder.Size = UDim2.fromOffset(math.min(300, w - 24), 240)
+	bubbleFrame.Size = UDim2.fromOffset(math.min(300, w - 24), 58)
 end
 
 -- size = Vector2 to preview that device size inside the screen, nil for full screen
