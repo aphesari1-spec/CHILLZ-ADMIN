@@ -187,8 +187,59 @@ ctx.bind(TeleportService.TeleportInitFailed, function(plr, result, message)
 	end
 end)
 
--- Roblox's own "Teleport Failed" box is left alone. Destroying it from script left Roblox's
--- modal input blocker behind and froze the whole UI, so the status bubble carries the retries.
+local function isJoinErrorPrompt(frame)
+	for _, d in ipairs(frame:GetDescendants()) do
+		if d:IsA("TextLabel") then
+			local t = d.Text
+			if string.find(t, "Teleport Failed", 1, true) or string.find(t, "Server is full", 1, true) then
+				return true
+			end
+		end
+	end
+	return false
+end
+
+-- Roblox shows a "Teleport Failed" box on every failed attempt. It is modal, so it dims the screen
+-- and blocks every tap. While a join is retrying we hide that box and switch off its input
+-- blocking. We do not destroy it: deleting it earlier left the screen locked.
+local promptRunning = true
+ctx.onCleanup(function()
+	promptRunning = false
+end)
+
+local function silencePrompt(frame)
+	pcall(function()
+		frame.Visible = false
+	end)
+	for _, d in ipairs(frame:GetDescendants()) do
+		if d:IsA("GuiObject") then
+			pcall(function()
+				d.Active = false
+			end)
+		end
+	end
+end
+
+-- Best effort: the CoreGui path and the English text match are not verified on every executor.
+task.spawn(function()
+	local ok, overlay = pcall(function()
+		local core = game:GetService("CoreGui")
+		return core:WaitForChild("RobloxPromptGui", 10):WaitForChild("promptOverlay", 10)
+	end)
+	if not ok or not overlay then
+		return
+	end
+	while promptRunning do
+		if join.active then
+			for _, child in ipairs(overlay:GetChildren()) do
+				if child:IsA("GuiObject") and child.Visible and isJoinErrorPrompt(child) then
+					silencePrompt(child)
+				end
+			end
+		end
+		task.wait(0.2)
+	end
+end)
 
 local function joinServer(jobId)
 	if ctx.mockServers then
@@ -207,10 +258,13 @@ local function joinServer(jobId)
 	join.active = true
 	join.target = jobId
 	join.attempts = 0
+	join.checks = 0
 	join.lastReason = nil
 
-	ctx.bubble.show("Joining " .. shortId(jobId), "Starting…", cancelJoin)
+	ctx.bubble.show("Joining " .. shortId(jobId), "Checking the server list…", cancelJoin)
 
+	-- Only call TeleportToPlaceInstance when the server list shows a free slot. Calling it against a
+	-- full server makes Roblox show its "Teleport Failed" box, which locks the screen until it is dismissed.
 	task.spawn(function()
 		while join.gen == gen do
 			if game.JobId == jobId then
@@ -219,32 +273,43 @@ local function joinServer(jobId)
 				return
 			end
 
-			join.attempts += 1
-			join.failed = false
-			local retries = join.attempts - 1
-			local reason = join.lastReason and (" · last: " .. join.lastReason) or ""
-			ctx.bubble.update(string.format("Retries so far: %d%s", retries, reason))
-
-			local ok, err = pcall(TeleportService.TeleportToPlaceInstance, TeleportService, game.PlaceId, jobId, LP)
-			if not ok then
-				join.failed = true
-				join.lastReason = tostring(err)
-			end
-
-			-- Wait for this attempt to fail, or give up on waiting after ATTEMPT_WAIT seconds
-			local deadline = os.clock() + ATTEMPT_WAIT
-			while join.gen == gen and not join.failed and os.clock() < deadline do
-				task.wait(0.25)
-			end
+			join.checks += 1
+			local server, why = findServer(jobId)
 			if join.gen ~= gen then
 				return
 			end
 
-			-- If the attempt failed, show the new retry count, then pause before the next attempt
-			if join.failed then
-				ctx.bubble.update(string.format("Retries so far: %d · last: %s", join.attempts, join.lastReason or "failed"))
-				task.wait(RETRY_DELAY)
+			if not server then
+				ctx.bubble.update(string.format("Checks: %d · %s, still waiting", join.checks, why))
+			elseif server.playing >= server.maxPlayers then
+				ctx.bubble.update(string.format("Checks: %d · full (%d/%d), waiting", join.checks, server.playing, server.maxPlayers))
+			else
+				join.attempts += 1
+				join.failed = false
+				ctx.bubble.update(string.format("Tries: %d · slot open (%d/%d)", join.attempts, server.playing, server.maxPlayers))
+
+				local ok, err = pcall(TeleportService.TeleportToPlaceInstance, TeleportService, game.PlaceId, jobId, LP)
+				if not ok then
+					join.failed = true
+					join.lastReason = tostring(err)
+				end
+
+				-- Wait for this attempt to fail, or stop waiting after ATTEMPT_WAIT seconds
+				local deadline = os.clock() + ATTEMPT_WAIT
+				while join.gen == gen and not join.failed and os.clock() < deadline do
+					task.wait(0.25)
+				end
+				if join.gen ~= gen then
+					return
+				end
+
+				if join.failed then
+					ctx.bubble.update(string.format("Tries: %d · last: %s", join.attempts, join.lastReason or "failed"))
+					task.wait(RETRY_DELAY)
+				end
 			end
+
+			task.wait(POLL_DELAY)
 		end
 	end)
 end
