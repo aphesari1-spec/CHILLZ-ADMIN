@@ -166,14 +166,6 @@ UI.registerPage({
 			toggleOf("Infinite jump", "Jump again in mid-air", "infjump", "jump"),
 			{
 				type = "toggle",
-				name = "Infinite baseplate",
-				desc = "Endless floor that follows you",
-				keywords = "baseplate floor platform",
-				get = function() return ctx.infbaseplate.get() end,
-				set = function(v) ctx.infbaseplate.set(v) end,
-			},
-			{
-				type = "toggle",
 				name = "Click teleport",
 				desc = "Adds a Click TP tool: equip it, then tap",
 				keywords = "tap mouse tool",
@@ -213,6 +205,24 @@ UI.registerPage({
 				set = function(v) ctx.features.setGravity(v) end,
 			}),
 			{ type = "button", name = "Reset gravity", desc = "Back to 196.2", keywords = "world", run = function() ctx.features.setGravity(196.2) end },
+			{ type = "section", name = "Baseplate" },
+			{
+				type = "toggle",
+				name = "Infinite baseplate",
+				desc = "Endless floor that follows you",
+				keywords = "baseplate floor platform",
+				get = function() return ctx.infbaseplate.get() end,
+				set = function(v) ctx.infbaseplate.set(v) end,
+			},
+			{
+				type = "choice",
+				name = "Style",
+				desc = "Normal, glass or invisible",
+				keywords = "baseplate material glass invisible texture",
+				options = ctx.infbaseplate.styleNames(),
+				get = function() return ctx.infbaseplate.getStyle() end,
+				set = function(v) ctx.infbaseplate.setStyle(v) end,
+			},
 		}
 	end,
 })
