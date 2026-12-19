@@ -146,13 +146,141 @@ local function fetchServers(limit)
 	return data.data or {}
 end
 
-local function joinServer(jobId)
-	if ctx.mockServers then
-		ctx.notify("Join (test)", "Would join " .. string.sub(tostring(jobId), 1, 8), 2)
+-- Join with automatic retries. Keeps trying the same server until Roblox accepts the teleport,
+-- which is when a full server stops failing. The status bubble shows the retry count.
+local TeleportService = game:GetService("TeleportService")
+local RETRY_DELAY = 2 -- seconds to wait after a failed attempt before the next one
+local ATTEMPT_WAIT = 8 -- seconds to wait for an attempt to fail before trying again anyway
+local join = {
+	gen = 0, -- bumped to stop an old retry loop
+	active = false,
+	target = nil,
+	attempts = 0,
+	failed = false, -- set by TeleportInitFailed for the current attempt
+	lastReason = nil,
+}
+
+local function shortId(id)
+	return string.sub(tostring(id), 1, 8)
+end
+
+local function cancelJoin()
+	if not join.active then
 		return
 	end
-	local TeleportService = game:GetService("TeleportService")
-	TeleportService:TeleportToPlaceInstance(game.PlaceId, jobId, LP)
+	join.gen += 1
+	join.active = false
+	join.target = nil
+	ctx.bubble.hide()
+	ctx.notify("Join", "Retries cancelled.", 2)
+end
+
+ctx.bind(TeleportService.TeleportInitFailed, function(plr, result, message)
+	if plr ~= LP or not join.active then
+		return
+	end
+	join.failed = true
+	if typeof(result) == "EnumItem" then
+		join.lastReason = result.Name
+	else
+		join.lastReason = tostring(message or result)
+	end
+end)
+
+-- Roblox shows its own "Teleport Failed" box for each failed attempt. While retries run, remove
+-- that box so the status bubble is the only thing on screen. Best effort: the CoreGui path and
+-- the text match are not verified on every executor build.
+local function isJoinErrorPrompt(frame)
+	for _, d in ipairs(frame:GetDescendants()) do
+		if d:IsA("TextLabel") then
+			local t = d.Text
+			if string.find(t, "Teleport Failed", 1, true) or string.find(t, "Server is full", 1, true) then
+				return true
+			end
+		end
+	end
+	return false
+end
+
+task.spawn(function()
+	local ok, overlay = pcall(function()
+		local core = game:GetService("CoreGui")
+		return core:WaitForChild("RobloxPromptGui", 10):WaitForChild("promptOverlay", 10)
+	end)
+	if not ok or not overlay then
+		return
+	end
+	ctx.bind(overlay.ChildAdded, function(child)
+		if not join.active then
+			return
+		end
+		task.delay(0.1, function()
+			if join.active and isJoinErrorPrompt(child) then
+				pcall(function()
+					child:Destroy()
+				end)
+			end
+		end)
+	end)
+end)
+
+local function joinServer(jobId)
+	if ctx.mockServers then
+		ctx.notify("Join (test)", "Would join " .. shortId(jobId), 2)
+		return
+	end
+	jobId = tostring(jobId)
+	if jobId == game.JobId then
+		ctx.notify("Join", "You are already in this server.", 2)
+		return
+	end
+
+	-- A new join replaces any loop that is still running
+	join.gen += 1
+	local gen = join.gen
+	join.active = true
+	join.target = jobId
+	join.attempts = 0
+	join.lastReason = nil
+
+	ctx.bubble.show("Joining " .. shortId(jobId), "Starting…", cancelJoin)
+
+	task.spawn(function()
+		while join.gen == gen do
+			if game.JobId == jobId then
+				join.active = false
+				ctx.bubble.hide()
+				return
+			end
+
+			join.attempts += 1
+			join.failed = false
+			local retries = join.attempts - 1
+			local reason = join.lastReason and (" · last: " .. join.lastReason) or ""
+			ctx.bubble.update(string.format("Retries so far: %d%s", retries, reason))
+
+			local ok, err = pcall(TeleportService.TeleportToPlaceInstance, TeleportService, game.PlaceId, jobId, LP)
+			if not ok then
+				join.failed = true
+				join.lastReason = tostring(err)
+			end
+
+			-- Wait for this attempt to fail, or give up on waiting after ATTEMPT_WAIT seconds
+			local deadline = os.clock() + ATTEMPT_WAIT
+			while join.gen == gen and not join.failed and os.clock() < deadline do
+				task.wait(0.25)
+			end
+			if join.gen ~= gen then
+				return
+			end
+
+			-- If the attempt failed, show the new retry count, then pause before the next attempt
+			if join.failed then
+				ctx.bubble.update(string.format("Retries so far: %d · last: %s", join.attempts, join.lastReason or "failed"))
+				task.wait(RETRY_DELAY)
+			end
+		end
+	end)
 end
 
 local function hop()
