@@ -36,8 +36,10 @@ local function sliderOf(name, desc, opts)
 	return opts
 end
 
--- Friends section inside the Players tab. Loads on demand with the Refresh friends button.
+-- Players tab: "All players" lists everyone in this server. "Friends" lists your friends, with
+-- the ones in this server at the top so you can TP or View them without searching for a name.
 local friendCache = { list = nil, presence = {}, loading = false, err = nil }
+local playersTab = "All players"
 
 local function loadFriends()
 	if friendCache.loading then
@@ -60,11 +62,43 @@ local function loadFriends()
 	end)
 end
 
-local PRESENCE_TEXT = { [0] = "Offline", [1] = "Online", [2] = "In game · tap to join", [3] = "In Studio" }
+local PRESENCE_TEXT = { [0] = "Offline", [1] = "Online", [2] = "In a game", [3] = "In Studio" }
+local LIST_CAP = 40
 
-local function friendItems()
+-- Same TP / View row as the All players list
+local function playerRow(plr)
+	return {
+		type = "actions",
+		name = plr.DisplayName,
+		desc = "@" .. plr.Name,
+		keywords = "player teleport view spectate friend",
+		actions = {
+			{ text = "TP", run = function() ctx.features.gotoPlayer(plr) end },
+			{
+				text = function()
+					return ctx.features.isViewing(plr) and "Stop" or "View"
+				end,
+				active = function()
+					return ctx.features.isViewing(plr)
+				end,
+				run = function()
+					if ctx.features.isViewing(plr) then
+						ctx.features.viewPlayer(nil)
+					else
+						ctx.features.viewPlayer(plr)
+					end
+				end,
+			},
+		},
+	}
+end
+
+local function byName(a, b)
+	return string.lower(a.displayName) < string.lower(b.displayName)
+end
+
+local function friendsTabItems()
 	local items = {
-		{ type = "section", name = "Friends" },
 		{
 			type = "button",
 			name = "Refresh friends",
@@ -76,40 +110,82 @@ local function friendItems()
 			end,
 		},
 	}
-	if friendCache.err and not friendCache.list then
-		items[#items + 1] = { type = "label", text = "Could not load friends (" .. tostring(friendCache.err) .. ")." }
-		return items
-	end
 	if not friendCache.list then
+		if friendCache.err then
+			items[#items + 1] = { type = "label", text = "Could not load friends (" .. tostring(friendCache.err) .. ")." }
+		else
+			items[#items + 1] = { type = "label", text = "Loading friends…" }
+			loadFriends()
+		end
 		return items
 	end
-	-- In-game friends first, then online, then the rest
-	local sorted = table.clone(friendCache.list)
-	local function rank(f)
+
+	local here, elsewhere, other = {}, {}, {}
+	for _, f in ipairs(friendCache.list) do
 		local p = friendCache.presence[f.id]
 		local t = p and p.userPresenceType or 0
-		return t == 2 and 0 or (t == 1 and 1 or 2)
-	end
-	table.sort(sorted, function(a, b)
-		local ra, rb = rank(a), rank(b)
-		if ra ~= rb then
-			return ra < rb
+		if t == 2 and p.gameId and tostring(p.gameId) == game.JobId then
+			here[#here + 1] = f
+		elseif t == 2 then
+			elsewhere[#elsewhere + 1] = f
+		else
+			other[#other + 1] = f
 		end
-		return string.lower(a.displayName) < string.lower(b.displayName)
-	end)
-	for i = 1, math.min(#sorted, 40) do
-		local f = sorted[i]
+	end
+	table.sort(here, byName)
+	table.sort(elsewhere, byName)
+	table.sort(other, byName)
+
+	-- Friends in this server: the player object is only there if they are actually in it right now
+	items[#items + 1] = { type = "section", name = "In this server" }
+	local shown = 0
+	for _, f in ipairs(here) do
+		local plr = Players:GetPlayerByUserId(f.id)
+		if plr and shown < LIST_CAP then
+			shown += 1
+			items[#items + 1] = playerRow(plr)
+		end
+	end
+	if shown == 0 then
+		items[#items + 1] = { type = "label", text = "No friends in this server. Tap Refresh friends if you expect one." }
+	end
+
+	-- Friends in another server: tap to join them
+	items[#items + 1] = { type = "section", name = "In another server" }
+	if #elsewhere == 0 then
+		items[#items + 1] = { type = "label", text = "None of your friends are in another game." }
+	end
+	for i = 1, math.min(#elsewhere, LIST_CAP) do
+		local f = elsewhere[i]
 		local p = friendCache.presence[f.id]
-		local status = PRESENCE_TEXT[p and p.userPresenceType or 0] or "Offline"
 		items[#items + 1] = {
 			type = "button",
 			name = f.displayName,
-			desc = status,
+			desc = "In a game · tap to join",
 			keywords = "friend teleport join " .. f.name,
 			run = function()
-				ctx.features.joinFriend(friendCache.presence[f.id])
+				ctx.features.joinFriend(p)
 			end,
 		}
+	end
+
+	-- Friends who are online or offline
+	if #other > 0 then
+		items[#items + 1] = { type = "section", name = "Online or offline" }
+		for i = 1, math.min(#other, LIST_CAP) do
+			local f = other[i]
+			local p = friendCache.presence[f.id]
+			local t = p and p.userPresenceType or 0
+			items[#items + 1] = {
+				type = "button",
+				name = f.displayName,
+				desc = PRESENCE_TEXT[t] or "Offline",
+				keywords = "friend " .. f.name,
+				run = function()
+					ctx.notify("Friends", f.displayName .. " is not in a game.", 2)
+				end,
+			}
+		end
 	end
 	return items
 end
@@ -162,115 +238,29 @@ local function playerItemsBase()
 	return items
 end
 
-local function playerItems()
-	local items = playerItemsBase()
-	for _, it in ipairs(friendItems()) do
+local function playersPageItems()
+	local items = {
+		{
+			type = "segmented",
+			options = { "All players", "Friends" },
+			get = function()
+				return playersTab
+			end,
+			set = function(v)
+				playersTab = v
+				if v == "Friends" then
+					loadFriends()
+				end
+				UI.refresh()
+			end,
+		},
+	}
+	local body = playersTab == "Friends" and friendsTabItems() or playerItemsBase()
+	for _, it in ipairs(body) do
 		items[#items + 1] = it
 	end
 	return items
 end
-
-local function themeNames()
-	local names = {}
-	for name in pairs(ctx.config.THEMES) do
-		names[#names + 1] = name
-	end
-	table.sort(names)
-	return names
-end
-
-UI.registerPage({
-	id = "home",
-	group = 1,
-	icon = "home",
-	title = "Home",
-	subtitle = "Quick actions",
-	items = function()
-		return {
-			{ type = "section", name = "Toggles" },
-			toggleOf("Fly", "Fly where the camera looks", "fly", "flight"),
-			toggleOf("Noclip", "Walk through walls", "noclip", "collide clip"),
-			toggleOf("Infinite jump", "Jump again in mid-air", "infjump", "jump"),
-			{ type = "section", name = "Actions" },
-			{ type = "button", name = "Server hop", desc = "Join a different public server", keywords = "server", run = function() ctx.features.hop() end },
-			{ type = "button", name = "Rejoin", desc = "Reconnect to this server", keywords = "server reconnect", run = function() ctx.features.rejoin() end },
-			{
-				type = "button",
-				name = "Copy job ID",
-				desc = "Copy this server's id",
-				keywords = "jobid clipboard server",
-				run = function()
-					if setclipboard then
-						setclipboard(game.JobId)
-						ctx.notify("Server", "Job ID copied.", 2)
-					else
-						ctx.notify("Server", "setclipboard unavailable.", 2)
-					end
-				end,
-			},
-			{
-				type = "button",
-				name = "Save config",
-				desc = "Write settings to disk",
-				keywords = "settings",
-				run = function()
-					local ok = ctx.config.save()
-					ctx.notify("Config", ok and "Saved." or "writefile unavailable.", 2)
-				end,
-			},
-		}
-	end,
-})
-
-UI.registerPage({
-	id = "player",
-	group = 2,
-	icon = "person",
-	title = "Player",
-	subtitle = "Movement and physics",
-	items = function()
-		return {
-			{ type = "section", name = "Movement" },
-			sliderOf("Walk speed", "Default is 16", {
-				min = 0, max = 200, step = 1,
-				get = function() return ctx.F.ws end,
-				set = function(v) ctx.F.ws = v cfg.ws = v ctx.config.autosave() end,
-			}),
-			sliderOf("Jump power", "Default is 50", {
-				min = 0, max = 300, step = 1,
-				get = function() return ctx.F.jp end,
-				set = function(v) ctx.F.jp = v cfg.jp = v ctx.config.autosave() end,
-			}),
-			sliderOf("Fly speed", "Used while Fly is on", {
-				min = 10, max = 300, step = 5,
-				get = function() return ctx.F.flySpeed end,
-				set = function(v) ctx.F.flySpeed = v cfg.flySpeed = v ctx.config.autosave() end,
-			}),
-			{
-				type = "button",
-				name = "Reset speed and jump",
-				desc = "Back to walk speed 16 and jump power 50",
-				keywords = "reset default walk jump speed",
-				run = function()
-					ctx.features.resetMovement()
-					UI.refresh()
-				end,
-			},
-			{ type = "section", name = "Abilities" },
-			toggleOf("Fly", "Fly where the camera looks", "fly", "flight"),
-			toggleOf("Noclip", "Walk through walls", "noclip", "collide clip"),
-			toggleOf("Infinite jump", "Jump again in mid-air", "infjump", "jump"),
-			{
-				type = "toggle",
-				name = "Click teleport",
-				desc = "Adds a Click TP tool: equip it, then tap",
-				keywords = "tap mouse tool",
-				get = function() return ctx.S.clicktp end,
-				set = function(v) ctx.features.setClickTp(v) end,
-			},
-		}
-	end,
-})
 
 UI.registerPage({
 	id = "players",
@@ -278,7 +268,7 @@ UI.registerPage({
 	icon = "players",
 	title = "Players",
 	subtitle = "Teleport and spectate",
-	items = playerItems,
+	items = playersPageItems,
 })
 
 UI.registerPage({
