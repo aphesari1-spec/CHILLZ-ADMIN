@@ -241,6 +241,22 @@ task.spawn(function()
 	end
 end)
 
+local POLL_DELAY = 1.5 -- seconds between server-list checks while waiting for a free slot
+
+-- Looks up one server in the public list. Returns the entry, or nil and a short reason.
+local function findServer(jobId)
+	local list = fetchServers(100)
+	if #list == 0 then
+		return nil, "server list unavailable"
+	end
+	for _, s in ipairs(list) do
+		if s.id == jobId then
+			return s, "found"
+		end
+	end
+	return nil, "not in the list"
+end
+
 local function joinServer(jobId)
 	if ctx.mockServers then
 		ctx.notify("Join (test)", "Would join " .. shortId(jobId), 2)
