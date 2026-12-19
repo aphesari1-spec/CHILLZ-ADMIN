@@ -1137,8 +1137,10 @@ function UI.refresh()
 			words[#words + 1] = w
 		end
 		local n = 0
+		local onPlayers = current == "players"
 		for _, p in ipairs(pages) do
-			if p.id ~= "favorites" then
+			-- On the Players tab, search only that tab. Everywhere else, leave the Players tab out.
+			if p.id ~= "favorites" and ((p.id == "players") == onPlayers) then
 				for _, def in ipairs(resolve(p)) do
 					if matches(def, p, words) then
 						n += 1
