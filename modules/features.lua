@@ -187,42 +187,8 @@ ctx.bind(TeleportService.TeleportInitFailed, function(plr, result, message)
 	end
 end)
 
--- Roblox shows its own "Teleport Failed" box for each failed attempt. While retries run, remove
--- that box so the status bubble is the only thing on screen. Best effort: the CoreGui path and
--- the text match are not verified on every executor build.
-local function isJoinErrorPrompt(frame)
-	for _, d in ipairs(frame:GetDescendants()) do
-		if d:IsA("TextLabel") then
-			local t = d.Text
-			if string.find(t, "Teleport Failed", 1, true) or string.find(t, "Server is full", 1, true) then
-				return true
-			end
-		end
-	end
-	return false
-end
-
-task.spawn(function()
-	local ok, overlay = pcall(function()
-		local core = game:GetService("CoreGui")
-		return core:WaitForChild("RobloxPromptGui", 10):WaitForChild("promptOverlay", 10)
-	end)
-	if not ok or not overlay then
-		return
-	end
-	ctx.bind(overlay.ChildAdded, function(child)
-		if not join.active then
-			return
-		end
-		task.delay(0.1, function()
-			if join.active and isJoinErrorPrompt(child) then
-				pcall(function()
-					child:Destroy()
-				end)
-			end
-		end)
-	end)
-end)
+-- Roblox's own "Teleport Failed" box is left alone. Destroying it from script left Roblox's
+-- modal input blocker behind and froze the whole UI, so the status bubble carries the retries.
 
 local function joinServer(jobId)
 	if ctx.mockServers then
