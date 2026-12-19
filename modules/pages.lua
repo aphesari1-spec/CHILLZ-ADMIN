@@ -38,7 +38,7 @@ end
 
 -- Players tab: "All players" lists everyone in this server. "Friends" lists your friends, with
 -- the ones in this server at the top so you can TP or View them without searching for a name.
-local friendCache = { list = nil, presence = {}, loading = false, err = nil }
+local friendCache = { list = nil, presence = {}, loading = false, err = nil, loadedAt = 0 }
 local playersTab = "All players"
 
 local function loadFriends()
@@ -55,15 +55,13 @@ local function loadFriends()
 		friendCache.presence = ctx.features.friendPresence(ids)
 		friendCache.list = list
 		friendCache.err = err
+		friendCache.loadedAt = os.clock()
 		friendCache.loading = false
 		if UI.currentPage() == "players" and not UI.isSearching() then
 			UI.refresh()
 		end
 	end)
 end
-
-local PRESENCE_TEXT = { [0] = "Offline", [1] = "Online", [2] = "In a game", [3] = "In Studio" }
-local LIST_CAP = 40
 
 -- Same TP / View row as the All players list
 local function playerRow(plr)
@@ -93,150 +91,54 @@ local function playerRow(plr)
 	}
 end
 
-local function byName(a, b)
-	return string.lower(a.displayName) < string.lower(b.displayName)
-end
-
+-- Friends tab: only your friends who are in this server, as the same rows as All players.
+-- Matched against the live player list, so someone who leaves drops off on the next refresh.
 local function friendsTabItems()
-	local items = {
-		{
-			type = "button",
-			name = "Refresh friends",
-			desc = friendCache.loading and "Loading…" or (friendCache.list and (#friendCache.list .. " friends") or "Load your friend list"),
-			keywords = "friends refresh",
-			run = function()
-				loadFriends()
-				UI.refresh()
-			end,
-		},
-	}
 	if not friendCache.list then
 		if friendCache.err then
-			items[#items + 1] = { type = "label", text = "Could not load friends (" .. tostring(friendCache.err) .. ")." }
-		else
-			items[#items + 1] = { type = "label", text = "Loading friends…" }
+			return { { type = "label", text = "Could not load friends (" .. tostring(friendCache.err) .. ")." } }
+		end
+		loadFriends()
+		return { { type = "label", text = "Loading friends…" } }
+	end
+
+	local friendIds = {}
+	for _, f in ipairs(friendCache.list) do
+		friendIds[f.id] = true
+	end
+	local here = {}
+	for _, plr in ipairs(Players:GetPlayers()) do
+		if plr ~= LP and friendIds[plr.UserId] then
+			here[#here + 1] = plr
+		end
+	end
+	table.sort(here, function(x, y)
+		return x.DisplayName:lower() < y.DisplayName:lower()
+	end)
+
+	local items = {}
+	for _, plr in ipairs(here) do
+		items[#items + 1] = playerRow(plr)
+	end
+	if #here == 0 then
+		items[#items + 1] = { type = "label", text = "No friends in this server." }
+	end
+	return items
+end
+
+-- Keeps the Friends tab current while it is open on the Players page
+local pagesRunning = true
+ctx.onCleanup(function()
+	pagesRunning = false
+end)
+task.spawn(function()
+	while pagesRunning do
+		task.wait(10)
+		if playersTab == "Friends" and UI.currentPage() == "players" and not UI.isSearching() then
 			loadFriends()
 		end
-		return items
 	end
-
-	local here, elsewhere, other = {}, {}, {}
-	for _, f in ipairs(friendCache.list) do
-		local p = friendCache.presence[f.id]
-		local t = p and p.userPresenceType or 0
-		if t == 2 and p.gameId and tostring(p.gameId) == game.JobId then
-			here[#here + 1] = f
-		elseif t == 2 then
-			elsewhere[#elsewhere + 1] = f
-		else
-			other[#other + 1] = f
-		end
-	end
-	table.sort(here, byName)
-	table.sort(elsewhere, byName)
-	table.sort(other, byName)
-
-	-- Friends in this server: the player object is only there if they are actually in it right now
-	items[#items + 1] = { type = "section", name = "In this server" }
-	local shown = 0
-	for _, f in ipairs(here) do
-		local plr = Players:GetPlayerByUserId(f.id)
-		if plr and shown < LIST_CAP then
-			shown += 1
-			items[#items + 1] = playerRow(plr)
-		end
-	end
-	if shown == 0 then
-		items[#items + 1] = { type = "label", text = "No friends in this server. Tap Refresh friends if you expect one." }
-	end
-
-	-- Friends in another server: tap to join them
-	items[#items + 1] = { type = "section", name = "In another server" }
-	if #elsewhere == 0 then
-		items[#items + 1] = { type = "label", text = "None of your friends are in another game." }
-	end
-	for i = 1, math.min(#elsewhere, LIST_CAP) do
-		local f = elsewhere[i]
-		local p = friendCache.presence[f.id]
-		items[#items + 1] = {
-			type = "button",
-			name = f.displayName,
-			desc = "In a game · tap to join",
-			keywords = "friend teleport join " .. f.name,
-			run = function()
-				ctx.features.joinFriend(p)
-			end,
-		}
-	end
-
-	-- Friends who are online or offline
-	if #other > 0 then
-		items[#items + 1] = { type = "section", name = "Online or offline" }
-		for i = 1, math.min(#other, LIST_CAP) do
-			local f = other[i]
-			local p = friendCache.presence[f.id]
-			local t = p and p.userPresenceType or 0
-			items[#items + 1] = {
-				type = "button",
-				name = f.displayName,
-				desc = PRESENCE_TEXT[t] or "Offline",
-				keywords = "friend " .. f.name,
-				run = function()
-					ctx.notify("Friends", f.displayName .. " is not in a game.", 2)
-				end,
-			}
-		end
-	end
-	return items
-end
-
-local function playerItemsBase()
-	local items = { { type = "section", name = "In server" } }
-	local others = {}
-	for _, plr in ipairs(Players:GetPlayers()) do
-		if plr ~= LP then
-			others[#others + 1] = plr
-		end
-	end
-	-- Optional extra entries (e.g. test bots from the test place): { Name, DisplayName, Character }
-	for _, extra in ipairs(ctx.extraPlayers or {}) do
-		others[#others + 1] = extra
-	end
-	table.sort(others, function(a, b)
-		return a.DisplayName:lower() < b.DisplayName:lower()
-	end)
-	for _, plr in ipairs(others) do
-		items[#items + 1] = {
-			type = "actions",
-			name = plr.DisplayName,
-			desc = "@" .. plr.Name,
-			keywords = "player teleport view spectate",
-			actions = {
-				{ text = "TP", run = function() ctx.features.gotoPlayer(plr) end },
-				{
-					-- Flips to "Stop" while this player is being viewed
-					text = function()
-						return ctx.features.isViewing(plr) and "Stop" or "View"
-					end,
-					active = function()
-						return ctx.features.isViewing(plr)
-					end,
-					run = function()
-						if ctx.features.isViewing(plr) then
-							ctx.features.viewPlayer(nil)
-						else
-							ctx.features.viewPlayer(plr)
-						end
-					end,
-				},
-			},
-		}
-	end
-	if #others == 0 then
-		items[#items + 1] = { type = "label", text = "No other players here." }
-	end
-	return items
-end
+end)
 
 local function playersPageItems()
 	local items = {
