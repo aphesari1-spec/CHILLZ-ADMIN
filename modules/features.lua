@@ -187,58 +187,73 @@ ctx.bind(TeleportService.TeleportInitFailed, function(plr, result, message)
 	end
 end)
 
-local function isJoinErrorPrompt(frame)
-	for _, d in ipairs(frame:GetDescendants()) do
-		if d:IsA("TextLabel") then
-			local t = d.Text
-			if string.find(t, "Teleport Failed", 1, true) or string.find(t, "Server is full", 1, true) then
-				return true
-			end
-		end
-	end
-	return false
-end
-
--- Roblox shows a "Teleport Failed" box on every failed attempt. It is modal, so it dims the screen
--- and blocks every tap. While a join is retrying we hide that box and switch off its input
--- blocking. We do not destroy it: deleting it earlier left the screen locked.
+-- Roblox's "Teleport Failed" box sits in CoreGui, and its dimmed backdrop sits in the same
+-- ScreenGui. While a join is retrying we find that ScreenGui by its text and turn it off, so the
+-- box and the dim both go away and taps reach the screen. It is turned back on when the join ends.
+-- Best effort: the text match and ScreenGui layout are not verified on every executor.
+local CoreGui = game:GetService("CoreGui")
+local PROMPT_TEXTS = { "Teleport Failed", "Server is full" }
+local hiddenGuis = {}
 local promptRunning = true
 ctx.onCleanup(function()
 	promptRunning = false
 end)
 
-local function silencePrompt(frame)
-	pcall(function()
-		frame.Visible = false
-	end)
-	for _, d in ipairs(frame:GetDescendants()) do
-		if d:IsA("GuiObject") then
-			pcall(function()
-				d.Active = false
-			end)
+local function isPromptText(obj)
+	if not (obj:IsA("TextLabel") or obj:IsA("TextButton")) then
+		return false
+	end
+	for _, t in ipairs(PROMPT_TEXTS) do
+		if string.find(obj.Text, t, 1, true) then
+			return true
+		end
+	end
+	return false
+end
+
+-- The top-level object under CoreGui that holds this element
+local function topOf(obj)
+	local cur = obj
+	while cur and cur.Parent ~= CoreGui do
+		cur = cur.Parent
+	end
+	return cur
+end
+
+local function hidePromptGuis()
+	for _, d in ipairs(CoreGui:GetDescendants()) do
+		if isPromptText(d) then
+			local top = topOf(d)
+			-- Never switch off Roblox's main UI, only the prompt container
+			if top and top:IsA("ScreenGui") and top.Name ~= "RobloxGui" and top.Enabled then
+				pcall(function()
+					top.Enabled = false
+				end)
+				hiddenGuis[top] = true
+			end
 		end
 	end
 end
 
--- Best effort: the CoreGui path and the English text match are not verified on every executor.
-task.spawn(function()
-	local ok, overlay = pcall(function()
-		local core = game:GetService("CoreGui")
-		return core:WaitForChild("RobloxPromptGui", 10):WaitForChild("promptOverlay", 10)
-	end)
-	if not ok or not overlay then
-		return
+local function restorePromptGuis()
+	for gui in pairs(hiddenGuis) do
+		pcall(function()
+			gui.Enabled = true
+		end)
 	end
+	hiddenGuis = {}
+end
+
+task.spawn(function()
 	while promptRunning do
 		if join.active then
-			for _, child in ipairs(overlay:GetChildren()) do
-				if child:IsA("GuiObject") and child.Visible and isJoinErrorPrompt(child) then
-					silencePrompt(child)
-				end
-			end
+			hidePromptGuis()
+		elseif next(hiddenGuis) ~= nil then
+			restorePromptGuis()
 		end
-		task.wait(0.2)
+		task.wait(0.3)
 	end
+	restorePromptGuis()
 end)
 
 local POLL_DELAY = 0.75 -- seconds between server-list checks while waiting for a free slot
