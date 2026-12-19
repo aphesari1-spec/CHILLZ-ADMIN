@@ -103,6 +103,8 @@ end
 -- Load modules in dependency order
 loadModule("modules/config_theme.lua")
 loadModule("modules/ui.lua")
+loadModule("modules/bubble.lua")
+loadModule("modules/infbaseplate.lua")
 loadModule("modules/features.lua")
 loadModule("modules/vcb.lua")
 loadModule("modules/reanim.lua")
