@@ -371,9 +371,17 @@ UI.registerPage({
 	group = 4,
 	icon = "figure",
 	title = "Reanimate",
-	subtitle = "Limb sync and recording",
+	subtitle = "Record, replay and limb control",
 	items = function()
-		local RE = ctx.reanim.RE
+		local R = ctx.reanim
+		local RE, LM, L, st = R.RE, R.LM, R.limbs, R.state
+
+		-- State changes in reanim can flip other rows (e.g. Stretch turns Limb mode on), so redraw after.
+		local function redraw()
+			task.defer(function()
+				if UI.currentPage() == "reanim" and not UI.isSearching() then UI.refresh() end
+			end)
+		end
 		local function flag(name, desc, key)
 			return {
 				type = "toggle",
@@ -381,15 +389,82 @@ UI.registerPage({
 				desc = desc,
 				keywords = "reanim animation",
 				get = function() return RE[key] end,
-				set = function(v) RE[key] = v end,
+				set = function(v)
+					RE[key] = v
+					if key == "recording" and not v then redraw() end -- show the saved clip length
+				end,
 			}
 		end
+		local function limbToggle(name, desc, get, set)
+			return {
+				type = "toggle",
+				name = name,
+				desc = desc,
+				keywords = "reanim limb",
+				get = get,
+				set = function(v) set(v) redraw() end,
+			}
+		end
+		local function lmOpt(name, desc, key)
+			return limbToggle(name, desc, function() return LM[key] end, function(v) L.setOption(key, v) end)
+		end
+		local function limbSel(name, key)
+			return limbToggle(name, "Include in stretch and pole", function() return LM.limbs[key] end, function(v) L.setLimb(key, v) end)
+		end
+
+		local clip = R.getRecording()
 		return {
+			{ type = "section", name = "Recording" },
 			flag("Active", "Sync joints every frame", "active"),
-			flag("Recording", "Capture limb movement", "recording"),
-			flag("Playing", "Replay a recording", "playing"),
-			{ type = "button", name = "Stop all", desc = "Turn everything off", keywords = "reanim", run = function() ctx.reanim.stopAll() UI.refresh() end },
-			{ type = "label", text = "Limbs: " .. table.concat(ctx.reanim.LIMBS, ", ") },
+			flag("Recording", "Capture your R15 movement (up to 2 min)", "recording"),
+			flag("Playing", clip and ("Loop saved clip (%.1fs)"):format(clip.duration) or "Record something first", "playing"),
+			sliderOf("Playback speed", "How fast the clip replays", {
+				min = 0.1, max = 3, step = 0.1, keywords = "reanim animation",
+				format = function(v) return ("%.1fx"):format(v) end,
+				get = function() return st.speed end,
+				set = function(v) R.setSpeed(v) end,
+			}),
+			{ type = "button", name = "Clear recording", desc = "Delete the saved clip", keywords = "reanim animation", run = function() R.clearRecording() UI.refresh() end },
+
+			{ type = "section", name = "Limb mode" },
+			limbToggle("Limb mode", "Master switch for limb control", function() return LM.on end, function(v) L.setLimbMode(v) end),
+			limbSel("Right arm", "ra"),
+			limbSel("Left arm", "la"),
+			limbSel("Right leg", "rl"),
+			limbSel("Left leg", "ll"),
+			limbToggle("Stretch to aim", "Limbs reach toward your aim (key X)", function() return LM.stretch end, function(v) L.setStretch(v) end),
+			limbToggle("Point without stretching", "Aim limbs at natural length", function() return LM.point end, function(v) L.setPoint(v) end),
+			limbToggle("Pole", "Stack the selected limbs into a pole", function() return LM.pole end, function(v) L.setPole(v) end),
+			{ type = "button", name = "Place pole in front of me", desc = "Move the pole base here", keywords = "reanim limb", run = function() L.placePoleHere() end },
+			{ type = "button", name = "Reset pole", desc = "Turn pole off and clear its base", keywords = "reanim limb", run = function() L.clearPole() UI.refresh() end },
+			limbToggle("Head follows aim", "Head turns toward your aim", function() return LM.headLook end, function(v) L.setHeadLook(v) end),
+			limbToggle("Fly with head", "Move the head freely (E/Q up and down)", function() return LM.headFly end, function(v) L.setHeadFly(v) end),
+
+			{ type = "section", name = "Aim" },
+			lmOpt("Follow finger", "Aim tracks your touch (mobile)", "follow"),
+			lmOpt("Click / tap to aim", "Aim locks where you click or tap", "clickAim"),
+			lmOpt("Infinite range", "No reach limit", "infinite"),
+			lmOpt("Ignore thumbstick area", "Joystick touches don't aim", "ignoreCtrl"),
+			lmOpt("Accept UI-blocked touches", "Touches on buttons can aim too", "acceptBlocked"),
+			sliderOf("Max reach", "Stretch distance in studs", {
+				min = 10, max = 150, step = 1, keywords = "reanim limb",
+				get = function() return LM.reach end,
+				set = function(v) L.setReach(v) end,
+			}),
+			sliderOf("Pole height", "Pole length in studs", {
+				min = 4, max = 40, step = 1, keywords = "reanim limb",
+				get = function() return LM.poleH end,
+				set = function(v) L.setPoleHeight(v) end,
+			}),
+			sliderOf("Head fly speed", "Studs per second", {
+				min = 5, max = 120, step = 1, keywords = "reanim limb",
+				get = function() return LM.flySpeed end,
+				set = function(v) L.setFlySpeed(v) end,
+			}),
+
+			{ type = "section", name = "Reset" },
+			{ type = "button", name = "Stop all", desc = "Turn everything off", keywords = "reanim", run = function() R.stopAll() UI.refresh() end },
+			{ type = "label", text = "Limbs: " .. table.concat(R.LIMBS, ", ") },
 		}
 	end,
 })
