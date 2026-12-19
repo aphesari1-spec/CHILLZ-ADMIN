@@ -9,15 +9,31 @@ local THICK = 4 -- tile thickness
 local REFRESH = 2 -- seconds between tile checks
 local RANGE = 1 -- tiles in each direction: a 3x3 grid around the player
 
+-- Looks for the floor. Invisible tiles keep CanCollide, so you still stand on them.
+local STYLES = {
+	Normal = { Material = Enum.Material.SmoothPlastic, Color = Color3.fromRGB(163, 162, 165), Transparency = 0 },
+	Glass = { Material = Enum.Material.Glass, Color = Color3.fromRGB(200, 225, 255), Transparency = 0.55 },
+	Invisible = { Material = Enum.Material.SmoothPlastic, Color = Color3.fromRGB(163, 162, 165), Transparency = 1 },
+}
+local STYLE_ORDER = { "Normal", "Glass", "Invisible" }
+
 local state = {
 	enabled = false,
 	folder = nil,
 	tiles = {},
 	top = nil, -- floor height the tiles sit on, measured once per character
 	gen = 0, -- bumped to stop an old loop
+	style = "Normal",
 }
 
 local M = {}
+
+local function applyStyle(tile)
+	local st = STYLES[state.style] or STYLES.Normal
+	tile.Material = st.Material
+	tile.Color = st.Color
+	tile.Transparency = st.Transparency
+end
 
 local function rootPart()
 	local char = LP.Character
@@ -53,8 +69,7 @@ local function spawnTiles(root)
 				tile.Size = Vector3.new(TILE, THICK, TILE)
 				tile.Anchored = true
 				tile.CanCollide = true
-				tile.Material = Enum.Material.SmoothPlastic
-				tile.Color = Color3.fromRGB(163, 162, 165)
+				applyStyle(tile)
 				-- Center the tile so its top face sits on the measured floor
 				tile.Position = Vector3.new((ix + 0.5) * TILE, state.top - THICK / 2, (iz + 0.5) * TILE)
 				tile.Parent = state.folder
@@ -123,6 +138,27 @@ end
 
 function M.get()
 	return state.enabled
+end
+
+function M.styleNames()
+	return table.clone(STYLE_ORDER)
+end
+
+function M.getStyle()
+	return state.style
+end
+
+-- Changes the look of tiles that already exist, as well as new ones.
+function M.setStyle(name)
+	if not STYLES[name] then
+		return
+	end
+	state.style = name
+	for _, tile in pairs(state.tiles) do
+		if tile.Parent then
+			applyStyle(tile)
+		end
+	end
 end
 
 ctx.onCleanup(stop)
