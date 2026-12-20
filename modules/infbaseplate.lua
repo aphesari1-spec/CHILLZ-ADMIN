@@ -133,6 +133,8 @@ function M.set(on)
 	else
 		stop()
 	end
+	ctx.cfg.infbaseplate = state.enabled
+	ctx.config.autosave()
 	return state.enabled
 end
 
@@ -154,11 +156,21 @@ function M.setStyle(name)
 		return
 	end
 	state.style = name
+	ctx.cfg.infbaseplateStyle = name
+	ctx.config.autosave()
 	for _, tile in pairs(state.tiles) do
 		if tile.Parent then
 			applyStyle(tile)
 		end
 	end
+end
+
+-- Restore the saved settings. Tiles start once the character exists (the loop waits for it).
+if STYLES[ctx.cfg.infbaseplateStyle] then
+	state.style = ctx.cfg.infbaseplateStyle
+end
+if ctx.cfg.infbaseplate then
+	task.spawn(start)
 end
 
 ctx.onCleanup(stop)
