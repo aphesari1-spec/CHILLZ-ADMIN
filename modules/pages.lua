@@ -36,140 +36,6 @@ local function sliderOf(name, desc, opts)
 	return opts
 end
 
--- Friends section inside the Players tab. Loads on demand with the Refresh friends button.
-local friendCache = { list = nil, presence = {}, loading = false, err = nil }
-
-local function loadFriends()
-	if friendCache.loading then
-		return
-	end
-	friendCache.loading = true
-	task.spawn(function()
-		local list, err = ctx.features.fetchFriends()
-		local ids = {}
-		for _, f in ipairs(list) do
-			ids[#ids + 1] = f.id
-		end
-		friendCache.presence = ctx.features.friendPresence(ids)
-		friendCache.list = list
-		friendCache.err = err
-		friendCache.loading = false
-		if UI.currentPage() == "players" and not UI.isSearching() then
-			UI.refresh()
-		end
-	end)
-end
-
-local PRESENCE_TEXT = { [0] = "Offline", [1] = "Online", [2] = "In game · tap to join", [3] = "In Studio" }
-
-local function friendItems()
-	local items = {
-		{ type = "section", name = "Friends" },
-		{
-			type = "button",
-			name = "Refresh friends",
-			desc = friendCache.loading and "Loading…" or (friendCache.list and (#friendCache.list .. " friends") or "Load your friend list"),
-			keywords = "friends refresh",
-			run = function()
-				loadFriends()
-				UI.refresh()
-			end,
-		},
-	}
-	if friendCache.err and not friendCache.list then
-		items[#items + 1] = { type = "label", text = "Could not load friends (" .. tostring(friendCache.err) .. ")." }
-		return items
-	end
-	if not friendCache.list then
-		return items
-	end
-	-- In-game friends first, then online, then the rest
-	local sorted = table.clone(friendCache.list)
-	local function rank(f)
-		local p = friendCache.presence[f.id]
-		local t = p and p.userPresenceType or 0
-		return t == 2 and 0 or (t == 1 and 1 or 2)
-	end
-	table.sort(sorted, function(a, b)
-		local ra, rb = rank(a), rank(b)
-		if ra ~= rb then
-			return ra < rb
-		end
-		return string.lower(a.displayName) < string.lower(b.displayName)
-	end)
-	for i = 1, math.min(#sorted, 40) do
-		local f = sorted[i]
-		local p = friendCache.presence[f.id]
-		local status = PRESENCE_TEXT[p and p.userPresenceType or 0] or "Offline"
-		items[#items + 1] = {
-			type = "button",
-			name = f.displayName,
-			desc = status,
-			keywords = "friend teleport join " .. f.name,
-			run = function()
-				ctx.features.joinFriend(friendCache.presence[f.id])
-			end,
-		}
-	end
-	return items
-end
-
-local function playerItemsBase()
-	local items = { { type = "section", name = "In server" } }
-	local others = {}
-	for _, plr in ipairs(Players:GetPlayers()) do
-		if plr ~= LP then
-			others[#others + 1] = plr
-		end
-	end
-	-- Optional extra entries (e.g. test bots from the test place): { Name, DisplayName, Character }
-	for _, extra in ipairs(ctx.extraPlayers or {}) do
-		others[#others + 1] = extra
-	end
-	table.sort(others, function(a, b)
-		return a.DisplayName:lower() < b.DisplayName:lower()
-	end)
-	for _, plr in ipairs(others) do
-		items[#items + 1] = {
-			type = "actions",
-			name = plr.DisplayName,
-			desc = "@" .. plr.Name,
-			keywords = "player teleport view spectate",
-			actions = {
-				{ text = "TP", run = function() ctx.features.gotoPlayer(plr) end },
-				{
-					-- Flips to "Stop" while this player is being viewed
-					text = function()
-						return ctx.features.isViewing(plr) and "Stop" or "View"
-					end,
-					active = function()
-						return ctx.features.isViewing(plr)
-					end,
-					run = function()
-						if ctx.features.isViewing(plr) then
-							ctx.features.viewPlayer(nil)
-						else
-							ctx.features.viewPlayer(plr)
-						end
-					end,
-				},
-			},
-		}
-	end
-	if #others == 0 then
-		items[#items + 1] = { type = "label", text = "No other players here." }
-	end
-	return items
-end
-
-local function playerItems()
-	local items = playerItemsBase()
-	for _, it in ipairs(friendItems()) do
-		items[#items + 1] = it
-	end
-	return items
-end
-
 local function themeNames()
 	local names = {}
 	for name in pairs(ctx.config.THEMES) do
@@ -183,40 +49,28 @@ UI.registerPage({
 	id = "home",
 	group = 1,
 	icon = "home",
-	title = "Home",
-	subtitle = "Quick actions",
+	title = "Commands",
+	subtitle = "Script features",
 	items = function()
 		return {
-			{ type = "section", name = "Toggles" },
+			{ type = "section", name = "Commands" },
 			toggleOf("Fly", "Fly where the camera looks", "fly", "flight"),
 			toggleOf("Noclip", "Walk through walls", "noclip", "collide clip"),
 			toggleOf("Infinite jump", "Jump again in mid-air", "infjump", "jump"),
-			{ type = "section", name = "Actions" },
-			{ type = "button", name = "Server hop", desc = "Join a different public server", keywords = "server", run = function() ctx.features.hop() end },
-			{ type = "button", name = "Rejoin", desc = "Reconnect to this server", keywords = "server reconnect", run = function() ctx.features.rejoin() end },
 			{
-				type = "button",
-				name = "Copy job ID",
-				desc = "Copy this server's id",
-				keywords = "jobid clipboard server",
-				run = function()
-					if setclipboard then
-						setclipboard(game.JobId)
-						ctx.notify("Server", "Job ID copied.", 2)
-					else
-						ctx.notify("Server", "setclipboard unavailable.", 2)
-					end
-				end,
+				type = "toggle",
+				name = "Click teleport",
+				desc = "PC: click to teleport. Mobile: equip the Click TP tool, then tap",
+				keywords = "tap mouse tool click teleport",
+				get = function() return ctx.S.clicktp end,
+				set = function(v) ctx.features.setClickTp(v) end,
 			},
 			{
 				type = "button",
-				name = "Save config",
-				desc = "Write settings to disk",
-				keywords = "settings",
-				run = function()
-					local ok = ctx.config.save()
-					ctx.notify("Config", ok and "Saved." or "writefile unavailable.", 2)
-				end,
+				name = "Rejoin",
+				desc = "Reconnect to this server",
+				keywords = "server reconnect rejoin",
+				run = function() ctx.features.rejoin() end,
 			},
 		}
 	end,
@@ -256,21 +110,117 @@ UI.registerPage({
 					UI.refresh()
 				end,
 			},
-			{ type = "section", name = "Abilities" },
-			toggleOf("Fly", "Fly where the camera looks", "fly", "flight"),
-			toggleOf("Noclip", "Walk through walls", "noclip", "collide clip"),
-			toggleOf("Infinite jump", "Jump again in mid-air", "infjump", "jump"),
-			{
-				type = "toggle",
-				name = "Click teleport",
-				desc = "Adds a Click TP tool: equip it, then tap",
-				keywords = "tap mouse tool",
-				get = function() return ctx.S.clicktp end,
-				set = function(v) ctx.features.setClickTp(v) end,
-			},
 		}
 	end,
 })
+
+
+-- Players tab: "All players" lists everyone in this server. "Friends" lists your friends, with
+-- the ones in this server at the top so you can TP or View them without searching for a name.
+local playersTab = "All players"
+
+-- Same TP / View row as the All players list
+local function playerRow(plr)
+	return {
+		type = "actions",
+		name = plr.DisplayName,
+		desc = "@" .. plr.Name,
+		keywords = "player teleport view spectate friend",
+		actions = {
+			{ text = "TP", run = function() ctx.features.gotoPlayer(plr) end },
+			{
+				text = function()
+					return ctx.features.isViewing(plr) and "Stop" or "View"
+				end,
+				active = function()
+					return ctx.features.isViewing(plr)
+				end,
+				run = function()
+					if ctx.features.isViewing(plr) then
+						ctx.features.viewPlayer(nil)
+					else
+						ctx.features.viewPlayer(plr)
+					end
+				end,
+			},
+		},
+	}
+end
+
+-- Friends tab: only your friends who are in this server, as the same rows as All players.
+-- Matched against the live player list, so someone who leaves drops off on the next refresh.
+-- Friends tab: your friends who are in this server, as the same rows as All players.
+-- Uses LocalPlayer:IsFriendsWith, so it needs no web request and follows the player list live.
+local function friendsTabItems()
+	local here = {}
+	for _, plr in ipairs(Players:GetPlayers()) do
+		if plr ~= LP then
+			local ok, isFriend = pcall(function()
+				return LP:IsFriendsWith(plr.UserId)
+			end)
+			if ok and isFriend then
+				here[#here + 1] = plr
+			end
+		end
+	end
+	table.sort(here, function(x, y)
+		return x.DisplayName:lower() < y.DisplayName:lower()
+	end)
+
+	local items = {}
+	for _, plr in ipairs(here) do
+		items[#items + 1] = playerRow(plr)
+	end
+	if #here == 0 then
+		items[#items + 1] = { type = "label", text = "No friends in this server." }
+	end
+	return items
+end
+
+local function playerItemsBase()
+	local items = { { type = "section", name = "In server" } }
+	local others = {}
+	for _, plr in ipairs(Players:GetPlayers()) do
+		if plr ~= LP then
+			others[#others + 1] = plr
+		end
+	end
+	-- Optional extra entries (e.g. test bots from the test place): { Name, DisplayName, Character }
+	for _, extra in ipairs(ctx.extraPlayers or {}) do
+		others[#others + 1] = extra
+	end
+	table.sort(others, function(a, b)
+		return a.DisplayName:lower() < b.DisplayName:lower()
+	end)
+	for _, plr in ipairs(others) do
+		items[#items + 1] = playerRow(plr)
+	end
+	if #others == 0 then
+		items[#items + 1] = { type = "label", text = "No other players here." }
+	end
+	return items
+end
+
+local function playersPageItems()
+	local items = {
+		{
+			type = "segmented",
+			options = { "All players", "Friends" },
+			get = function()
+				return playersTab
+			end,
+			set = function(v)
+				playersTab = v
+				UI.refresh()
+			end,
+		},
+	}
+	local body = playersTab == "Friends" and friendsTabItems() or playerItemsBase()
+	for _, it in ipairs(body) do
+		items[#items + 1] = it
+	end
+	return items
+end
 
 UI.registerPage({
 	id = "players",
@@ -278,7 +228,7 @@ UI.registerPage({
 	icon = "players",
 	title = "Players",
 	subtitle = "Teleport and spectate",
-	items = playerItems,
+	items = playersPageItems,
 })
 
 UI.registerPage({
@@ -367,7 +317,21 @@ local function serverItems()
 			end,
 		},
 	}
+	-- Refresh sits right under the sort tabs, so it never needs a scroll
 	local servers = serverState.servers
+	local count, totalPlayers = 0, 0
+	for _, srv in ipairs(servers or {}) do
+		count += 1
+		totalPlayers += srv.playing or 0
+	end
+	items[#items + 1] = {
+		type = "footer",
+		text = servers and string.format("%d servers · %d players · tap to refresh", count, totalPlayers) or "Loading servers… tap to refresh",
+		run = function()
+			loadServers(true)
+			UI.refresh()
+		end,
+	}
 	if not servers then
 		items[#items + 1] = { type = "label", text = "Loading servers…" }
 		return items
@@ -408,18 +372,6 @@ local function serverItems()
 	if #sorted == 0 then
 		items[#items + 1] = { type = "label", text = "No servers found." }
 	end
-	items[#items + 1] = { type = "section", name = "Refresh" }
-	items[#items + 1] = {
-		type = "button",
-		name = "Refresh server list",
-		desc = #sorted .. " servers listed",
-		keywords = "server refresh reload update",
-		glyph = "↻",
-		run = function()
-			loadServers(true)
-			UI.refresh()
-		end,
-	}
 	return items
 end
 
@@ -633,6 +585,18 @@ UI.registerPage({
 					UI.layout()
 					UI.refresh()
 					ctx.config.autosave()
+				end,
+			},
+			{ type = "section", name = "Click teleport" },
+			{
+				type = "button",
+				name = "Click TP key",
+				desc = "Current: " .. (ctx.cfg.clickKey or "none, plain click") .. " · PC only · tap to change",
+				keywords = "click teleport key bind keyboard modifier",
+				run = function()
+					ctx.features.captureClickKey(function()
+						UI.refresh()
+					end)
 				end,
 			},
 			{ type = "section", name = "Config" },
