@@ -188,10 +188,10 @@ ctx.bind(TeleportService.TeleportInitFailed, function(plr, result, message)
 end)
 
 -- Roblox shows its own "Teleport Failed" box after a failed teleport, and that box keeps the screen
--- locked until its Ok button is pressed. While a join is retrying, the script presses that Ok
--- through the executor's firesignal, waits a moment so Roblox handles the press, then turns off the
+-- locked until its Ok button is pressed. While a join is retrying, the script finds that box in
+-- CoreGui or PlayerGui, presses its Ok the way a tap would, waits a moment, then turns off the
 -- container so the dim and the box go away. The container is turned back on when the join ends.
--- Needs firesignal and the Ok button to be found by its text. Not verified on every executor.
+-- Each prompt sends a notification saying what was found and what was pressed.
 local CoreGui = game:GetService("CoreGui")
 local PROMPT_TEXTS = { "Teleport Failed", "Server is full" }
 local hiddenGuis = {}
@@ -212,49 +212,101 @@ local function isPromptText(obj)
 	return false
 end
 
--- The top-level object under CoreGui that holds this element
-local function topOf(obj)
+-- The top-level object under the root that holds this element
+local function topOf(obj, root)
 	local cur = obj
-	while cur and cur.Parent ~= CoreGui do
+	while cur and cur.Parent ~= root do
 		cur = cur.Parent
 	end
 	return cur
 end
 
--- Presses the box's own Ok, the way a tap would
-local function pressOk(top)
-	if not firesignal then
-		return false
+local function buttonText(btn)
+	if btn:IsA("TextButton") and btn.Text ~= "" then
+		return btn.Text
 	end
-	local pressed = false
-	for _, d in ipairs(top:GetDescendants()) do
-		if d:IsA("GuiButton") and (d.Text == "Ok" or d.Text == "OK") then
-			pcall(firesignal, d.MouseButton1Click)
-			pcall(firesignal, d.Activated)
-			pressed = true
+	for _, d in ipairs(btn:GetDescendants()) do
+		if d:IsA("TextLabel") and d.Text ~= "" then
+			return d.Text
 		end
 	end
-	return pressed
+	return ""
+end
+
+-- Fires the button's click the way a tap would. Returns the method used, or nil.
+local function clickButton(btn)
+	if firesignal then
+		local ok = pcall(firesignal, btn.MouseButton1Click)
+		if ok then
+			return "firesignal"
+		end
+	end
+	if getconnections then
+		local fired = false
+		for _, conn in ipairs(getconnections(btn.MouseButton1Click)) do
+			pcall(function()
+				conn:Fire()
+			end)
+			fired = true
+		end
+		if fired then
+			return "getconnections"
+		end
+	end
+	return nil
+end
+
+-- Presses every Ok button inside the box. Returns how many were found and how many were pressed.
+local function pressOk(top)
+	local found, pressed, method = 0, 0, nil
+	for _, d in ipairs(top:GetDescendants()) do
+		if d:IsA("GuiButton") then
+			local t = buttonText(d)
+			if t == "Ok" or t == "OK" then
+				found += 1
+				local m = clickButton(d)
+				if m then
+					pressed += 1
+					method = m
+				end
+			end
+		end
+	end
+	return found, pressed, method
 end
 
 local function hidePromptGuis()
 	local tops = {}
-	for _, d in ipairs(CoreGui:GetDescendants()) do
-		if isPromptText(d) then
-			local top = topOf(d)
-			-- Never switch off Roblox's main UI, only the prompt container
-			if top and top:IsA("ScreenGui") and top.Name ~= "RobloxGui" and top.Enabled and not tops[top] then
-				tops[top] = true
+	local roots = { CoreGui, LP:FindFirstChild("PlayerGui") }
+	for _, root in ipairs(roots) do
+		for _, d in ipairs(root:GetDescendants()) do
+			if isPromptText(d) then
+				local top = topOf(d, root)
+				-- Never switch off Roblox's main UI, only the prompt container
+				if top and top:IsA("ScreenGui") and top.Name ~= "RobloxGui" and top.Enabled and not tops[top] then
+					tops[top] = true
+				end
 			end
 		end
 	end
 	if next(tops) == nil then
 		return
 	end
-	-- Press Ok first, then give Roblox a moment to handle it before the container is turned off
+
+	local totalFound, totalPressed, method = 0, 0, nil
 	for top in pairs(tops) do
-		pressOk(top)
+		local f, p, m = pressOk(top)
+		totalFound += f
+		totalPressed += p
+		method = method or m
 	end
+	ctx.notify(
+		"Teleport box",
+		string.format("Ok buttons found: %d · pressed: %d%s", totalFound, totalPressed, method and (" (" .. method .. ")") or ""),
+		3
+	)
+
+	-- Give Roblox a moment to handle the press before the container is turned off
 	task.wait(0.25)
 	for top in pairs(tops) do
 		pcall(function()
