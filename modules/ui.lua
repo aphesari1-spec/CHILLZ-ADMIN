@@ -1137,10 +1137,17 @@ function UI.refresh()
 			words[#words + 1] = w
 		end
 		local n = 0
-		local onPlayers = current == "players"
+		-- Players and Servers search only their own list. Every other tab searches the commands,
+		-- and leaves out Players and Servers.
+		local isolated = current == "players" or current == "server"
 		for _, p in ipairs(pages) do
-			-- On the Players tab, search only that tab. Everywhere else, leave the Players tab out.
-			if p.id ~= "favorites" and ((p.id == "players") == onPlayers) then
+			local inScope
+			if isolated then
+				inScope = p.id == current
+			else
+				inScope = p.id ~= "players" and p.id ~= "server"
+			end
+			if p.id ~= "favorites" and inScope then
 				for _, def in ipairs(resolve(p)) do
 					if matches(def, p, words) then
 						n += 1
