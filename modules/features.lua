@@ -187,10 +187,11 @@ ctx.bind(TeleportService.TeleportInitFailed, function(plr, result, message)
 	end
 end)
 
--- Roblox's "Teleport Failed" box sits in CoreGui, and its dimmed backdrop sits in the same
--- ScreenGui. While a join is retrying we find that ScreenGui by its text and turn it off, so the
--- box and the dim both go away and taps reach the screen. It is turned back on when the join ends.
--- Best effort: the text match and ScreenGui layout are not verified on every executor.
+-- Roblox shows its own "Teleport Failed" box after a failed teleport, and that box keeps the screen
+-- locked until its Ok button is pressed. While a join is retrying, the script presses that Ok
+-- through the executor's firesignal, waits a moment so Roblox handles the press, then turns off the
+-- container so the dim and the box go away. The container is turned back on when the join ends.
+-- Needs firesignal and the Ok button to be found by its text. Not verified on every executor.
 local CoreGui = game:GetService("CoreGui")
 local PROMPT_TEXTS = { "Teleport Failed", "Server is full" }
 local hiddenGuis = {}
@@ -220,32 +221,46 @@ local function topOf(obj)
 	return cur
 end
 
--- Presses the box's own Ok so Roblox clears its teleport state. Needs the executor's firesignal.
+-- Presses the box's own Ok, the way a tap would
 local function pressOk(top)
 	if not firesignal then
-		return
+		return false
 	end
+	local pressed = false
 	for _, d in ipairs(top:GetDescendants()) do
-		if d:IsA("TextButton") and (d.Text == "Ok" or d.Text == "OK") then
+		if d:IsA("GuiButton") and (d.Text == "Ok" or d.Text == "OK") then
 			pcall(firesignal, d.MouseButton1Click)
 			pcall(firesignal, d.Activated)
+			pressed = true
 		end
 	end
+	return pressed
 end
 
 local function hidePromptGuis()
+	local tops = {}
 	for _, d in ipairs(CoreGui:GetDescendants()) do
 		if isPromptText(d) then
 			local top = topOf(d)
 			-- Never switch off Roblox's main UI, only the prompt container
-			if top and top:IsA("ScreenGui") and top.Name ~= "RobloxGui" and top.Enabled then
-				pressOk(top)
-				pcall(function()
-					top.Enabled = false
-				end)
-				hiddenGuis[top] = true
+			if top and top:IsA("ScreenGui") and top.Name ~= "RobloxGui" and top.Enabled and not tops[top] then
+				tops[top] = true
 			end
 		end
+	end
+	if next(tops) == nil then
+		return
+	end
+	-- Press Ok first, then give Roblox a moment to handle it before the container is turned off
+	for top in pairs(tops) do
+		pressOk(top)
+	end
+	task.wait(0.25)
+	for top in pairs(tops) do
+		pcall(function()
+			top.Enabled = false
+		end)
+		hiddenGuis[top] = true
 	end
 end
 
