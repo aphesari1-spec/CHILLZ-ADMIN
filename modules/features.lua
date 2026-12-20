@@ -571,25 +571,105 @@ local function giveClickTool()
 	clickTool = tool
 end
 
+-- PC (mouse and keyboard) teleports on left click. Phones and tablets get the Click TP tool.
+local UserInputService = game:GetService("UserInputService")
+local function isPC()
+	return UserInputService.MouseEnabled and UserInputService.KeyboardEnabled
+end
+
+local pcClickConn
+local function startPcClick()
+	if pcClickConn then
+		return
+	end
+	pcClickConn = UserInputService.InputBegan:Connect(function(input, gameProcessed)
+		if gameProcessed or not S.clicktp then
+			return
+		end
+		if input.UserInputType ~= Enum.UserInputType.MouseButton1 then
+			return
+		end
+		-- If a modifier key is saved, it must be held while clicking
+		if ctx.cfg.clickKey then
+			local kc = Enum.KeyCode[ctx.cfg.clickKey]
+			if kc and not UserInputService:IsKeyDown(kc) then
+				return
+			end
+		end
+		local root = getRoot()
+		local hit = mouse.Hit
+		if root and hit then
+			root.CFrame = CFrame.new(hit.Position + Vector3.new(0, 3, 0))
+		end
+	end)
+end
+
+local function stopPcClick()
+	if pcClickConn then
+		pcClickConn:Disconnect()
+		pcClickConn = nil
+	end
+end
+
+-- Asks for one keyboard key and saves it as the Click TP modifier. Esc clears it.
+local function captureClickKey(onDone)
+	ctx.notify("Click TP", "Press a key on your keyboard. Esc clears it.", 3)
+	local conn
+	conn = UserInputService.InputBegan:Connect(function(input)
+		if input.UserInputType ~= Enum.UserInputType.Keyboard then
+			return
+		end
+		conn:Disconnect()
+		if input.KeyCode == Enum.KeyCode.Escape then
+			ctx.cfg.clickKey = nil
+		else
+			ctx.cfg.clickKey = input.KeyCode.Name
+		end
+		ctx.config.autosave()
+		if ctx.cfg.clickKey then
+			ctx.notify("Click TP", "Hold " .. ctx.cfg.clickKey .. " and click to teleport.", 3)
+		else
+			ctx.notify("Click TP", "Key cleared. A plain click teleports.", 3)
+		end
+		if onDone then
+			onDone()
+		end
+	end)
+end
+
 local function setClickTp(on)
 	S.clicktp = on
 	ctx.cfg.clicktp = on
 	ctx.config.autosave()
-	if on then
+	if on and isPC() then
+		removeClickTool()
+		startPcClick()
+		ctx.notify("Click TP", "Click anywhere to teleport.", 3)
+	elseif on then
+		stopPcClick()
 		giveClickTool()
 		ctx.notify("Click TP", "Tool added to your backpack. Equip it, then tap.", 3)
 	else
+		stopPcClick()
 		removeClickTool()
 	end
 end
 
 ctx.bind(LP.CharacterAdded, function()
-	if S.clicktp then
+	if S.clicktp and not isPC() then
 		task.wait(0.5)
 		giveClickTool()
 	end
 end)
-ctx.onCleanup(removeClickTool)
+ctx.onCleanup(function()
+	stopPcClick()
+	removeClickTool()
+end)
+
+-- Turn PC click-to-teleport back on after a restart, if it was saved as on
+if S.clicktp and isPC() then
+	startPcClick()
+end
 
 -- Main loop for persistent humanoid / noclip state
 ctx.bind(RunService.Stepped, function()
@@ -719,6 +799,7 @@ local Features = {
 	hop = hop,
 	isViewing = isViewing,
 	setClickTp = setClickTp,
+	captureClickKey = captureClickKey,
 	setFly = setFly,
 	setNoclip = setNoclip,
 	setInfJump = setInfJump,
