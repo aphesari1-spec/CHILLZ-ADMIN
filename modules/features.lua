@@ -275,6 +275,21 @@ local function pressOk(top)
 	return found, pressed, method
 end
 
+-- Diagnostic: finds full-screen, visible, tappable frames that could still be catching taps
+local function scanBlockers()
+	local screen = workspace.CurrentCamera and workspace.CurrentCamera.ViewportSize or Vector2.new(1, 1)
+	local names = {}
+	local roots = { CoreGui, LP:FindFirstChild("PlayerGui") }
+	for _, root in ipairs(roots) do
+		for _, d in ipairs(root:GetDescendants()) do
+			if d:IsA("GuiObject") and d.Visible and d.Active and d.AbsoluteSize.X >= screen.X * 0.9 and d.AbsoluteSize.Y >= screen.Y * 0.9 then
+				table.insert(names, d.ClassName .. ":" .. d.Name)
+			end
+		end
+	end
+	ctx.notify("Blockers", #names == 0 and "No full-screen tappable frames left." or (#names .. " found: " .. table.concat(names, ", ", 1, math.min(#names, 3))), 4)
+end
+
 local function hidePromptGuis()
 	local tops = {}
 	local roots = { CoreGui, LP:FindFirstChild("PlayerGui") }
@@ -314,6 +329,7 @@ local function hidePromptGuis()
 		end)
 		hiddenGuis[top] = true
 	end
+	scanBlockers()
 end
 
 local function restorePromptGuis()
