@@ -275,19 +275,45 @@ local function pressOk(top)
 	return found, pressed, method
 end
 
--- Diagnostic: finds full-screen, visible, tappable frames that could still be catching taps
+-- Diagnostic: finds full-screen, visible, tappable frames and lighting effects that could still be
+-- covering the screen. Errors are reported instead of silently stopping the scan.
 local function scanBlockers()
-	local screen = workspace.CurrentCamera and workspace.CurrentCamera.ViewportSize or Vector2.new(1, 1)
-	local names = {}
-	local roots = { CoreGui, LP:FindFirstChild("PlayerGui") }
-	for _, root in ipairs(roots) do
-		for _, d in ipairs(root:GetDescendants()) do
-			if d:IsA("GuiObject") and d.Visible and d.Active and d.AbsoluteSize.X >= screen.X * 0.9 and d.AbsoluteSize.Y >= screen.Y * 0.9 then
-				table.insert(names, d.ClassName .. ":" .. d.Name)
+	local ok, err = pcall(function()
+		local cam = workspace.CurrentCamera
+		local screen = cam and cam.ViewportSize or Vector2.new(1, 1)
+		local frames, effects = {}, {}
+		local roots = { CoreGui, LP:FindFirstChild("PlayerGui") }
+		for _, root in ipairs(roots) do
+			if root then
+				for _, d in ipairs(root:GetDescendants()) do
+					if d:IsA("GuiObject") and d.Visible and d.Active and d.AbsoluteSize.X >= screen.X * 0.9 and d.AbsoluteSize.Y >= screen.Y * 0.9 then
+						table.insert(frames, d.ClassName .. ":" .. d.Name)
+					end
+				end
 			end
 		end
+		local lighting = game:GetService("Lighting")
+		for _, parent in ipairs({ lighting, cam }) do
+			if parent then
+				for _, e in ipairs(parent:GetChildren()) do
+					if (e:IsA("BlurEffect") or e:IsA("ColorCorrectionEffect") or e:IsA("DepthOfFieldEffect")) and e.Enabled then
+						table.insert(effects, e.ClassName .. ":" .. e.Name)
+					end
+				end
+			end
+		end
+		local parts = {}
+		if #frames > 0 then
+			table.insert(parts, #frames .. " tappable frame(s): " .. table.concat(frames, ", ", 1, math.min(#frames, 3)))
+		end
+		if #effects > 0 then
+			table.insert(parts, #effects .. " effect(s): " .. table.concat(effects, ", ", 1, math.min(#effects, 3)))
+		end
+		ctx.notify("Blockers", #parts == 0 and "Nothing covering the screen." or table.concat(parts, " · "), 4)
+	end)
+	if not ok then
+		ctx.notify("Blockers", "scan error: " .. tostring(err), 4)
 	end
-	ctx.notify("Blockers", #names == 0 and "No full-screen tappable frames left." or (#names .. " found: " .. table.concat(names, ", ", 1, math.min(#names, 3))), 4)
 end
 
 local function hidePromptGuis()
