@@ -149,8 +149,8 @@ end
 -- Join with automatic retries. Keeps trying the same server until Roblox accepts the teleport,
 -- which is when a full server stops failing. The status bubble shows the retry count.
 local TeleportService = game:GetService("TeleportService")
-local RETRY_DELAY = 0.5 -- seconds to wait after a failed attempt before the next one
-local ATTEMPT_WAIT = 4 -- seconds to wait for an attempt to fail before trying again anyway
+local RETRY_DELAY = 1.5 -- seconds to wait after a failed attempt before the next one
+local ATTEMPT_WAIT = 25 -- longest wait for one attempt to report a failure; a slow success is not re-sent before this
 local join = {
 	gen = 0, -- bumped to stop an old retry loop
 	active = false,
@@ -220,12 +220,26 @@ local function topOf(obj)
 	return cur
 end
 
+-- Presses the box's own Ok so Roblox clears its teleport state. Needs the executor's firesignal.
+local function pressOk(top)
+	if not firesignal then
+		return
+	end
+	for _, d in ipairs(top:GetDescendants()) do
+		if d:IsA("TextButton") and (d.Text == "Ok" or d.Text == "OK") then
+			pcall(firesignal, d.MouseButton1Click)
+			pcall(firesignal, d.Activated)
+		end
+	end
+end
+
 local function hidePromptGuis()
 	for _, d in ipairs(CoreGui:GetDescendants()) do
 		if isPromptText(d) then
 			local top = topOf(d)
 			-- Never switch off Roblox's main UI, only the prompt container
 			if top and top:IsA("ScreenGui") and top.Name ~= "RobloxGui" and top.Enabled then
+				pressOk(top)
 				pcall(function()
 					top.Enabled = false
 				end)
