@@ -355,7 +355,24 @@ local function hidePromptGuis()
 		end)
 		hiddenGuis[top] = true
 	end
+	disableModals()
 	scanBlockers()
+end
+
+-- Roblox's full-screen invisible "Modal" button catches every tap while one of its prompts is
+-- open. Its state is remembered here so it can be put back when the join ends.
+local modalSaved = {}
+
+local function disableModals()
+	for _, d in ipairs(CoreGui:GetDescendants()) do
+		if d:IsA("GuiButton") and d.Name == "Modal" and (d.Active or d.Visible) and not modalSaved[d] then
+			modalSaved[d] = { Active = d.Active, Visible = d.Visible }
+			pcall(function()
+				d.Active = false
+				d.Visible = false
+			end)
+		end
+	end
 end
 
 local function restorePromptGuis()
@@ -365,13 +382,20 @@ local function restorePromptGuis()
 		end)
 	end
 	hiddenGuis = {}
+	for btn, saved in pairs(modalSaved) do
+		pcall(function()
+			btn.Active = saved.Active
+			btn.Visible = saved.Visible
+		end)
+	end
+	modalSaved = {}
 end
 
 task.spawn(function()
 	while promptRunning do
 		if join.active then
 			hidePromptGuis()
-		elseif next(hiddenGuis) ~= nil then
+		elseif next(hiddenGuis) ~= nil or next(modalSaved) ~= nil then
 			restorePromptGuis()
 		end
 		task.wait(0.3)
