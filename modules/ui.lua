@@ -285,7 +285,7 @@ end
 ----------------------------------------------------------------------
 local NAV_W = 32
 local TAB_H_MAX = 44
-local TAB_H_MIN = 16
+local TAB_H_MIN = 12 -- low enough that clamping never overrides the no-scroll fit math below
 local tabH = TAB_H_MAX
 local NAV_PAD = 4 -- space above the first row / below the last row
 local NAV_DIVIDER_GAP = 6 -- extra vertical space a group divider takes
@@ -1044,6 +1044,56 @@ function builders.label(def, sub, order, idx)
 		TextTruncate = Enum.TextTruncate.AtEnd,
 	})
 	UI.themed(t, { TextColor3 = "subtext" })
+end
+
+-- Free-text row: a title/desc plus an inline TextBox, committing on FocusLost. An optional
+-- buttonText/buttonRun pair adds an action button beside the field (e.g. "Wear", "Play").
+function builders.input(def, sub, order, idx)
+	local hasButton = def.buttonText ~= nil
+	local holder, row = makeRow(sub ~= "" and 92 or 84, order, idx)
+	titleBlock(row, def, sub, 16)
+	local fieldY = sub ~= "" and 50 or 34
+	local box = UI.new("TextBox", {
+		Position = UDim2.new(0, 12, 0, fieldY),
+		Size = UDim2.new(1, (hasButton and -96 or -24), 0, 34),
+		Text = tostring((def.get and def.get()) or ""),
+		PlaceholderText = def.placeholder or "",
+		ClearTextOnFocus = false,
+		Font = Enum.Font.GothamMedium,
+		TextSize = 14,
+		TextXAlignment = Enum.TextXAlignment.Left,
+		BorderSizePixel = 0,
+		Parent = row,
+	})
+	UI.themed(box, { BackgroundColor3 = "border", TextColor3 = "text", PlaceholderColor3 = "subtext" })
+	UI.corner(box, 9)
+	UI.pad(box, 0, 0, 0, 10, 10)
+	track(box, box.FocusLost, function()
+		if def.set then
+			def.set(box.Text)
+		end
+	end)
+	if hasButton then
+		local btn = UI.new("TextButton", {
+			AnchorPoint = Vector2.new(1, 0),
+			Position = UDim2.new(1, -12, 0, fieldY),
+			Size = UDim2.fromOffset(72, 34),
+			Font = Enum.Font.GothamBold,
+			TextSize = 13,
+			Text = def.buttonText,
+			TextColor3 = Color3.new(1, 1, 1),
+			AutoButtonColor = false,
+			BorderSizePixel = 0,
+			Parent = row,
+		})
+		UI.themed(btn, { BackgroundColor3 = "accent" })
+		UI.corner(btn, 9)
+		onTap(btn, function()
+			if def.buttonRun then
+				def.buttonRun(box.Text)
+			end
+		end)
+	end
 end
 
 function builders.section(def, sub, order)

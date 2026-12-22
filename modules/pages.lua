@@ -436,105 +436,485 @@ UI.registerPage({
 	end,
 })
 
+-- Reanimate: clones your character, leaving your real body as a posable puppet you drive
+-- around normally while it ragdolls/flies/stretches, mimics a friend, or plays a recording.
+local function otherPlayers()
+	local list = {}
+	for _, plr in ipairs(Players:GetPlayers()) do
+		if plr ~= LP then
+			list[#list + 1] = plr
+		end
+	end
+	table.sort(list, function(a, b) return a.DisplayName:lower() < b.DisplayName:lower() end)
+	return list
+end
+
+local function playerChoiceNames(includeNone)
+	local names = {}
+	if includeNone then names[#names + 1] = "None" end
+	for _, plr in ipairs(otherPlayers()) do
+		names[#names + 1] = plr.DisplayName
+	end
+	return names
+end
+
+local function findOtherPlayer(displayName)
+	for _, plr in ipairs(otherPlayers()) do
+		if plr.DisplayName == displayName then return plr end
+	end
+	return nil
+end
+
+-- Loads a previously-saved recording's keyframe table from disk (K.save only returns metadata).
+local function loadRecordingData(rec)
+	if not (type(readfile) == "function" and type(isfile) == "function" and isfile(rec.path)) then
+		return nil
+	end
+	local ok, src = pcall(readfile, rec.path)
+	if not ok or type(src) ~= "string" then return nil end
+	local fn, err = loadstring(src)
+	if not fn then return nil end
+	local ok2, data = pcall(fn)
+	if not ok2 or type(data) ~= "table" then return nil end
+	return data
+end
+
+local reanimPageState = {
+	animUrl = "",
+	animPaused = false,
+	animSpeed = 1,
+	flySpeed = 40,
+	legLength = 2.5,
+	spiderHeight = 0.4,
+	spiderSpan = 1,
+	pairLead = 0.35,
+	recording = { session = nil, targetName = "Me", clipName = "" },
+}
+
 UI.registerPage({
 	id = "reanim",
 	group = 4,
 	icon = "figure",
 	title = "Reanimate",
-	subtitle = "Record, replay and limb control",
+	subtitle = "Puppet, fly, stretch, mimic and record",
 	items = function()
 		local R = ctx.reanim
-		local RE, LM, L, st = R.RE, R.LM, R.limbs, R.state
+		local K = ctx.reanimKeyframes
+		local S = reanimPageState
 
-		-- State changes in reanim can flip other rows (e.g. Stretch turns Limb mode on), so redraw after.
 		local function redraw()
 			task.defer(function()
 				if UI.currentPage() == "reanim" and not UI.isSearching() then UI.refresh() end
 			end)
 		end
-		local function flag(name, desc, key)
+
+		local function flyGroup(groupName, label, desc, parts)
 			return {
 				type = "toggle",
-				name = name,
+				name = label,
 				desc = desc,
-				keywords = "reanim animation",
-				get = function() return RE[key] end,
+				keywords = "reanim fly " .. groupName,
+				get = function()
+					local active = _G._nv_reanimFlyParts
+					return active ~= nil and active[groupName] == true
+				end,
 				set = function(v)
-					RE[key] = v
-					if key == "recording" and not v then redraw() end -- show the saved clip length
+					local active = _G._nv_reanimFlyParts or {}
+					active[groupName] = v or nil
+					_G._nv_reanimFlyParts = active
+					local any = next(active) ~= nil
+					R.trick_fly(any, active, S.flySpeed)
+					redraw()
 				end,
 			}
 		end
-		local function limbToggle(name, desc, get, set)
-			return {
+
+		local function attachRow(limb, label) return {
+			type = "choice",
+			name = label .. " attach",
+			desc = "Tether this limb to a nearby player's torso",
+			keywords = "reanim attach tether " .. limb,
+			options = playerChoiceNames(true),
+			get = function()
+				local plr = R.trick_attached(limb)
+				return plr and plr.DisplayName or "None"
+			end,
+			set = function(choice)
+				local plr = choice ~= "None" and findOtherPlayer(choice) or nil
+				local ok, err = R.trick_attach(limb, plr)
+				if not ok and err then ctx.notify("Reanimate", tostring(err), 3) end
+				redraw()
+			end,
+		} end
+
+		local recState = S.recording
+
+		local items = {
+			{ type = "section", name = "Reanimate" },
+			{
 				type = "toggle",
-				name = name,
-				desc = desc,
-				keywords = "reanim limb",
-				get = get,
-				set = function(v) set(v) redraw() end,
-			}
-		end
-		local function lmOpt(name, desc, key)
-			return limbToggle(name, desc, function() return LM[key] end, function(v) L.setOption(key, v) end)
-		end
-		local function limbSel(name, key)
-			return limbToggle(name, "Include in stretch and pole", function() return LM.limbs[key] end, function(v) L.setLimb(key, v) end)
-		end
+				name = "Reanimate",
+				desc = "Puppet your real body while you drive a clone",
+				keywords = "reanim ragdoll puppet",
+				get = function() return R.is_reanimated() end,
+				set = function(v)
+					local err = R.reanimate(v)
+					if type(err) == "string" then
+						ctx.notify("Reanimate", err, 3)
+					end
+					redraw()
+				end,
+			},
+			{
+				type = "toggle",
+				name = "Noclip",
+				desc = "Walk your puppet through walls while reanimated",
+				keywords = "reanim noclip collide",
+				get = function() return R.get_noclip() end,
+				set = function(v) R.set_noclip(v) end,
+			},
+			{
+				type = "choice",
+				name = "Blend style",
+				desc = "Smooths transitions into animations and mimicked poses",
+				keywords = "reanim blend smooth",
+				options = { "None", "smooth", "snappy", "floaty" },
+				get = function() return R.get_blend() or "None" end,
+				set = function(v) R.set_blend(v ~= "None" and v or nil) end,
+			},
+			{ type = "button", name = "Clear all tricks", desc = "Turn off every trick below", keywords = "reanim reset", run = function() R.trick_clear() redraw() end },
 
-		local clip = R.getRecording()
-		return {
-			{ type = "section", name = "Recording" },
-			flag("Active", "Sync joints every frame", "active"),
-			flag("Recording", "Capture your R15 movement (up to 2 min)", "recording"),
-			flag("Playing", clip and ("Loop saved clip (%.1fs)"):format(clip.duration) or "Record something first", "playing"),
-			sliderOf("Playback speed", "How fast the clip replays", {
-				min = 0.1, max = 3, step = 0.1, keywords = "reanim animation",
+			{ type = "section", name = "Animation" },
+			{
+				type = "input",
+				name = "Play animation from URL",
+				desc = R.is_animation_playing() and "Playing — tap Play again to stop" or "Pastebin/raw link to a keyframe script",
+				keywords = "reanim animation url play",
+				placeholder = "https://...",
+				buttonText = R.is_animation_playing() and "Stop" or "Play",
+				get = function() return S.animUrl end,
+				set = function(v) S.animUrl = v end,
+				buttonRun = function(url)
+					S.animUrl = url
+					if R.is_animation_playing() then
+						R.stop_animation()
+					elseif url ~= "" then
+						local err = R.play_animation(url, S.animSpeed)
+						if err then ctx.notify("Reanimate", tostring(err), 3) end
+					end
+					redraw()
+				end,
+			},
+			{
+				type = "toggle",
+				name = "Pause animation",
+				desc = "Hold the current frame",
+				keywords = "reanim animation pause",
+				get = function() return S.animPaused end,
+				set = function(v)
+					S.animPaused = v
+					R.set_animation_paused(v)
+				end,
+			},
+			sliderOf("Animation speed", "Playback rate", {
+				min = 0.1, max = 3, step = 0.1, keywords = "reanim animation speed",
 				format = function(v) return ("%.1fx"):format(v) end,
-				get = function() return st.speed end,
-				set = function(v) R.setSpeed(v) end,
-			}),
-			{ type = "button", name = "Clear recording", desc = "Delete the saved clip", keywords = "reanim animation", run = function() R.clearRecording() UI.refresh() end },
-
-			{ type = "section", name = "Limb mode" },
-			limbToggle("Limb mode", "Master switch for limb control", function() return LM.on end, function(v) L.setLimbMode(v) end),
-			limbSel("Right arm", "ra"),
-			limbSel("Left arm", "la"),
-			limbSel("Right leg", "rl"),
-			limbSel("Left leg", "ll"),
-			limbToggle("Stretch to aim", "Limbs reach toward your aim (key X)", function() return LM.stretch end, function(v) L.setStretch(v) end),
-			limbToggle("Point without stretching", "Aim limbs at natural length", function() return LM.point end, function(v) L.setPoint(v) end),
-			limbToggle("Pole", "Stack the selected limbs into a pole", function() return LM.pole end, function(v) L.setPole(v) end),
-			{ type = "button", name = "Place pole in front of me", desc = "Move the pole base here", keywords = "reanim limb", run = function() L.placePoleHere() end },
-			{ type = "button", name = "Reset pole", desc = "Turn pole off and clear its base", keywords = "reanim limb", run = function() L.clearPole() UI.refresh() end },
-			limbToggle("Head follows aim", "Head turns toward your aim", function() return LM.headLook end, function(v) L.setHeadLook(v) end),
-			limbToggle("Fly with head", "Move the head freely (E/Q up and down)", function() return LM.headFly end, function(v) L.setHeadFly(v) end),
-
-			{ type = "section", name = "Aim" },
-			lmOpt("Follow finger", "Aim tracks your touch (mobile)", "follow"),
-			lmOpt("Click / tap to aim", "Aim locks where you click or tap", "clickAim"),
-			lmOpt("Infinite range", "No reach limit", "infinite"),
-			lmOpt("Ignore thumbstick area", "Joystick touches don't aim", "ignoreCtrl"),
-			lmOpt("Accept UI-blocked touches", "Touches on buttons can aim too", "acceptBlocked"),
-			sliderOf("Max reach", "Stretch distance in studs", {
-				min = 10, max = 150, step = 1, keywords = "reanim limb",
-				get = function() return LM.reach end,
-				set = function(v) L.setReach(v) end,
-			}),
-			sliderOf("Pole height", "Pole length in studs", {
-				min = 4, max = 40, step = 1, keywords = "reanim limb",
-				get = function() return LM.poleH end,
-				set = function(v) L.setPoleHeight(v) end,
-			}),
-			sliderOf("Head fly speed", "Studs per second", {
-				min = 5, max = 120, step = 1, keywords = "reanim limb",
-				get = function() return LM.flySpeed end,
-				set = function(v) L.setFlySpeed(v) end,
+				get = function() return S.animSpeed end,
+				set = function(v)
+					S.animSpeed = v
+					R.set_animation_speed(v)
+				end,
 			}),
 
-			{ type = "section", name = "Reset" },
-			{ type = "button", name = "Stop all", desc = "Turn everything off", keywords = "reanim", run = function() R.stopAll() UI.refresh() end },
-			{ type = "label", text = "Limbs: " .. table.concat(R.LIMBS, ", ") },
+			{ type = "section", name = "Fly" },
+			flyGroup("head", "Fly (head)", "Lead with your head, free-floating", {}),
+			flyGroup("torso", "Fly (torso)", "Carry your whole upper body", {}),
+			sliderOf("Fly speed", "Studs per second", {
+				min = 5, max = 150, step = 5, keywords = "reanim fly speed",
+				get = function() return S.flySpeed end,
+				set = function(v)
+					S.flySpeed = v
+					R.trick_fly_speed(v)
+				end,
+			}),
+
+			{ type = "section", name = "Arm poles" },
+			{
+				type = "toggle",
+				name = "Arm poles",
+				desc = "Stretch both arms into long poles",
+				keywords = "reanim pole arm stretch",
+				get = function() return R.are_arms_poles() end,
+				set = function(v) R.set_arm_poles(v, 40) end,
+			},
+
+			{ type = "section", name = "Body tricks" },
+			{
+				type = "toggle",
+				name = "Head follows camera",
+				desc = "Head turns to face where you look",
+				keywords = "reanim head look",
+				get = function() return _G._nv_reanimHeadOn == true end,
+				set = function(v)
+					_G._nv_reanimHeadOn = v
+					R.trick_head(v, "camera", false)
+				end,
+			},
+			{
+				type = "toggle",
+				name = "Torso follows camera",
+				desc = "Lean and turn your torso with the camera",
+				keywords = "reanim torso lean",
+				get = function() return _G._nv_reanimTorsoOn == true end,
+				set = function(v)
+					_G._nv_reanimTorsoOn = v
+					R.trick_torso(v, 1, false)
+				end,
+			},
+			{
+				type = "toggle",
+				name = "Stretch legs",
+				desc = "Grow your legs taller",
+				keywords = "reanim legs stretch stilts",
+				get = function() return _G._nv_reanimLegsOn == true end,
+				set = function(v)
+					_G._nv_reanimLegsOn = v
+					local ok, err = R.trick_legs(v, false, S.legLength)
+					if not ok and err then ctx.notify("Reanimate", tostring(err), 3) end
+					redraw()
+				end,
+			},
+			sliderOf("Leg length", "Stretch multiplier", {
+				min = 1.2, max = 8, step = 0.1, keywords = "reanim legs",
+				format = function(v) return ("%.1fx"):format(v) end,
+				get = function() return S.legLength end,
+				set = function(v)
+					S.legLength = v
+					R.trick_legs(_G._nv_reanimLegsOn == true, false, v)
+				end,
+			}),
+			{
+				type = "toggle",
+				name = "Spider legs",
+				desc = "Walk on four stretched, ground-seeking legs",
+				keywords = "reanim spider legs",
+				get = function() return _G._nv_reanimSpiderOn == true end,
+				set = function(v)
+					_G._nv_reanimSpiderOn = v
+					local ok, err = R.trick_spider(v, S.spiderHeight, S.spiderSpan)
+					if not ok and err then ctx.notify("Reanimate", tostring(err), 3) end
+					redraw()
+				end,
+			},
+			sliderOf("Spider span", "How far the legs plant", {
+				min = 1, max = 25, step = 0.5, keywords = "reanim spider",
+				get = function() return S.spiderSpan end,
+				set = function(v)
+					S.spiderSpan = v
+					R.trick_spider(_G._nv_reanimSpiderOn == true, S.spiderHeight, v)
+				end,
+			}),
+
+			{ type = "section", name = "Attach a limb to a player" },
+			attachRow("leftArm", "Left arm"),
+			attachRow("rightArm", "Right arm"),
+			attachRow("leftLeg", "Left leg"),
+			attachRow("rightLeg", "Right leg"),
+
+			{ type = "section", name = "Mimic" },
+			{
+				type = "choice",
+				name = "Mimic a player",
+				desc = "Copies their live pose onto your puppet",
+				keywords = "reanim mimic copy",
+				options = playerChoiceNames(true),
+				get = function()
+					local plr = R.mimic_active() and R.mimic_target()
+					return plr and plr.DisplayName or "None"
+				end,
+				set = function(choice)
+					if choice == "None" then
+						R.mimic_stop()
+					else
+						local plr = findOtherPlayer(choice)
+						local ok, err = R.mimic_start(plr)
+						if not ok and err then ctx.notify("Reanimate", tostring(err), 3) end
+					end
+					redraw()
+				end,
+			},
+
+			{ type = "section", name = "Pair with a friend" },
+			{ type = "label", text = "Both of you run Reanimate. One hosts, the other taps Follow." },
+			{
+				type = "toggle",
+				name = "Host for a friend",
+				desc = "Let a nearby friend's Reanimate lead your puppet",
+				keywords = "reanim pair host",
+				get = function() return R.pair_hosting() end,
+				set = function(v) R.pair_host(v, S.pairLead) end,
+			},
+			sliderOf("Pair lead time", "How far ahead the host leads", {
+				min = 0.05, max = 2, step = 0.05, keywords = "reanim pair",
+				format = function(v) return ("%.2fs"):format(v) end,
+				get = function() return S.pairLead end,
+				set = function(v)
+					S.pairLead = v
+					if R.pair_hosting() then R.pair_host(true, v) end
+				end,
+			}),
+			{ type = "button", name = "Follow", desc = "Latch onto a friend who is hosting", keywords = "reanim pair follow", run = function() R.pair_follow() end },
+
+			{ type = "section", name = "Recordings" },
+			{
+				type = "choice",
+				name = "Record",
+				desc = recState.session and "Recording… tap Stop when done" or "Pick who to record, then Start",
+				keywords = "reanim record keyframe clip",
+				options = playerChoiceNames(false),
+				get = function() return recState.targetName end,
+				set = function(choice) recState.targetName = choice end,
+			},
+			{
+				type = "button",
+				name = recState.session and "Stop recording" or "Start recording",
+				desc = recState.session and "Captures up to 60 seconds" or ("Target: " .. recState.targetName),
+				keywords = "reanim record",
+				run = function()
+					if recState.session then
+						recState.session.stop()
+						local built, err = recState.session.build()
+						recState.session = nil
+						if built then
+							recState.pending = built
+							recState.clipName = recState.targetName .. " clip"
+						else
+							ctx.notify("Reanimate", tostring(err or "Recording failed."), 3)
+						end
+					else
+						local plr = recState.targetName == "Me" and LP or findOtherPlayer(recState.targetName)
+						local session, err = K.start(plr)
+						if session then
+							recState.session = session
+							recState.pending = nil
+						else
+							ctx.notify("Reanimate", tostring(err or "Could not start recording."), 3)
+						end
+					end
+					redraw()
+				end,
+			},
+		}
+
+		if recState.pending then
+			local kfs = recState.pending
+			items[#items + 1] = {
+				type = "input",
+				name = "Save recording as",
+				desc = ("%.1fs captured"):format(kfs[#kfs].Time),
+				keywords = "reanim record save",
+				placeholder = "Clip name",
+				buttonText = "Save",
+				get = function() return recState.clipName end,
+				set = function(v) recState.clipName = v end,
+				buttonRun = function(name)
+					local rec, err = K.save(name, kfs, { player = recState.targetName, rig = "R15" })
+					if rec then
+						recState.pending = nil
+						ctx.notify("Reanimate", "Saved \"" .. rec.name .. "\".", 2)
+					else
+						ctx.notify("Reanimate", tostring(err or "Could not save."), 3)
+					end
+					redraw()
+				end,
+			}
+			items[#items + 1] = { type = "button", name = "Discard", desc = "Throw away this recording", keywords = "reanim record", run = function() recState.pending = nil redraw() end }
+		end
+
+		local saved = K.list()
+		if #saved > 0 then
+			items[#items + 1] = { type = "section", name = "Saved clips" }
+			for _, rec in ipairs(saved) do
+				items[#items + 1] = {
+					type = "actions",
+					name = rec.name,
+					desc = (rec.duration and ("%.1fs"):format(rec.duration) or "") .. " · " .. tostring(rec.player or ""),
+					keywords = "reanim record clip",
+					actions = {
+						{
+							text = function() return (R.is_animation_playing() and select(2, R.is_animation_playing()) == ("local:" .. rec.name)) and "Stop" or "Play" end,
+							active = function() return select(2, R.is_animation_playing()) == ("local:" .. rec.name) end,
+							run = function()
+								if select(2, R.is_animation_playing()) == ("local:" .. rec.name) then
+									R.stop_animation()
+								else
+									local data = loadRecordingData(rec)
+									if data then
+										local err = R.play_keyframes(data, rec.name, S.animSpeed)
+										if err then ctx.notify("Reanimate", tostring(err), 3) end
+									else
+										ctx.notify("Reanimate", "Could not load that clip.", 3)
+									end
+								end
+								redraw()
+							end,
+						},
+						{
+							text = "Del",
+							run = function()
+								K.remove(rec)
+								redraw()
+							end,
+						},
+					},
+				}
+			end
+		end
+
+		return items
+	end,
+})
+
+-- Avatar: wear another Roblox user's avatar as a local-only visual preview (your screen only,
+-- reversible, no account changes).
+UI.registerPage({
+	id = "avatar",
+	group = 4,
+	icon = "person",
+	title = "Avatar",
+	subtitle = "Preview another avatar, locally",
+	items = function()
+		local current = ctx.avatarWear.current()
+		return {
+			{ type = "section", name = "Wear an avatar" },
+			{ type = "label", text = "Visible only on your own screen. Nobody else sees it, and nothing is changed on your real account." },
+			{
+				type = "input",
+				name = "Username",
+				desc = current and ("Wearing @" .. current) or "Not wearing anyone",
+				keywords = "avatar wear outfit username",
+				placeholder = "Roblox username",
+				buttonText = "Wear",
+				get = function() return current or "" end,
+				set = function() end,
+				buttonRun = function(name)
+					local ok, err = ctx.avatarWear.set(name)
+					if not ok then ctx.notify("Avatar", tostring(err or "Could not wear that avatar."), 3) end
+					task.defer(function()
+						if UI.currentPage() == "avatar" and not UI.isSearching() then UI.refresh() end
+					end)
+				end,
+			},
+			{
+				type = "button",
+				name = "Stop wearing",
+				desc = "Go back to your own avatar",
+				keywords = "avatar stop reset",
+				run = function()
+					ctx.avatarWear.stop()
+					UI.refresh()
+				end,
+			},
 		}
 	end,
 })

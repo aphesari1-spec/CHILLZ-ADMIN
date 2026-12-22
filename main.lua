@@ -60,14 +60,26 @@ function ctx.notify(title, message, duration)
 	end
 end
 
-local function loadModule(relPath)
+-- Fetches (or reuses, in the test harness) the chunk at a module-relative path as an uncalled
+-- factory function `function(env) ... end`, without running it. A few vendored files (the
+-- Reanimate system) load their own sub-files this way instead of through main.lua's module list.
+local factoryCache = {}
+local function loadFactory(relPath)
+	local cached = factoryCache[relPath]
+	if cached then return cached end
 	local localMods = shared and shared.CHILLZ_LOCAL -- test place: pre-compiled module functions
 	local fn = localMods and localMods[relPath]
 	if not fn then
 		local src = fetchSource(relPath)
 		fn = assert(loadstring(src, "@" .. relPath))
 	end
-	local mod = fn(ctx)
+	factoryCache[relPath] = fn
+	return fn
+end
+ctx.loadFactory = loadFactory
+
+local function loadModule(relPath)
+	local mod = loadFactory(relPath)(ctx)
 	ctx.modules[relPath] = mod or true
 	return mod
 end
@@ -108,6 +120,7 @@ loadModule("modules/infbaseplate.lua")
 loadModule("modules/features.lua")
 loadModule("modules/vcb.lua")
 loadModule("modules/reanim.lua")
+loadModule("modules/avatar.lua")
 loadModule("modules/pages.lua")
 
 ctx.notify("CHILLZ ADMIN", "Tap the bar on the right to open.", 3.5)

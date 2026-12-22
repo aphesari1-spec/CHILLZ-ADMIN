@@ -82,7 +82,11 @@ for i in range(8):
 
 modules = "".join(
     script("ModuleScript", n, wrapped("modules/%s.lua" % n))
-    for n in ["config_theme", "ui", "features", "pages", "vcb", "reanim"]
+    for n in [
+        "config_theme", "ui", "bubble", "infbaseplate", "features", "pages", "vcb", "reanim", "avatar",
+        "reanim_core", "reanim_tricks", "reanim_pair", "reanim_mimic",
+        "reanim_blend", "reanim_keyframes", "avatar_wear",
+    ]
 )
 bundle = item(
     "Folder",
