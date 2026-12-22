@@ -85,7 +85,7 @@ modules = "".join(
     for n in [
         "config_theme", "ui", "bubble", "infbaseplate", "features", "pages", "vcb", "reanim", "avatar",
         "reanim_core", "reanim_tricks", "reanim_pair", "reanim_mimic",
-        "reanim_blend", "reanim_keyframes", "avatar_wear",
+        "reanim_blend", "reanim_keyframes", "avatar_wear", "nametags",
     ]
 )
 bundle = item(

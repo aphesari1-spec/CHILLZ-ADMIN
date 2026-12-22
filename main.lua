@@ -112,7 +112,6 @@ if getgenv then
 end
 
 -- Load modules in dependency order
--- Load modules in dependency order
 loadModule("modules/config_theme.lua")
 loadModule("modules/ui.lua")
 loadModule("modules/bubble.lua")
@@ -121,6 +120,7 @@ loadModule("modules/features.lua")
 loadModule("modules/vcb.lua")
 loadModule("modules/reanim.lua")
 loadModule("modules/avatar.lua")
+loadModule("modules/nametags.lua")
 loadModule("modules/pages.lua")
 
 ctx.notify("CHILLZ ADMIN", "Tap the bar on the right to open.", 3.5)
