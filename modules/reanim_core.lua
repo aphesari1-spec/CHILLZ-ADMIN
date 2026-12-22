@@ -2,7 +2,7 @@
 -- real body becomes a posable ragdoll puppet (fly/stretch/pole it, mimic another player's
 -- movement onto it, pair it with a friend's, or play back a recorded/URL animation on it).
 -- Vendored and adapted to load through CHILLZ-ADMIN's own module loader (see modules/reanim.lua).
-return function(env)
+local env = ...
 local _nvAny = env._nvAny
 local _nvL = env._nvL
 local _safeLoadstring = env._safeLoadstring
@@ -1564,4 +1564,3 @@ local require = env.require
     end
 
     return API
-end

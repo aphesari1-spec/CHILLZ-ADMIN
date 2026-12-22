@@ -1,7 +1,7 @@
 -- Reanimate tricks: fly/head/torso look, limb stretch (legs/spider), point, and attach-to-player,
 -- all applied to the reanimated puppet body. Loaded by modules/reanim_core.lua via its require()
 -- shim (see modules/reanim.lua) -- vendored verbatim, no changes needed.
-return function(env)
+local env = ...
 local API = env.API
 local S = env.stalkie
 local findMotor = env.findMotorByPart1
@@ -1348,4 +1348,3 @@ local findMotor = env.findMotorByPart1
         T.head.yaw, T.head.pitch, T.head.fk = 0, 0, 0
         T.torso.yaw, T.torso.pitch, T.torso.roll, T.torso.fk = 0, 0, 0, 0
     end
-end

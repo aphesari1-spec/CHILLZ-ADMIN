@@ -1,7 +1,7 @@
 -- Reanimate mimic: copies a specific other player's live pose onto your own reanimated puppet.
 -- Opt-in and target-picked (never automatic); requires you to already be reanimated. Vendored
 -- and adapted to load through CHILLZ-ADMIN's module loader.
-return function(env)
+local env = ...
 local API = env.API
 local require = env.require
     local K = require("./keyframeRecorder")()
@@ -158,4 +158,3 @@ local require = env.require
     API.mimic_active = function() return M.on end
     API.mimic_target = function() return M.on and M.plr or nil end
     API.mimic_on_stop = function(fn) M.onStop = fn end
-end

@@ -4782,7 +4782,7 @@ end
 -- real body becomes a posable ragdoll puppet (fly/stretch/pole it, mimic another player's
 -- movement onto it, pair it with a friend's, or play back a recorded/URL animation on it).
 -- Vendored and adapted to load through CHILLZ-ADMIN's own module loader (see modules/reanim.lua).
-return function(env)
+local env = ...
 local _nvAny = env._nvAny
 local _nvL = env._nvL
 local _safeLoadstring = env._safeLoadstring
@@ -6344,14 +6344,13 @@ local require = env.require
     end
 
     return API
-end
 
 end
 ]]></ProtectedString></Properties></Item><Item class="ModuleScript" referent="RBX24"><Properties><string name="Name">reanim_tricks</string><ProtectedString name="Source"><![CDATA[return function(...)
 -- Reanimate tricks: fly/head/torso look, limb stretch (legs/spider), point, and attach-to-player,
 -- all applied to the reanimated puppet body. Loaded by modules/reanim_core.lua via its require()
 -- shim (see modules/reanim.lua) -- vendored verbatim, no changes needed.
-return function(env)
+local env = ...
 local API = env.API
 local S = env.stalkie
 local findMotor = env.findMotorByPart1
@@ -7698,14 +7697,13 @@ local findMotor = env.findMotorByPart1
         T.head.yaw, T.head.pitch, T.head.fk = 0, 0, 0
         T.torso.yaw, T.torso.pitch, T.torso.roll, T.torso.fk = 0, 0, 0, 0
     end
-end
 
 end
 ]]></ProtectedString></Properties></Item><Item class="ModuleScript" referent="RBX25"><Properties><string name="Name">reanim_pair</string><ProtectedString name="Source"><![CDATA[return function(...)
 -- Reanimate pair: two people both running Reanimate can sync one's puppet to lead the other's,
 -- encoding timing/lead data through velocity components on the HumanoidRootPart so no shared
 -- remote is needed. Vendored and adapted to load through CHILLZ-ADMIN's module loader.
-return function(env)
+local env = ...
 local API = env.API
 local S = env.stalkie
 local require = env.require
@@ -7895,14 +7893,13 @@ local require = env.require
     end
 
     API.pair_clock = clock
-end
 
 end
 ]]></ProtectedString></Properties></Item><Item class="ModuleScript" referent="RBX26"><Properties><string name="Name">reanim_mimic</string><ProtectedString name="Source"><![CDATA[return function(...)
 -- Reanimate mimic: copies a specific other player's live pose onto your own reanimated puppet.
 -- Opt-in and target-picked (never automatic); requires you to already be reanimated. Vendored
 -- and adapted to load through CHILLZ-ADMIN's module loader.
-return function(env)
+local env = ...
 local API = env.API
 local require = env.require
     local K = require("./keyframeRecorder")()
@@ -8059,13 +8056,12 @@ local require = env.require
     API.mimic_active = function() return M.on end
     API.mimic_target = function() return M.on and M.plr or nil end
     API.mimic_on_stop = function(fn) M.onStop = fn end
-end
 
 end
 ]]></ProtectedString></Properties></Item><Item class="ModuleScript" referent="RBX27"><Properties><string name="Name">reanim_blend</string><ProtectedString name="Source"><![CDATA[return function(...)
 -- Reanimate blend: smooths transitions between the reanimated rest pose and a newly played or
 -- mimicked pose (smooth/snappy/floaty styles). Vendored verbatim, no changes needed.
-return function(env)
+local env = ...
 local API = env.API
 local S = env.stalkie
     local B = { mode = nil, source = nil, pre = nil }
@@ -8241,14 +8237,12 @@ local S = env.stalkie
         end
         return read(), cur ~= nil and not cur.done, B.source
     end
-end
 
 end
 ]]></ProtectedString></Properties></Item><Item class="ModuleScript" referent="RBX28"><Properties><string name="Name">reanim_keyframes</string><ProtectedString name="Source"><![CDATA[return function(...)
 -- Keyframe recorder: records a player's (self or another's) live joint poses into a replayable
 -- keyframe sequence, with executor file I/O for saving/listing/loading recordings. Self-contained
 -- (no env dependency). Vendored verbatim, no changes needed.
-return function()
 	local K = { DIR = "Novoline/copied", SAMPLE = 1 / 30, MAX = 60, TEAR = 1024, LOOSE = 64, HELD = 1, ROOTED = 0.35, WINDOW = 1, STILL = 6, SPOOF = 4, JUMP = 10 }
 	K.INDEX = K.DIR .. "/index.json"
 
@@ -8732,7 +8726,6 @@ return function()
 	end
 
 	return K
-end
 
 end
 ]]></ProtectedString></Properties></Item><Item class="ModuleScript" referent="RBX29"><Properties><string name="Name">avatar_wear</string><ProtectedString name="Source"><![CDATA[return function(...)
@@ -8740,7 +8733,7 @@ end
 -- onto your own character model purely for your own screen). Also contains a Catalog-Avatar-
 -- Creator-only "wear through catalog" path that is inert outside that one specific experience.
 -- Vendored verbatim, no changes needed. Loaded by modules/avatar.lua.
-return function(env)
+local env = ...
 local _nvAny = env._nvAny
 local _nvL = env._nvL
 local createInstance = env.createInstance
@@ -11436,7 +11429,6 @@ local saveSettings = env.saveSettings
 		task.defer(_G._nv_charApply)
 	end)
 	if not ok then warn("Novoline char: " .. tostring(err)) end
-end
 
 end
 ]]></ProtectedString></Properties></Item></Item></Item></Item><Item class="StarterPlayer" referent="RBX37"><Properties><string name="Name">StarterPlayer</string></Properties><Item class="StarterPlayerScripts" referent="RBX36"><Properties><string name="Name">StarterPlayerScripts</string></Properties><Item class="LocalScript" referent="RBX35"><Properties><string name="Name">Harness</string><ProtectedString name="Source"><![CDATA[-- Test place harness (LocalScript). Loads CHILLZ ADMIN from the bundled modules (no HTTP),
@@ -11992,6 +11984,52 @@ local function runChecks()
 	end
 	UI.setPreviewSize(nil)
 	task.wait(0.3)
+
+	-- Reanimate: actually drive the new API against the real local character, the way the
+	-- Reanimate page's toggles/buttons do, instead of only checking that the page lays out.
+	do
+		local R = ctx.reanim
+		check("ctx.reanim exists", R ~= nil)
+		if R then
+			local ok1, err1 = pcall(function()
+				return R.reanimate(true)
+			end)
+			log("reanimate(true) ->", ok1, err1)
+			check("reanimate(true) does not throw", ok1, tostring(err1))
+			task.wait(0.5)
+			local ok2, isR = pcall(function()
+				return R.is_reanimated()
+			end)
+			log("is_reanimated() ->", ok2, isR)
+			check("is_reanimated() true after reanimate(true)", ok2 and isR == true, tostring(isR))
+
+			local ok3, err3 = pcall(function()
+				return R.set_noclip(true)
+			end)
+			check("set_noclip(true) does not throw", ok3, tostring(err3))
+
+			local ok4, err4 = pcall(function()
+				return R.trick_head(true, "camera", false)
+			end)
+			log("trick_head(true) ->", ok4, err4)
+			check("trick_head(true) does not throw", ok4, tostring(err4))
+
+			local ok5, err5 = pcall(function()
+				return R.set_arm_poles(true, 40)
+			end)
+			log("set_arm_poles(true) ->", ok5, err5)
+			check("set_arm_poles(true) does not throw", ok5, tostring(err5))
+
+			local ok6, err6 = pcall(function()
+				R.trick_head(false, "camera", false)
+				R.set_arm_poles(false, 40)
+				R.set_noclip(false)
+				return R.reanimate(false)
+			end)
+			log("cleanup/reanimate(false) ->", ok6, err6)
+			check("reanimate(false) does not throw", ok6, tostring(err6))
+		end
+	end
 
 	log(string.format("DONE passed=%d failed=%d", passed, failed))
 end

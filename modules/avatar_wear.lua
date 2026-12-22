@@ -2,7 +2,7 @@
 -- onto your own character model purely for your own screen). Also contains a Catalog-Avatar-
 -- Creator-only "wear through catalog" path that is inert outside that one specific experience.
 -- Vendored verbatim, no changes needed. Loaded by modules/avatar.lua.
-return function(env)
+local env = ...
 local _nvAny = env._nvAny
 local _nvL = env._nvL
 local createInstance = env.createInstance
@@ -2698,4 +2698,3 @@ local saveSettings = env.saveSettings
 		task.defer(_G._nv_charApply)
 	end)
 	if not ok then warn("Novoline char: " .. tostring(err)) end
-end

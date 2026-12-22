@@ -552,6 +552,52 @@ local function runChecks()
 	UI.setPreviewSize(nil)
 	task.wait(0.3)
 
+	-- Reanimate: actually drive the new API against the real local character, the way the
+	-- Reanimate page's toggles/buttons do, instead of only checking that the page lays out.
+	do
+		local R = ctx.reanim
+		check("ctx.reanim exists", R ~= nil)
+		if R then
+			local ok1, err1 = pcall(function()
+				return R.reanimate(true)
+			end)
+			log("reanimate(true) ->", ok1, err1)
+			check("reanimate(true) does not throw", ok1, tostring(err1))
+			task.wait(0.5)
+			local ok2, isR = pcall(function()
+				return R.is_reanimated()
+			end)
+			log("is_reanimated() ->", ok2, isR)
+			check("is_reanimated() true after reanimate(true)", ok2 and isR == true, tostring(isR))
+
+			local ok3, err3 = pcall(function()
+				return R.set_noclip(true)
+			end)
+			check("set_noclip(true) does not throw", ok3, tostring(err3))
+
+			local ok4, err4 = pcall(function()
+				return R.trick_head(true, "camera", false)
+			end)
+			log("trick_head(true) ->", ok4, err4)
+			check("trick_head(true) does not throw", ok4, tostring(err4))
+
+			local ok5, err5 = pcall(function()
+				return R.set_arm_poles(true, 40)
+			end)
+			log("set_arm_poles(true) ->", ok5, err5)
+			check("set_arm_poles(true) does not throw", ok5, tostring(err5))
+
+			local ok6, err6 = pcall(function()
+				R.trick_head(false, "camera", false)
+				R.set_arm_poles(false, 40)
+				R.set_noclip(false)
+				return R.reanimate(false)
+			end)
+			log("cleanup/reanimate(false) ->", ok6, err6)
+			check("reanimate(false) does not throw", ok6, tostring(err6))
+		end
+	end
+
 	log(string.format("DONE passed=%d failed=%d", passed, failed))
 end
 
