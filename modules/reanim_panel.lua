@@ -214,12 +214,36 @@ ctx.bind(UIS.InputEnded, function(input)
 end)
 
 -- Pointer tracking for Live follow
--- True when a touch or click lands on this UI (the window, or the minimized tab), so it must
--- not steer the arm. A minimized window is off-screen and covers nothing.
-local function overWindow(pos)
+-- Screen areas that belong to Roblox controls or this window, so a touch there never steers
+-- the arm. Fractions of the viewport, from the left (x) and the top (y).
+local BLOCKED_ZONES = {
+	{ x0 = 0, x1 = 0.45, y0 = 0.35, y1 = 1 }, -- thumbstick
+	{ x0 = 0.75, x1 = 1, y0 = 0.6, y1 = 1 }, -- jump button
+	{ x0 = 0, x1 = 0.35, y0 = 0, y1 = 0.15 }, -- top-left menu and chat
+	{ x0 = 0.65, x1 = 1, y0 = 0, y1 = 0.15 }, -- top-right corner
+}
+
+local function inBlockedZone(pos)
+	local view = workspace.CurrentCamera and workspace.CurrentCamera.ViewportSize
+	if not view or view.X <= 0 or view.Y <= 0 then return false end
+	local fx, fy = pos.X / view.X, pos.Y / view.Y
+	for _, z in ipairs(BLOCKED_ZONES) do
+		if fx >= z.x0 and fx <= z.x1 and fy >= z.y0 and fy <= z.y1 then
+			return true
+		end
+	end
+	return false
+end
+
+-- True when a touch or click lands on the window, the minimized tab or a blocked zone. A
+-- minimized window is off-screen and covers nothing.
+local function isBlocked(pos)
 	local function inside(obj)
 		local a, s = obj.AbsolutePosition, obj.AbsoluteSize
 		return pos.X >= a.X and pos.X <= a.X + s.X and pos.Y >= a.Y and pos.Y <= a.Y + s.Y
+	end
+	if inBlockedZone(pos) then
+		return true
 	end
 	if not minimized and win.Visible and inside(win) then
 		return true
@@ -237,7 +261,7 @@ end
 local activeTouch = nil
 ctx.bind(UIS.InputBegan, function(input)
 	if input.UserInputType == Enum.UserInputType.Touch then
-		if not activeTouch and not overWindow(input.Position) then
+		if not activeTouch and not isBlocked(input.Position) then
 			activeTouch = input
 			touching = true
 			pointerActive = true
@@ -245,7 +269,7 @@ ctx.bind(UIS.InputBegan, function(input)
 		end
 	elseif input.UserInputType == Enum.UserInputType.MouseButton1 and not usesTouchOnly() then
 		local pos = UIS:GetMouseLocation()
-		if not overWindow(pos) then
+		if not isBlocked(pos) then
 			pointerActive = true
 			pointer = pos
 		end
@@ -253,10 +277,10 @@ ctx.bind(UIS.InputBegan, function(input)
 end)
 ctx.bind(UIS.InputChanged, function(input)
 	if input == activeTouch and input.UserInputType == Enum.UserInputType.Touch then
-		pointerActive = not overWindow(input.Position)
+		pointerActive = not isBlocked(input.Position)
 		pointer = pointerActive and input.Position or nil
 	elseif input.UserInputType == Enum.UserInputType.MouseMovement and pointerActive and not usesTouchOnly() then
-		pointerActive = not overWindow(input.Position)
+		pointerActive = not isBlocked(input.Position)
 		pointer = pointerActive and input.Position or nil
 	end
 end)
