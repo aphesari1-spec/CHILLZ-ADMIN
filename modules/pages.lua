@@ -54,6 +54,19 @@ UI.registerPage({
 	items = function()
 		return {
 			{ type = "section", name = "Commands" },
+			{
+				type = "textbox",
+				name = "Run command",
+				desc = "Type a command and press Enter",
+				placeholder = "e.g. speed 50, goto player, fly",
+				keywords = "cmd run execute command bar",
+				onSubmit = function(text)
+					if ctx.commands then
+						local ok, err = ctx.commands.exec(text)
+						if not ok and err then ctx.notify("Command", tostring(err), 3) end
+					end
+				end,
+			},
 			toggleOf("Fly", "Move with the stick or WASD; up and down buttons for height", "fly", "flight"),
 			toggleOf("Noclip", "Walk through walls", "noclip", "collide clip"),
 			toggleOf("Infinite jump", "Jump again in mid-air", "infjump", "jump"),
