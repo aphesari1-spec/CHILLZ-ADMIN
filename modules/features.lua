@@ -22,6 +22,7 @@ local S = {
 -- body and holds its height, and a BodyGyro keeps it upright, facing the camera's yaw. The default
 -- animation is turned off while flying so the body stays still.
 local flyMovers = nil -- { velocity, gyro, hum, animate, animateWas } while Fly is on
+local flyDebugT = 0 -- TEMPORARY debug timer
 
 local function clearFlyMovers()
 	local m = flyMovers
@@ -774,6 +775,13 @@ ctx.bind(RunService.Stepped, function()
 			local fwd, side = md:Dot(flatLook), md:Dot(flatRight)
 			local dir = look * fwd + flatRight * side
 			m.velocity.Velocity = dir * F.flySpeed + Vector3.new(0, vertical * F.flySpeed, 0)
+			-- TEMPORARY debug: twice a second, prints the values that decide up/down movement.
+			local now = os.clock()
+			if now - flyDebugT > 0.5 then
+				flyDebugT = now
+				print(string.format("[CHILLZ fly] md=(%.2f,%.2f,%.2f) look.Y=%.2f fwd=%.2f vel=(%.1f,%.1f,%.1f)",
+					md.X, md.Y, md.Z, look.Y, fwd, m.velocity.Velocity.X, m.velocity.Velocity.Y, m.velocity.Velocity.Z))
+			end
 			-- Turning Animate off does not stop tracks that are already playing (such as the fall
 			-- animation), so stop whatever is playing each frame while flying.
 			if m.animator and m.animator.Parent then
