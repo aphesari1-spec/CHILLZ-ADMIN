@@ -28,7 +28,7 @@ local GROUPS = {
 	{ id = "live", tag = "◉", title = "Live", sections = { "Arm poles", "Attach a limb to a player" }, live = true },
 	{ id = "tricks", tag = "✦", title = "Tricks", sections = { "Fly", "Body tricks" } },
 	{ id = "mimic", tag = "◎", title = "Mimic", sections = { "Mimic" } },
-	{ id = "pair", tag = "↔", title = "Pair", sections = { "Pair with a friend" } },
+	{ id = "emotes", tag = "♪", title = "Emotes", sections = {}, emotes = true },
 }
 local selectedGroup = "library"
 local DEFAULT_REACH_RANGE = 400
@@ -834,6 +834,12 @@ rebuild = function()
 	end
 	if group.live then
 		renderLive()
+	end
+	if group.emotes then
+		-- Placeholder until custom emotes exist. They will be listed here.
+		header("Emotes")
+		label(body, { Size = UDim2.new(1, 0, 0, 0), AutomaticSize = Enum.AutomaticSize.Y, Text = "Custom emotes will go here." })
+		return
 	end
 	local page = ctx.reanimDef
 	if not page or type(page.items) ~= "function" then
