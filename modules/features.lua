@@ -33,6 +33,7 @@ local function clearFlyMovers()
 	pcall(function() m.gyro:Destroy() end)
 	if m.hum and m.hum.Parent then
 		m.hum.PlatformStand = false
+		m.hum.AutoRotate = m.autoRotateWas
 	end
 	if m.animate and m.animate.Parent then
 		m.animate.Disabled = m.animateWas
@@ -61,8 +62,12 @@ local function ensureFlyMovers(root, hum)
 	bg.P = 9e4
 	bg.CFrame = root.CFrame
 	bg.Parent = root
+	-- Auto-rotate turns the body toward movement and would fight the gyro's tilt.
+	local autoRotateWas = hum.AutoRotate
+	hum.AutoRotate = false
 	hum.PlatformStand = true
 	flyMovers = {
+		autoRotateWas = autoRotateWas,
 		velocity = bv,
 		gyro = bg,
 		hum = hum,
