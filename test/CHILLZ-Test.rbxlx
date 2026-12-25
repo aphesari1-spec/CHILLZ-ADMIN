@@ -7,7 +7,7 @@ local UserInputService = game:GetService("UserInputService")
 local HttpService = game:GetService("HttpService")
 
 local LP = Players.LocalPlayer
-local BASE_URL = "https://raw.githubusercontent.com/aphesari1-spec/CHILLZ-ADMIN/refs/heads/main/"
+local BASE_URL = "https://raw.githubusercontent.com/aphesari1-spec/CHILLZ-ADMIN/refs/heads/claude/dreamy-meitner-gsnrai/"
 local CACHE_BUSTER = "" -- Optional during active dev, e.g. "?v=1"
 
 local function fetchSource(relPath)
@@ -122,6 +122,7 @@ loadModule("modules/vcb.lua")
 loadModule("modules/reanim.lua")
 loadModule("modules/avatar.lua")
 loadModule("modules/nametags.lua")
+loadModule("modules/reanim_panel.lua")
 loadModule("modules/pages.lua")
 
 ctx.notify("CHILLZ ADMIN", "Tap the bar on the right to open.", 3.5)
@@ -589,8 +590,8 @@ local nav = UI.new("Frame", {
 	Parent = root,
 })
 UI.themed(nav, { BackgroundColor3 = "panel" })
-UI.corner(nav, 24)
-local navStroke = UI.new("UIStroke", { Thickness = 1, Parent = nav })
+UI.corner(nav, 20)
+local navStroke = UI.new("UIStroke", { Thickness = 1, Transparency = 0.3, Parent = nav })
 UI.themed(navStroke, { Color = "border" })
 
 local navScroll = UI.new("ScrollingFrame", {
@@ -784,8 +785,8 @@ local function makeRow(height, order, idx)
 		Parent = holder,
 	})
 	UI.themed(row, { BackgroundColor3 = "panel" })
-	UI.corner(row, 12)
-	local stroke = UI.new("UIStroke", { Thickness = 1, Parent = row })
+	UI.corner(row, 14)
+	local stroke = UI.new("UIStroke", { Thickness = 1, Transparency = 0.35, Parent = row })
 	UI.themed(stroke, { Color = "border" })
 
 	task.delay(math.min(idx, 12) * 0.03, function()
@@ -1762,20 +1763,30 @@ chevronBtn = UI.new("TextButton", {
 })
 UI.themed(chevronBtn, { TextColor3 = "subtext" })
 
+-- Minimized state: a tab attached to the right screen edge. The right part of it sits past the
+-- edge, so it reads as a handle sticking out of the screen rather than a floating button.
+local SIDE_TAB_W = 22
+local SIDE_TAB_H = 84
+local SIDE_TAB_SHOWN = UDim2.new(1, 8, 0.5, 0) -- 14 px of the tab visible
+local SIDE_TAB_HIDDEN = UDim2.new(1, SIDE_TAB_W + 12, 0.5, 0)
+
 local reopenTab = UI.new("TextButton", {
+	Name = "SideTab",
 	AnchorPoint = Vector2.new(1, 0.5),
-	Position = UDim2.new(1, 30, 0.5, 0),
-	Size = UDim2.fromOffset(26, 70),
+	Position = SIDE_TAB_HIDDEN,
+	Size = UDim2.fromOffset(SIDE_TAB_W, SIDE_TAB_H),
 	Text = "‹",
 	Font = Enum.Font.GothamBold,
-	TextSize = 22,
+	TextSize = 18,
+	TextXAlignment = Enum.TextXAlignment.Left,
 	AutoButtonColor = false,
 	BorderSizePixel = 0,
 	Visible = false,
 	Parent = root,
 })
-UI.themed(reopenTab, { BackgroundColor3 = "panel", TextColor3 = "accent" })
-UI.corner(reopenTab, 13)
+UI.themed(reopenTab, { BackgroundColor3 = "accent", TextColor3 = "text" })
+UI.corner(reopenTab, 12)
+UI.pad(reopenTab, 0, 0, 0, 4, 0)
 
 local navCollapsed = false
 local function setNavCollapsed(v)
@@ -1784,10 +1795,10 @@ local function setNavCollapsed(v)
 		UI.close()
 		tween(nav, SMOOTH, { Position = UDim2.new(1, NAV_W + 24, 0.5, 0) })
 		reopenTab.Visible = true
-		tween(reopenTab, SMOOTH, { Position = UDim2.new(1, 0, 0.5, 0) })
+		tween(reopenTab, SMOOTH, { Position = SIDE_TAB_SHOWN })
 	else
 		tween(nav, SMOOTH, { Position = UDim2.new(1, -MARGIN, 0.5, 0) })
-		local t = tween(reopenTab, SMOOTH, { Position = UDim2.new(1, 30, 0.5, 0) })
+		local t = tween(reopenTab, SMOOTH, { Position = SIDE_TAB_HIDDEN })
 		t.Completed:Connect(function()
 			if not navCollapsed then
 				reopenTab.Visible = false
@@ -2257,17 +2268,21 @@ return Bubble
 end
 ]]></ProtectedString></Properties></Item><Item class="ModuleScript" referent="RBX17"><Properties><string name="Name">infbaseplate</string><ProtectedString name="Source"><![CDATA[return function(...)
 -- Infinite baseplate: endless anchored floor tiles that follow your character.
+-- The floor height is measured while you are grounded, then kept. Reanimate does not move it:
+-- the floor search ignores every character model (the visible reanimate copy and the real
+-- puppet body included), so neither can be mistaken for the floor.
 local ctx = ...
 assert(type(ctx) == "table", "modules/infbaseplate.lua expected context table")
 
+local Players = ctx.services.Players
 local LP = ctx.LP
 
 local TILE = 2000 -- studs per tile side
 local THICK = 4 -- tile thickness
-local REFRESH = 2 -- seconds between tile checks
+local REFRESH = 0.5 -- seconds between tile placement checks
 local RANGE = 1 -- tiles in each direction: a 3x3 grid around the player
+local MEASURE_DEPTH = 500 -- studs below the root searched for the floor
 
--- Looks for the floor. Invisible tiles keep CanCollide, so you still stand on them.
 local STYLES = {
 	Normal = { Material = Enum.Material.SmoothPlastic, Color = Color3.fromRGB(163, 162, 165), Transparency = 0 },
 	Glass = { Material = Enum.Material.Glass, Color = Color3.fromRGB(200, 225, 255), Transparency = 0.55 },
@@ -2279,7 +2294,7 @@ local state = {
 	enabled = false,
 	folder = nil,
 	tiles = {},
-	top = nil, -- floor height the tiles sit on, measured once per character
+	top = nil, -- floor height the tile tops sit on; nil until measured while grounded
 	gen = 0, -- bumped to stop an old loop
 	style = "Normal",
 }
@@ -2293,22 +2308,55 @@ local function applyStyle(tile)
 	tile.Transparency = st.Transparency
 end
 
-local function rootPart()
-	local char = LP.Character
-	return char and char:FindFirstChild("HumanoidRootPart")
+-- True while a reanimate copy exists in the world.
+local function reanimActive()
+	return workspace:FindFirstChild("Reanimation") ~= nil
 end
 
--- Floor height directly under the root. The character and our own tiles are ignored.
-local function floorY(root)
+-- Floor height under a root. Every character model (real puppet, reanimate copy, other players)
+-- and our own tiles are excluded, so no body can be read as the floor.
+local function floorHeight(root)
 	local ignore = { root.Parent }
+	for _, child in workspace:GetChildren() do
+		if child:IsA("Model") and (child.Name == "Reanimation" or child:FindFirstChildOfClass("Humanoid")) then
+			table.insert(ignore, child)
+		end
+	end
+	for _, plr in Players:GetPlayers() do
+		if plr.Character then
+			table.insert(ignore, plr.Character)
+		end
+	end
 	if state.folder then
-		ignore[#ignore + 1] = state.folder
+		table.insert(ignore, state.folder)
 	end
 	local params = RaycastParams.new()
 	params.FilterType = Enum.RaycastFilterType.Exclude
 	params.FilterDescendantsInstances = ignore
-	local hit = workspace:Raycast(root.Position, Vector3.new(0, -2000, 0), params)
+	local hit = workspace:Raycast(root.Position, Vector3.new(0, -MEASURE_DEPTH, 0), params)
 	return hit and hit.Position.Y or nil
+end
+
+-- Only measure the floor when the body is on it, not mid-jump, falling or ragdolled.
+local function isGrounded(hum)
+	if not hum then
+		return false
+	end
+	local st = hum:GetState()
+	return st ~= Enum.HumanoidStateType.Freefall
+		and st ~= Enum.HumanoidStateType.Jumping
+		and st ~= Enum.HumanoidStateType.FallingDown
+		and st ~= Enum.HumanoidStateType.Ragdoll
+end
+
+-- Moves existing tiles to a new floor height. X and Z stay as they are.
+local function setTop(y)
+	state.top = y
+	for _, tile in pairs(state.tiles) do
+		if tile.Parent then
+			tile.Position = Vector3.new(tile.Position.X, y - THICK / 2, tile.Position.Z)
+		end
+	end
 end
 
 local function spawnTiles(root)
@@ -2321,14 +2369,15 @@ local function spawnTiles(root)
 		for dz = -RANGE, RANGE do
 			local ix, iz = cx + dx, cz + dz
 			local key = ix .. "," .. iz
-			if not state.tiles[key] then
-				local tile = Instance.new("Part")
+			local tile = state.tiles[key]
+			if not tile or not tile.Parent then
+				tile = Instance.new("Part")
 				tile.Name = "CHILLZ_Baseplate"
 				tile.Size = Vector3.new(TILE, THICK, TILE)
 				tile.Anchored = true
 				tile.CanCollide = true
 				applyStyle(tile)
-				-- Center the tile so its top face sits on the measured floor
+				-- Center the tile so its top face sits on the floor height
 				tile.Position = Vector3.new((ix + 0.5) * TILE, state.top - THICK / 2, (iz + 0.5) * TILE)
 				tile.Parent = state.folder
 				state.tiles[key] = tile
@@ -2362,12 +2411,14 @@ local function start()
 
 	task.spawn(function()
 		while gen == state.gen and state.folder and state.folder.Parent do
-			local root = rootPart()
-			if root then
-				if not state.top then
-					local y = floorY(root)
+			local char = LP.Character
+			local root = char and char:FindFirstChild("HumanoidRootPart")
+			local hum = char and char:FindFirstChildOfClass("Humanoid")
+			if root and hum then
+				if not state.top and isGrounded(hum) then
+					local y = floorHeight(root)
 					if y then
-						state.top = y - 0.05
+						setTop(y - 0.05)
 					end
 				end
 				spawnTiles(root)
@@ -2378,9 +2429,10 @@ local function start()
 	return true
 end
 
--- Respawning can put you on a different floor, so measure again.
+-- A respawn can land on a different floor, so measure again. Turning reanimate on or off
+-- swaps the character too; that is not a respawn, so the floor is kept.
 ctx.bind(LP.CharacterAdded, function()
-	if state.enabled then
+	if state.enabled and not reanimActive() then
 		start()
 	end
 end)
@@ -3003,7 +3055,7 @@ local function giveClickTool()
 		local root = getRoot()
 		local hit = mouse.Hit
 		if root and hit then
-			root.CFrame = CFrame.new(hit.Position + Vector3.new(0, 3, 0))
+			root.CFrame = CFrame.new(hit.Position + Vector3.new(0, 3, 0)) * (root.CFrame - root.CFrame.Position)
 		end
 	end)
 	tool.Parent = backpack
@@ -3038,7 +3090,7 @@ local function startPcClick()
 		local root = getRoot()
 		local hit = mouse.Hit
 		if root and hit then
-			root.CFrame = CFrame.new(hit.Position + Vector3.new(0, 3, 0))
+			root.CFrame = CFrame.new(hit.Position + Vector3.new(0, 3, 0)) * (root.CFrame - root.CFrame.Position)
 		end
 	end)
 end
@@ -3318,6 +3370,13 @@ UI.registerPage({
 			toggleOf("Fly", "Fly where the camera looks", "fly", "flight"),
 			toggleOf("Noclip", "Walk through walls", "noclip", "collide clip"),
 			toggleOf("Infinite jump", "Jump again in mid-air", "infjump", "jump"),
+			{
+				type = "button",
+				name = "Reanimate",
+				desc = "Open the reanimate window",
+				keywords = "reanim puppet ragdoll fly stretch live",
+				run = function() ctx.reanimPanel.open() end,
+			},
 			{
 				type = "toggle",
 				name = "Click teleport",
@@ -3752,7 +3811,7 @@ local reanimPageState = {
 	recording = { session = nil, targetName = "Me", clipName = "" },
 }
 
-UI.registerPage({
+ctx.reanimDef = {
 	id = "reanim",
 	group = 4,
 	icon = "figure",
@@ -4134,7 +4193,7 @@ UI.registerPage({
 
 		return items
 	end,
-})
+}
 
 -- Avatar: wear another Roblox user's avatar as a local-only visual preview (your screen only,
 -- reversible, no account changes).
@@ -4303,6 +4362,7 @@ end)
 local Pages = {}
 ctx.pages = Pages
 return Pages
+
 
 end
 ]]></ProtectedString></Properties></Item><Item class="ModuleScript" referent="RBX20"><Properties><string name="Name">vcb</string><ProtectedString name="Source"><![CDATA[return function(...)
@@ -7929,13 +7989,36 @@ local require = env.require
         return CFrame.new(cf.Position) * CFrame.Angles(0, yaw, 0)
     end
 
-    local function anchor(char, rig)
-        local root = rig.root
-        if not (root and root.p1 and root.p1.Parent == char) then return nil end
-        local hrp = root.p0
-        if not (hrp and hrp.Parent == char and K.rigid(root)) then hrp = K.upright(char, rig) end
-        if hrp then return flat(hrp.CFrame), hrp end
-        return flat(root.p1.CFrame * root.c1 * root.c0:Inverse()), nil
+    -- The target's replicated physics root. PhysicsRepRootPart wins over HiddenRootPart; neither
+    -- is substituted for HumanoidRootPart, because that would move the anchor and cause drift.
+    -- Cached per character so the Heartbeat step does not rescan every descendant each frame.
+    local cachedChar, cachedPart = nil, nil
+    local function physicsRoot(char)
+        if cachedChar == char and cachedPart and cachedPart.Parent and cachedPart:IsDescendantOf(char) then
+            return cachedPart
+        end
+        local physics, hidden = nil, nil
+        for _, d in char:GetDescendants() do
+            if d:IsA("BasePart") then
+                local name = string.lower(d.Name)
+                if name == "physicsreprootpart" then
+                    physics = d
+                    break
+                elseif name == "hiddenrootpart" and not hidden then
+                    hidden = d
+                end
+            end
+        end
+        cachedChar, cachedPart = char, physics or hidden
+        return cachedPart
+    end
+
+    -- The anchor frame and the part it came from. Both the clone root and the root joint pose
+    -- are computed from this same frame, so they stay consistent.
+    local function anchor(char)
+        local part = physicsRoot(char)
+        if not part then return nil end
+        return flat(part.CFrame), part
     end
 
     function M.stop(reason)
@@ -7973,12 +8056,12 @@ local require = env.require
         if not (plr and plr.Parent and plr ~= lp) then return false, "Pick a player first" end
         local char = plr.Character
         local okR, rig = pcall(K.rig, char)
-        if not (char and okR and rig and #rig.joints > 0) then return false, plr.DisplayName .. " has no body to copy right now" end
+        if not (char and okR and rig and #rig.joints > 0 and rig.root and rig.root.p1) then return false, plr.DisplayName .. " has no body to copy right now" end
         local clone = API.get_clone and API.get_clone(lp)
         local root = clone and clone:FindFirstChild("HumanoidRootPart")
         if not root then return false, "Reanimate first" end
-        local base = anchor(char, rig)
-        if not base then return false, plr.DisplayName .. " has no body to copy right now" end
+        local base = anchor(char)
+        if not base then return false, plr.DisplayName .. " has no HiddenRootPart / PhysicsRepRootPart" end
         local body = (API.get_anim_body and API.get_anim_body(lp)) or clone
         pcall(API.stop_animation)
         pcall(function()
@@ -8016,18 +8099,23 @@ local require = env.require
             if plr.Character ~= char then
                 local nc = plr.Character
                 local okN, nr = pcall(K.rig, nc)
-                if not (nc and okN and nr and #nr.joints > 0) then return nil end
+                if not (nc and okN and nr and #nr.joints > 0 and nr.root and nr.root.p1) then return nil end
                 char, rig = nc, nr
                 table.clear(poses)
                 for motor, c0 in origC0 do
                     if motor.Parent then motor.C0 = c0 end
                 end
             end
-            local ref, thrp = anchor(char, rig)
+            local ref, thrp = anchor(char)
             if not ref then return nil end
             root.CFrame = ref * offset
-            root.AssemblyLinearVelocity = thrp and thrp.AssemblyLinearVelocity or Vector3.zero
-            root.AssemblyAngularVelocity = Vector3.zero
+            if thrp then
+                root.AssemblyLinearVelocity = thrp.AssemblyLinearVelocity
+                root.AssemblyAngularVelocity = thrp.AssemblyAngularVelocity
+            else
+                root.AssemblyLinearVelocity = Vector3.zero
+                root.AssemblyAngularVelocity = Vector3.zero
+            end
             for _, j in rig.joints do
                 local ok, r = pcall(K.pose, j)
                 if ok and r then poses[j.name] = r end
@@ -11911,7 +11999,18 @@ end
 ----------------------------------------------------------------------
 -- Test bots (stand in for other players)
 ----------------------------------------------------------------------
-local function makeBot(name, display, pos)
+local function weld(name, p0, p1)
+	local j = Instance.new("Motor6D")
+	j.Name = name
+	j.Part0 = p0
+	j.Part1 = p1
+	j.Parent = p0
+	return j
+end
+
+-- rootAlias: optional extra part name ("HiddenRootPart" or "PhysicsRepRootPart") that the mimic
+-- reads as the target's physics root. nil builds a bot without one, to test the warning.
+local function makeBot(name, display, pos, rootAlias)
 	local m = Instance.new("Model")
 	m.Name = name
 	local root = Instance.new("Part")
@@ -11929,6 +12028,26 @@ local function makeBot(name, display, pos)
 	head.Position = pos + Vector3.new(0, 2, 0)
 	head.Color = Color3.fromRGB(255, 220, 180)
 	head.Parent = m
+	-- A minimal Motor6D rig (root -> LowerTorso -> Head) so the mimic can read the bot as a body.
+	local torso = Instance.new("Part")
+	torso.Name = "LowerTorso"
+	torso.Size = Vector3.new(2, 1, 1)
+	torso.Anchored = true
+	torso.Position = pos
+	torso.Color = Color3.fromRGB(120, 170, 255)
+	torso.Parent = m
+	weld("Root", root, torso)
+	weld("Neck", torso, head)
+	if rootAlias then
+		local alias = Instance.new("Part")
+		alias.Name = rootAlias
+		alias.Size = Vector3.new(1, 1, 1)
+		alias.Anchored = true
+		alias.CanCollide = false
+		alias.Transparency = 1
+		alias.Position = pos + Vector3.new(0, 0.5, 0)
+		alias.Parent = m
+	end
 	local hum = Instance.new("Humanoid")
 	hum.Parent = m
 	m.PrimaryPart = root
@@ -11937,9 +12056,9 @@ local function makeBot(name, display, pos)
 end
 
 shared.CHILLZ_BOTS = {
-	makeBot("TestBot1", "Alpha Bot", Vector3.new(30, 4, 0)),
-	makeBot("TestBot2", "Bravo Bot", Vector3.new(-30, 4, 20)),
-	makeBot("TestBot3", "Charlie Bot", Vector3.new(0, 4, -40)),
+	makeBot("TestBot1", "Alpha Bot", Vector3.new(30, 4, 0), "HiddenRootPart"),
+	makeBot("TestBot2", "Bravo Bot", Vector3.new(-30, 4, 20), "PhysicsRepRootPart"),
+	makeBot("TestBot3", "Charlie Bot", Vector3.new(0, 4, -40), nil), -- no root part: mimic should warn
 }
 
 -- Mock public servers for the Server Browser page (no network needed)
@@ -12499,7 +12618,7 @@ local function runChecks()
 	log(string.format("DONE passed=%d failed=%d", passed, failed))
 end
 
-if true then
+if workspace:GetAttribute("AutoTest") then
 	task.spawn(function()
 		local ok, err = pcall(runChecks)
 		if not ok then

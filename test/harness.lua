@@ -13,7 +13,18 @@ end
 ----------------------------------------------------------------------
 -- Test bots (stand in for other players)
 ----------------------------------------------------------------------
-local function makeBot(name, display, pos)
+local function weld(name, p0, p1)
+	local j = Instance.new("Motor6D")
+	j.Name = name
+	j.Part0 = p0
+	j.Part1 = p1
+	j.Parent = p0
+	return j
+end
+
+-- rootAlias: optional extra part name ("HiddenRootPart" or "PhysicsRepRootPart") that the mimic
+-- reads as the target's physics root. nil builds a bot without one, to test the warning.
+local function makeBot(name, display, pos, rootAlias)
 	local m = Instance.new("Model")
 	m.Name = name
 	local root = Instance.new("Part")
@@ -31,6 +42,26 @@ local function makeBot(name, display, pos)
 	head.Position = pos + Vector3.new(0, 2, 0)
 	head.Color = Color3.fromRGB(255, 220, 180)
 	head.Parent = m
+	-- A minimal Motor6D rig (root -> LowerTorso -> Head) so the mimic can read the bot as a body.
+	local torso = Instance.new("Part")
+	torso.Name = "LowerTorso"
+	torso.Size = Vector3.new(2, 1, 1)
+	torso.Anchored = true
+	torso.Position = pos
+	torso.Color = Color3.fromRGB(120, 170, 255)
+	torso.Parent = m
+	weld("Root", root, torso)
+	weld("Neck", torso, head)
+	if rootAlias then
+		local alias = Instance.new("Part")
+		alias.Name = rootAlias
+		alias.Size = Vector3.new(1, 1, 1)
+		alias.Anchored = true
+		alias.CanCollide = false
+		alias.Transparency = 1
+		alias.Position = pos + Vector3.new(0, 0.5, 0)
+		alias.Parent = m
+	end
 	local hum = Instance.new("Humanoid")
 	hum.Parent = m
 	m.PrimaryPart = root
@@ -39,9 +70,9 @@ local function makeBot(name, display, pos)
 end
 
 shared.CHILLZ_BOTS = {
-	makeBot("TestBot1", "Alpha Bot", Vector3.new(30, 4, 0)),
-	makeBot("TestBot2", "Bravo Bot", Vector3.new(-30, 4, 20)),
-	makeBot("TestBot3", "Charlie Bot", Vector3.new(0, 4, -40)),
+	makeBot("TestBot1", "Alpha Bot", Vector3.new(30, 4, 0), "HiddenRootPart"),
+	makeBot("TestBot2", "Bravo Bot", Vector3.new(-30, 4, 20), "PhysicsRepRootPart"),
+	makeBot("TestBot3", "Charlie Bot", Vector3.new(0, 4, -40), nil), -- no root part: mimic should warn
 }
 
 -- Mock public servers for the Server Browser page (no network needed)
