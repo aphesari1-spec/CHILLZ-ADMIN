@@ -36,78 +36,6 @@ local function sliderOf(name, desc, opts)
 	return opts
 end
 
-local CMD_CAT_NAMES = {
-	movement = "Movement",
-	character = "Character",
-	teleport = "Teleport",
-	player = "Players",
-	world = "World",
-	server = "Server",
-	troll = "Troll",
-	utility = "Utility",
-}
-
-local function commandItem(entry)
-	if entry.args ~= "" then
-		return {
-			type = "input",
-			name = entry.name,
-			desc = entry.desc .. " (" .. entry.args .. ")",
-			keywords = entry.name,
-			placeholder = entry.args,
-			buttonText = "Run",
-			buttonRun = function(text)
-				ctx.commands.exec(text ~= "" and (entry.name .. " " .. text) or entry.name)
-			end,
-		}
-	end
-	if entry.isToggle then
-		return {
-			type = "toggle",
-			name = entry.name,
-			desc = entry.desc,
-			keywords = entry.name,
-			get = function() return ctx.commands.isOn(entry.name) end,
-			set = function(v) ctx.commands.exec(v and entry.name or ("un" .. entry.name)) end,
-		}
-	end
-	return {
-		type = "button",
-		name = entry.name,
-		desc = entry.desc,
-		keywords = entry.name,
-		run = function() ctx.commands.exec(entry.name) end,
-	}
-end
-
-local function commandItems(cats)
-	local out = {}
-	if not ctx.commands then return out end
-	for _, cat in ipairs(cats) do
-		local started = false
-		for _, entry in ipairs(ctx.commands.registry) do
-			if entry.cat == cat and not entry.hidden then
-				if not started then
-					out[#out + 1] = { type = "section", name = CMD_CAT_NAMES[cat] or cat }
-					started = true
-				end
-				out[#out + 1] = commandItem(entry)
-			end
-		end
-	end
-	return out
-end
-
-local function withCommands(base, cats)
-	return function()
-		local items = base()
-		for _, it in ipairs(commandItems(cats)) do
-			items[#items + 1] = it
-		end
-		return items
-	end
-end
-
 local function themeNames()
 	local names = {}
 	for name in pairs(ctx.config.THEMES) do
@@ -123,23 +51,9 @@ UI.registerPage({
 	icon = "home",
 	title = "Commands",
 	subtitle = "Script features",
-	items = withCommands(function()
+	items = function()
 		return {
 			{ type = "section", name = "Commands" },
-			{
-				type = "input",
-				name = "Command bar",
-				desc = "Type a command, e.g. speed 50 or goto player",
-				placeholder = "command",
-				buttonText = "Run",
-				keywords = "cmd run execute command bar",
-				buttonRun = function(text)
-					if ctx.commands then
-						local ok, err = ctx.commands.exec(text)
-						if not ok and err then ctx.notify("Command", tostring(err), 3) end
-					end
-				end,
-			},
 			toggleOf("Fly", "Move with the stick or WASD; up and down buttons for height", "fly", "flight"),
 			toggleOf("Noclip", "Walk through walls", "noclip", "collide clip"),
 			toggleOf("Infinite jump", "Jump again in mid-air", "infjump", "jump"),
@@ -166,7 +80,7 @@ UI.registerPage({
 				run = function() ctx.features.rejoin() end,
 			},
 		}
-	end, { "teleport", "player", "troll", "utility" }),
+	end,
 })
 
 UI.registerPage({
@@ -175,7 +89,7 @@ UI.registerPage({
 	icon = "person",
 	title = "Player",
 	subtitle = "Movement and physics",
-	items = withCommands(function()
+	items = function()
 		return {
 			{ type = "section", name = "Movement" },
 			sliderOf("Walk speed", "Default is 16", {
@@ -204,7 +118,7 @@ UI.registerPage({
 				end,
 			},
 		}
-	end, { "movement", "character" }),
+	end,
 })
 
 
@@ -330,7 +244,7 @@ UI.registerPage({
 	icon = "globe",
 	title = "World",
 	subtitle = "Camera and gravity",
-	items = withCommands(function()
+	items = function()
 		return {
 			sliderOf("Field of view", "Default is 70", {
 				min = 30, max = 120, step = 1,
@@ -363,7 +277,7 @@ UI.registerPage({
 				set = function(v) ctx.infbaseplate.setStyle(v) end,
 			},
 		}
-	end, { "world" }),
+	end,
 })
 
 -- Server browser: sortable list of public servers (data comes from features.fetchServers)
@@ -474,7 +388,7 @@ UI.registerPage({
 	icon = "server",
 	title = "Server Browser",
 	subtitle = "Public servers",
-	items = withCommands(serverItems, { "server" }),
+	items = serverItems,
 })
 
 UI.registerPage({
