@@ -37,7 +37,7 @@ local FALLBACK_REACH = 40
 
 -- Emote registry. Each entry: { id, title, caption, file } where file is relative to the repo root.
 local EMOTES = {
-	{ id = "october_who_decided_that", title = "October who decided that", caption = "made by October", file = "emotes/WhoDecidedThat.lua" },
+	{ id = "october_who_decided_that", title = "October who decided that", caption = "made by October", file = "emotes/WhoDecidedThat.lua", custom = true },
 }
 local playingEmote = nil -- id of the currently playing emote, or nil
 
@@ -826,6 +826,202 @@ local function renderSearch(items)
 	end
 end
 
+local emoteQuery = ""
+local emoteFilter = "all"
+local favoriteEmotes = {}
+local EMOTE_BASE_URL = "https://raw.githubusercontent.com/aphesari1-spec/CHILLZ-ADMIN/refs/heads/claude/dreamy-meitner-gsnrai/"
+
+local function findEmote(id)
+	for _, e in ipairs(EMOTES) do
+		if e.id == id then return e end
+	end
+	return nil
+end
+
+local function stopEmote()
+	playingEmote = nil
+	local R = ctx.reanim
+	if R then pcall(R.stop_animation) end
+end
+
+local function playEmote(emote)
+	local R = ctx.reanim
+	if not R then
+		ctx.notify("Emotes", "Reanimate not loaded", 3)
+		return
+	end
+	if playingEmote == emote.id then
+		stopEmote()
+		rebuild()
+		return
+	end
+	playingEmote = emote.id
+	rebuild()
+	local err = R.play_animation(EMOTE_BASE_URL .. emote.file)
+	if err then
+		playingEmote = nil
+		ctx.notify("Emotes", tostring(err), 4)
+		rebuild()
+	end
+end
+
+local function emoteMatches(emote)
+	if emoteFilter == "favorites" and not favoriteEmotes[emote.id] then return false end
+	if emoteFilter == "custom" and not emote.custom then return false end
+	local q = string.lower(emoteQuery)
+	if q == "" then return true end
+	return string.find(string.lower(emote.title .. " " .. (emote.caption or "")), q, 1, true) ~= nil
+end
+
+local function renderEmoteRow(emote)
+	local row = card(54)
+	local isPlaying = playingEmote == emote.id
+	local isFav = favoriteEmotes[emote.id] == true
+
+	local play = Instance.new("TextButton")
+	play.BackgroundTransparency = 1
+	play.Size = UDim2.new(1, -52, 1, 0)
+	play.Text = ""
+	play.ZIndex = 2
+	play.Parent = row
+
+	label(row, {
+		Position = UDim2.fromOffset(14, 9),
+		Size = UDim2.new(1, -60, 0, 18),
+		Font = Enum.Font.GothamBold,
+		Text = emote.title,
+		TextColor3 = isPlaying and ACCENT or WHITE,
+		TextSize = 13,
+		TextTruncate = Enum.TextTruncate.AtEnd,
+	})
+	label(row, {
+		Position = UDim2.fromOffset(14, 29),
+		Size = UDim2.new(1, -60, 0, 14),
+		Text = isPlaying and "Playing" or (emote.caption or ""),
+		TextSize = 11,
+	})
+
+	local star = Instance.new("TextButton")
+	star.AnchorPoint = Vector2.new(1, 0.5)
+	star.Position = UDim2.new(1, -10, 0.5, 0)
+	star.Size = UDim2.fromOffset(30, 30)
+	star.BackgroundTransparency = 1
+	star.Font = Enum.Font.GothamBold
+	star.Text = isFav and "★" or "☆"
+	star.TextColor3 = isFav and ACCENT or SUB
+	star.TextSize = 18
+	star.ZIndex = 3
+	star.Parent = row
+
+	local id = emote.id
+	ctx.bind(star.Activated, function()
+		if favoriteEmotes[id] then
+			favoriteEmotes[id] = nil
+		else
+			favoriteEmotes[id] = true
+		end
+		rebuild()
+	end)
+	ctx.bind(play.Activated, function()
+		playEmote(emote)
+	end)
+end
+
+local function renderEmotes()
+	local search = card(40)
+	local box = Instance.new("TextBox")
+	box.Position = UDim2.fromOffset(10, 6)
+	box.Size = UDim2.new(1, -20, 0, 28)
+	box.BackgroundColor3 = PANEL
+	box.BorderSizePixel = 0
+	box.ClearTextOnFocus = false
+	box.Font = Enum.Font.Gotham
+	box.PlaceholderText = "Search emotes"
+	box.PlaceholderColor3 = Color3.fromRGB(110, 116, 128)
+	box.Text = emoteQuery
+	box.TextColor3 = WHITE
+	box.TextSize = 12
+	box.TextXAlignment = Enum.TextXAlignment.Left
+	box.Parent = search
+	corner(box, 8)
+	box.FocusLost:Connect(function()
+		emoteQuery = box.Text
+		rebuild()
+	end)
+
+	local tabs = card(36)
+	local tabDefs = {
+		{ id = "all", text = "All" },
+		{ id = "favorites", text = "Favorites" },
+		{ id = "custom", text = "Custom" },
+	}
+	for i, tab in ipairs(tabDefs) do
+		local selected = emoteFilter == tab.id
+		local b = Instance.new("TextButton")
+		b.Position = UDim2.new((i - 1) / 3, 4, 0, 4)
+		b.Size = UDim2.new(1 / 3, -8, 1, -8)
+		b.BackgroundColor3 = selected and ACCENT or PANEL
+		b.AutoButtonColor = true
+		b.Font = Enum.Font.GothamBold
+		b.Text = tab.text
+		b.TextColor3 = selected and WHITE or SUB
+		b.TextSize = 12
+		b.Parent = tabs
+		corner(b, 8)
+		local id = tab.id
+		ctx.bind(b.Activated, function()
+			emoteFilter = id
+			rebuild()
+		end)
+	end
+
+	local now = card(52)
+	local nowEmote = playingEmote and findEmote(playingEmote) or nil
+	label(now, {
+		Position = UDim2.fromOffset(14, 9),
+		Size = UDim2.new(1, -110, 0, 18),
+		Font = Enum.Font.GothamBold,
+		Text = nowEmote and nowEmote.title or "Nothing playing",
+		TextColor3 = WHITE,
+		TextSize = 13,
+		TextTruncate = Enum.TextTruncate.AtEnd,
+	})
+	label(now, {
+		Position = UDim2.fromOffset(14, 29),
+		Size = UDim2.new(1, -110, 0, 14),
+		Text = nowEmote and "Tap Stop to end it" or "Pick an emote below",
+		TextSize = 11,
+	})
+	if nowEmote then
+		local stop = pill(now, "Stop", Color3.fromRGB(200, 60, 60), 80)
+		ctx.bind(stop.Activated, function()
+			stopEmote()
+			rebuild()
+		end)
+	end
+
+	if #EMOTES == 0 then
+		label(body, { Size = UDim2.new(1, 0, 0, 0), AutomaticSize = Enum.AutomaticSize.Y, Text = "No emotes added yet." })
+		return
+	end
+	local shown = 0
+	for _, emote in ipairs(EMOTES) do
+		if emoteMatches(emote) then
+			shown += 1
+			renderEmoteRow(emote)
+		end
+	end
+	if shown == 0 then
+		local msg = "No emotes match that."
+		if emoteFilter == "favorites" then
+			msg = "No favorites yet. Tap the star on an emote."
+		elseif emoteFilter == "custom" then
+			msg = "No custom emotes yet."
+		end
+		label(body, { Size = UDim2.new(1, 0, 0, 0), AutomaticSize = Enum.AutomaticSize.Y, Text = msg })
+	end
+end
+
 rebuild = function()
 	for _, ch in ipairs(body:GetChildren()) do
 		if not ch:IsA("UIListLayout") and not ch:IsA("UIPadding") then
@@ -842,65 +1038,7 @@ rebuild = function()
 		renderLive()
 	end
 	if group.emotes then
-		header("Emotes")
-		if #EMOTES == 0 then
-			label(body, { Size = UDim2.new(1, 0, 0, 0), AutomaticSize = Enum.AutomaticSize.Y, Text = "No emotes added yet." })
-			return
-		end
-		for _, emote in ipairs(EMOTES) do
-			local c = card(68)
-			local titleLbl = Instance.new("TextLabel")
-			titleLbl.BackgroundTransparency = 1
-			titleLbl.Position = UDim2.fromOffset(14, 10)
-			titleLbl.Size = UDim2.new(1, -110, 0, 20)
-			titleLbl.Font = Enum.Font.GothamBold
-			titleLbl.Text = emote.title
-			titleLbl.TextColor3 = WHITE
-			titleLbl.TextSize = 13
-			titleLbl.TextXAlignment = Enum.TextXAlignment.Left
-			titleLbl.TextTruncate = Enum.TextTruncate.AtEnd
-			titleLbl.Parent = c
-			if emote.caption then
-				local capLbl = Instance.new("TextLabel")
-				capLbl.BackgroundTransparency = 1
-				capLbl.Position = UDim2.fromOffset(14, 32)
-				capLbl.Size = UDim2.new(1, -110, 0, 16)
-				capLbl.Font = Enum.Font.Gotham
-				capLbl.Text = emote.caption
-				capLbl.TextColor3 = SUB
-				capLbl.TextSize = 11
-				capLbl.TextXAlignment = Enum.TextXAlignment.Left
-				capLbl.Parent = c
-			end
-			local isPlaying = playingEmote == emote.id
-			local btn = pill(c, isPlaying and "Stop" or "Play", isPlaying and Color3.fromRGB(200, 60, 60) or ACCENT)
-			btn.Position = UDim2.new(1, -10, 0.5, 0)
-			local eid = emote.id
-			local efile = emote.file
-			ctx.bind(btn.Activated, function()
-				local R = ctx.reanim
-				if not R then
-					ctx.notify("Emotes", "Reanimate not loaded", 3)
-					return
-				end
-				if playingEmote == eid then
-					playingEmote = nil
-					pcall(R.stop_animation)
-					rebuild()
-					return
-				end
-				local baseUrl = "https://raw.githubusercontent.com/aphesari1-spec/CHILLZ-ADMIN/refs/heads/claude/dreamy-meitner-gsnrai/"
-				local url = baseUrl .. efile
-				playingEmote = eid
-				rebuild()
-				local err = R.play_animation(url)
-				if err then
-					playingEmote = nil
-					ctx.notify("Emotes", tostring(err), 4)
-					rebuild()
-				end
-			end)
-		end
+		renderEmotes()
 		return
 	end
 	local page = ctx.reanimDef
