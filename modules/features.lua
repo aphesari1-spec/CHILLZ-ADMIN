@@ -18,47 +18,72 @@ local S = {
 	clicktp = false,
 }
 
--- Fly holds the character up with a VectorForce that cancels gravity, so a level hover does
--- not slowly sink. It is created on demand and removed when Fly turns off.
-local flyHover = nil -- { attachment, force } while Fly is on
+-- Infinite Yield style flight: the Humanoid is put in PlatformStand, a BodyVelocity carries the
+-- body and holds its height, and a BodyGyro keeps it upright, facing the camera's yaw. The default
+-- animation is turned off while flying so the body stays still.
+local flyMovers = nil -- { velocity, gyro, hum, animate, animateWas } while Fly is on
 
-local function clearFlyHover()
-	if flyHover then
-		pcall(function() flyHover.force:Destroy() end)
-		pcall(function() flyHover.attachment:Destroy() end)
-		flyHover = nil
+local function clearFlyMovers()
+	local m = flyMovers
+	if not m then
+		return
+	end
+	flyMovers = nil
+	pcall(function() m.velocity:Destroy() end)
+	pcall(function() m.gyro:Destroy() end)
+	if m.hum and m.hum.Parent then
+		m.hum.PlatformStand = false
+	end
+	if m.animate and m.animate.Parent then
+		m.animate.Disabled = m.animateWas
 	end
 end
 
-local function ensureFlyHover(root)
-	if flyHover and flyHover.force.Parent == root then
-		return flyHover.force
+local function ensureFlyMovers(root, hum)
+	if flyMovers and flyMovers.velocity.Parent == root then
+		return flyMovers
 	end
-	clearFlyHover()
-	local att = Instance.new("Attachment")
-	att.Name = "CHILLZ_FlyAttach"
-	att.Parent = root
-	local force = Instance.new("VectorForce")
-	force.Name = "CHILLZ_FlyHover"
-	force.Attachment0 = att
-	force.RelativeTo = Enum.ActuatorRelativeTo.World
-	force.ApplyAtCenterOfMass = true
-	force.Parent = root
-	flyHover = { attachment = att, force = force }
-	return force
+	clearFlyMovers()
+	local char = root.Parent
+	local animate = char and char:FindFirstChild("Animate")
+	local animateWas = animate and animate.Disabled or false
+	if animate then
+		animate.Disabled = true
+	end
+	local bv = Instance.new("BodyVelocity")
+	bv.Name = "CHILLZ_FlyVelocity"
+	bv.MaxForce = Vector3.new(math.huge, math.huge, math.huge)
+	bv.Velocity = Vector3.zero
+	bv.Parent = root
+	local bg = Instance.new("BodyGyro")
+	bg.Name = "CHILLZ_FlyGyro"
+	bg.MaxTorque = Vector3.new(math.huge, math.huge, math.huge)
+	bg.P = 9e4
+	bg.CFrame = root.CFrame
+	bg.Parent = root
+	hum.PlatformStand = true
+	flyMovers = { velocity = bv, gyro = bg, hum = hum, animate = animate, animateWas = animateWas }
+	return flyMovers
+end
+
+-- Up/down from the on-screen buttons, or Space/E (up) and Ctrl/Q (down) on PC.
+local function flyVerticalInput()
+	local up = F.flyVertical
+	if not UserInputService:GetFocusedTextBox() then
+		if UserInputService:IsKeyDown(Enum.KeyCode.Space) or UserInputService:IsKeyDown(Enum.KeyCode.E) then
+			up += 1
+		end
+		if UserInputService:IsKeyDown(Enum.KeyCode.LeftControl) or UserInputService:IsKeyDown(Enum.KeyCode.Q) then
+			up -= 1
+		end
+	end
+	return math.clamp(up, -1, 1)
 end
 
 local function setFly(v)
 	S.fly = v
 	if not v then
-		clearFlyHover()
-	end
-	if ctx.flyPose then
-		if v then
-			ctx.flyPose.start()
-		else
-			ctx.flyPose.stop()
-		end
+		clearFlyMovers()
 	end
 	ctx.cfg.fly = v
 	ctx.config.autosave()
@@ -722,14 +747,16 @@ ctx.bind(RunService.Stepped, function()
 	if S.fly then
 		local root, cam = getRoot(), workspace.CurrentCamera
 		if root and hum and cam then
-			-- Horizontal input is Humanoid.MoveDirection, which is relative to the camera's yaw.
-			-- The camera's pitch is ignored: looking up or down never changes height.
-			-- Height comes only from the up/down buttons.
-			local move = hum.MoveDirection
-			local vertical = F.flyVertical * F.flySpeed
-			root.AssemblyLinearVelocity = move * F.flySpeed + Vector3.new(0, vertical, 0)
-			local hover = ensureFlyHover(root)
-			hover.Force = Vector3.new(0, root.AssemblyMass * workspace.Gravity, 0)
+			local m = ensureFlyMovers(root, hum)
+			-- Horizontal input is Humanoid.MoveDirection, relative to the camera's yaw. Looking up or
+			-- down does not change height; height comes from the up/down input only.
+			local vertical = flyVerticalInput()
+			m.velocity.Velocity = hum.MoveDirection * F.flySpeed + Vector3.new(0, vertical * F.flySpeed, 0)
+			local look = cam.CFrame.LookVector
+			local flat = Vector3.new(look.X, 0, look.Z)
+			if flat.Magnitude > 1e-3 then
+				m.gyro.CFrame = CFrame.lookAt(root.Position, root.Position + flat.Unit)
+			end
 		end
 	end
 	if S.noclip then
