@@ -62,13 +62,20 @@ local function ensureFlyMovers(root, hum)
 	bg.CFrame = root.CFrame
 	bg.Parent = root
 	hum.PlatformStand = true
-	flyMovers = { velocity = bv, gyro = bg, hum = hum, animate = animate, animateWas = animateWas }
+	flyMovers = {
+		velocity = bv,
+		gyro = bg,
+		hum = hum,
+		animate = animate,
+		animateWas = animateWas,
+		animator = hum:FindFirstChildOfClass("Animator"),
+	}
 	return flyMovers
 end
 
 -- Up/down from the on-screen buttons, or Space/E (up) and Ctrl/Q (down) on PC.
-local function flyVerticalInput()
-	local up = F.flyVertical
+local function flyVerticalInput(buttonUp)
+	local up = buttonUp
 	if not UserInputService:GetFocusedTextBox() then
 		if UserInputService:IsKeyDown(Enum.KeyCode.Space) or UserInputService:IsKeyDown(Enum.KeyCode.E) then
 			up += 1
@@ -750,8 +757,15 @@ ctx.bind(RunService.Stepped, function()
 			local m = ensureFlyMovers(root, hum)
 			-- Horizontal input is Humanoid.MoveDirection, relative to the camera's yaw. Looking up or
 			-- down does not change height; height comes from the up/down input only.
-			local vertical = flyVerticalInput()
+			local vertical = flyVerticalInput(F.flyVertical)
 			m.velocity.Velocity = hum.MoveDirection * F.flySpeed + Vector3.new(0, vertical * F.flySpeed, 0)
+			-- Turning Animate off does not stop tracks that are already playing (such as the fall
+			-- animation), so stop whatever is playing each frame while flying.
+			if m.animator and m.animator.Parent then
+				for _, track in m.animator:GetPlayingAnimationTracks() do
+					track:Stop(0)
+				end
+			end
 			local look = cam.CFrame.LookVector
 			local flat = Vector3.new(look.X, 0, look.Z)
 			if flat.Magnitude > 1e-3 then
