@@ -1,15 +1,19 @@
 -- Infinite baseplate: endless anchored floor tiles that follow your character.
+-- The floor height is measured while you are grounded, then kept. Reanimate does not move it:
+-- the floor search ignores every character model (the visible reanimate copy and the real
+-- puppet body included), so neither can be mistaken for the floor.
 local ctx = ...
 assert(type(ctx) == "table", "modules/infbaseplate.lua expected context table")
 
+local Players = ctx.services.Players
 local LP = ctx.LP
 
 local TILE = 2000 -- studs per tile side
 local THICK = 4 -- tile thickness
-local REFRESH = 2 -- seconds between tile checks
+local REFRESH = 0.5 -- seconds between tile placement checks
 local RANGE = 1 -- tiles in each direction: a 3x3 grid around the player
+local MEASURE_DEPTH = 500 -- studs below the root searched for the floor
 
--- Looks for the floor. Invisible tiles keep CanCollide, so you still stand on them.
 local STYLES = {
 	Normal = { Material = Enum.Material.SmoothPlastic, Color = Color3.fromRGB(163, 162, 165), Transparency = 0 },
 	Glass = { Material = Enum.Material.Glass, Color = Color3.fromRGB(200, 225, 255), Transparency = 0.55 },
@@ -21,7 +25,7 @@ local state = {
 	enabled = false,
 	folder = nil,
 	tiles = {},
-	top = nil, -- floor height the tiles sit on, measured once per character
+	top = nil, -- floor height the tile tops sit on; nil until measured while grounded
 	gen = 0, -- bumped to stop an old loop
 	style = "Normal",
 }
@@ -35,22 +39,55 @@ local function applyStyle(tile)
 	tile.Transparency = st.Transparency
 end
 
-local function rootPart()
-	local char = LP.Character
-	return char and char:FindFirstChild("HumanoidRootPart")
+-- True while a reanimate copy exists in the world.
+local function reanimActive()
+	return workspace:FindFirstChild("Reanimation") ~= nil
 end
 
--- Floor height directly under the root. The character and our own tiles are ignored.
-local function floorY(root)
+-- Floor height under a root. Every character model (real puppet, reanimate copy, other players)
+-- and our own tiles are excluded, so no body can be read as the floor.
+local function floorHeight(root)
 	local ignore = { root.Parent }
+	for _, child in workspace:GetChildren() do
+		if child:IsA("Model") and (child.Name == "Reanimation" or child:FindFirstChildOfClass("Humanoid")) then
+			table.insert(ignore, child)
+		end
+	end
+	for _, plr in Players:GetPlayers() do
+		if plr.Character then
+			table.insert(ignore, plr.Character)
+		end
+	end
 	if state.folder then
-		ignore[#ignore + 1] = state.folder
+		table.insert(ignore, state.folder)
 	end
 	local params = RaycastParams.new()
 	params.FilterType = Enum.RaycastFilterType.Exclude
 	params.FilterDescendantsInstances = ignore
-	local hit = workspace:Raycast(root.Position, Vector3.new(0, -2000, 0), params)
+	local hit = workspace:Raycast(root.Position, Vector3.new(0, -MEASURE_DEPTH, 0), params)
 	return hit and hit.Position.Y or nil
+end
+
+-- Only measure the floor when the body is on it, not mid-jump, falling or ragdolled.
+local function isGrounded(hum)
+	if not hum then
+		return false
+	end
+	local st = hum:GetState()
+	return st ~= Enum.HumanoidStateType.Freefall
+		and st ~= Enum.HumanoidStateType.Jumping
+		and st ~= Enum.HumanoidStateType.FallingDown
+		and st ~= Enum.HumanoidStateType.Ragdoll
+end
+
+-- Moves existing tiles to a new floor height. X and Z stay as they are.
+local function setTop(y)
+	state.top = y
+	for _, tile in pairs(state.tiles) do
+		if tile.Parent then
+			tile.Position = Vector3.new(tile.Position.X, y - THICK / 2, tile.Position.Z)
+		end
+	end
 end
 
 local function spawnTiles(root)
@@ -63,14 +100,15 @@ local function spawnTiles(root)
 		for dz = -RANGE, RANGE do
 			local ix, iz = cx + dx, cz + dz
 			local key = ix .. "," .. iz
-			if not state.tiles[key] then
-				local tile = Instance.new("Part")
+			local tile = state.tiles[key]
+			if not tile or not tile.Parent then
+				tile = Instance.new("Part")
 				tile.Name = "CHILLZ_Baseplate"
 				tile.Size = Vector3.new(TILE, THICK, TILE)
 				tile.Anchored = true
 				tile.CanCollide = true
 				applyStyle(tile)
-				-- Center the tile so its top face sits on the measured floor
+				-- Center the tile so its top face sits on the floor height
 				tile.Position = Vector3.new((ix + 0.5) * TILE, state.top - THICK / 2, (iz + 0.5) * TILE)
 				tile.Parent = state.folder
 				state.tiles[key] = tile
@@ -104,12 +142,14 @@ local function start()
 
 	task.spawn(function()
 		while gen == state.gen and state.folder and state.folder.Parent do
-			local root = rootPart()
-			if root then
-				if not state.top then
-					local y = floorY(root)
+			local char = LP.Character
+			local root = char and char:FindFirstChild("HumanoidRootPart")
+			local hum = char and char:FindFirstChildOfClass("Humanoid")
+			if root and hum then
+				if not state.top and isGrounded(hum) then
+					local y = floorHeight(root)
 					if y then
-						state.top = y - 0.05
+						setTop(y - 0.05)
 					end
 				end
 				spawnTiles(root)
@@ -120,9 +160,10 @@ local function start()
 	return true
 end
 
--- Respawning can put you on a different floor, so measure again.
+-- A respawn can land on a different floor, so measure again. Turning reanimate on or off
+-- swaps the character too; that is not a respawn, so the floor is kept.
 ctx.bind(LP.CharacterAdded, function()
-	if state.enabled then
+	if state.enabled and not reanimActive() then
 		start()
 	end
 end)

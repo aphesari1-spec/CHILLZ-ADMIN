@@ -54,7 +54,7 @@ UI.registerPage({
 	items = function()
 		return {
 			{ type = "section", name = "Commands" },
-			toggleOf("Fly", "Fly where the camera looks", "fly", "flight"),
+			toggleOf("Fly", "Move with the stick or WASD; up and down buttons for height", "fly", "flight"),
 			toggleOf("Noclip", "Walk through walls", "noclip", "collide clip"),
 			toggleOf("Infinite jump", "Jump again in mid-air", "infjump", "jump"),
 			{
@@ -599,6 +599,21 @@ UI.registerPage({
 					end)
 				end,
 			},
+			{ type = "section", name = "Nametags" },
+			{
+				type = "toggle",
+				name = "Nametags",
+				desc = "Show a pill over players also running this script",
+				keywords = "nametag pill tag teleport",
+				get = function() return ctx.nametags.get() end,
+				set = function(v) ctx.nametags.set(v) end,
+			},
+			sliderOf("Nametag size", "Pill size, as a percentage", {
+				min = 50, max = 200, step = 5, keywords = "nametag pill size",
+				format = function(v) return math.floor(v) .. "%" end,
+				get = function() return ctx.nametags.getSize() end,
+				set = function(v) ctx.nametags.setSize(v) end,
+			}),
 			{ type = "section", name = "Config" },
 			{ type = "label", text = "Settings save automatically a moment after you change them." },
 			{

@@ -18,8 +18,85 @@ local S = {
 	clicktp = false,
 }
 
+-- Infinite Yield style flight: the Humanoid is put in PlatformStand, a BodyVelocity carries the
+-- body and holds its height, and a BodyGyro keeps it upright, facing the camera's yaw. The default
+-- animation is turned off while flying so the body stays still.
+local flyMovers = nil -- { velocity, gyro, hum, animate, animateWas } while Fly is on
+
+local function clearFlyMovers()
+	local m = flyMovers
+	if not m then
+		return
+	end
+	flyMovers = nil
+	pcall(function() m.velocity:Destroy() end)
+	pcall(function() m.gyro:Destroy() end)
+	if m.hum and m.hum.Parent then
+		m.hum.PlatformStand = false
+		m.hum.AutoRotate = m.autoRotateWas
+	end
+	if m.animate and m.animate.Parent then
+		m.animate.Disabled = m.animateWas
+	end
+end
+
+local function ensureFlyMovers(root, hum)
+	if flyMovers and flyMovers.velocity.Parent == root then
+		return flyMovers
+	end
+	clearFlyMovers()
+	local char = root.Parent
+	local animate = char and char:FindFirstChild("Animate")
+	local animateWas = animate and animate.Disabled or false
+	if animate then
+		animate.Disabled = true
+	end
+	local bv = Instance.new("BodyVelocity")
+	bv.Name = "CHILLZ_FlyVelocity"
+	bv.MaxForce = Vector3.new(math.huge, math.huge, math.huge)
+	bv.Velocity = Vector3.zero
+	bv.Parent = root
+	local bg = Instance.new("BodyGyro")
+	bg.Name = "CHILLZ_FlyGyro"
+	bg.MaxTorque = Vector3.new(math.huge, math.huge, math.huge)
+	bg.P = 9e4
+	bg.CFrame = root.CFrame
+	bg.Parent = root
+	-- Auto-rotate turns the body toward movement and would fight the gyro's tilt.
+	local autoRotateWas = hum.AutoRotate
+	hum.AutoRotate = false
+	hum.PlatformStand = true
+	flyMovers = {
+		autoRotateWas = autoRotateWas,
+		velocity = bv,
+		gyro = bg,
+		hum = hum,
+		animate = animate,
+		animateWas = animateWas,
+		animator = hum:FindFirstChildOfClass("Animator"),
+	}
+	return flyMovers
+end
+
+-- Up/down from the on-screen buttons, or Space/E (up) and Ctrl/Q (down) on PC.
+local function flyVerticalInput(buttonUp)
+	local up = buttonUp
+	if not UserInputService:GetFocusedTextBox() then
+		if UserInputService:IsKeyDown(Enum.KeyCode.Space) or UserInputService:IsKeyDown(Enum.KeyCode.E) then
+			up += 1
+		end
+		if UserInputService:IsKeyDown(Enum.KeyCode.LeftControl) or UserInputService:IsKeyDown(Enum.KeyCode.Q) then
+			up -= 1
+		end
+	end
+	return math.clamp(up, -1, 1)
+end
+
 local function setFly(v)
 	S.fly = v
+	if not v then
+		clearFlyMovers()
+	end
 	ctx.cfg.fly = v
 	ctx.config.autosave()
 	if ctx.ui and ctx.ui.setFlyControlsVisible then
@@ -564,7 +641,7 @@ local function giveClickTool()
 		local root = getRoot()
 		local hit = mouse.Hit
 		if root and hit then
-			root.CFrame = CFrame.new(hit.Position + Vector3.new(0, 3, 0))
+			root.CFrame = CFrame.new(hit.Position + Vector3.new(0, 3, 0)) * (root.CFrame - root.CFrame.Position)
 		end
 	end)
 	tool.Parent = backpack
@@ -599,7 +676,7 @@ local function startPcClick()
 		local root = getRoot()
 		local hit = mouse.Hit
 		if root and hit then
-			root.CFrame = CFrame.new(hit.Position + Vector3.new(0, 3, 0))
+			root.CFrame = CFrame.new(hit.Position + Vector3.new(0, 3, 0)) * (root.CFrame - root.CFrame.Position)
 		end
 	end)
 end
@@ -682,12 +759,38 @@ ctx.bind(RunService.Stepped, function()
 	if S.fly then
 		local root, cam = getRoot(), workspace.CurrentCamera
 		if root and hum and cam then
-			local move = hum.MoveDirection
+			local m = ensureFlyMovers(root, hum)
+			-- Horizontal input is Humanoid.MoveDirection, relative to the camera's yaw. Looking up or
+			-- down does not change height; height comes from the up/down input only.
+			local vertical = flyVerticalInput(F.flyVertical)
+			-- Forward and back follow where the camera points, including up and down (as in Infinite
+			-- Yield). Left and right follow the camera's horizontal right. Height from the buttons is added on top.
+			local look, right = cam.CFrame.LookVector, cam.CFrame.RightVector
+			local flatLook = Vector3.new(look.X, 0, look.Z)
+			flatLook = flatLook.Magnitude > 1e-3 and flatLook.Unit or Vector3.zero
+			local flatRight = Vector3.new(right.X, 0, right.Z)
+			flatRight = flatRight.Magnitude > 1e-3 and flatRight.Unit or Vector3.zero
+			local md = hum.MoveDirection
+			local fwd, side = md:Dot(flatLook), md:Dot(flatRight)
+			local dir = look * fwd + flatRight * side
+			m.velocity.Velocity = dir * F.flySpeed + Vector3.new(0, vertical * F.flySpeed, 0)
+			-- Turning Animate off does not stop tracks that are already playing (such as the fall
+			-- animation), so stop whatever is playing each frame while flying.
+			if m.animator and m.animator.Parent then
+				for _, track in m.animator:GetPlayingAnimationTracks() do
+					track:Stop(0)
+				end
+			end
+			-- The body tilts with the camera's full look direction, as in Infinite Yield. This only
+			-- changes the body's tilt; movement and height above stay as they are.
 			local look = cam.CFrame.LookVector
-			local flat = Vector3.new(look.X, 0, look.Z)
-			local forward = (flat.Magnitude > 0 and move.Magnitude > 0) and move:Dot(flat.Unit) or 0
-			local vertical = look.Y * forward * F.flySpeed + F.flyVertical * F.flySpeed
-			root.AssemblyLinearVelocity = move * F.flySpeed + Vector3.new(0, vertical, 0)
+			if look.Magnitude > 1e-3 then
+				local aim = CFrame.lookAt(root.Position, root.Position + look)
+				m.gyro.CFrame = aim
+				-- The gyro alone did not visibly tilt the body, so the root's orientation is also
+				-- set directly each frame. Position stays where physics put it.
+				root.CFrame = aim
+			end
 		end
 	end
 	if S.noclip then
