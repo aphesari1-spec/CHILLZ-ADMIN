@@ -38,6 +38,7 @@ local FALLBACK_REACH = 40
 -- Emote registry. Each entry: { id, title, caption, file } where file is relative to the repo root.
 local EMOTES = {
 	{ id = "october_who_decided_that", title = "October who decided that", caption = "made by October", file = "emotes/WhoDecidedThat.lua", custom = true },
+	{ id = "jewls_emote", title = "Jewls emote", caption = "made by jewl", file = "emotes/JewlsEmote.lua", custom = true },
 }
 local playingEmote = nil -- id of the currently playing emote, or nil
 
