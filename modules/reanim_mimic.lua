@@ -1,6 +1,5 @@
 -- Reanimate mimic: copies a specific other player's live pose onto your own reanimated puppet.
--- Opt-in and target-picked (never automatic); requires you to already be reanimated. Vendored
--- and adapted to load through CHILLZ-ADMIN's module loader.
+-- Opt-in and target-picked (never automatic); requires you to already be reanimated.
 local env = ...
 local API = env.API
 local require = env.require

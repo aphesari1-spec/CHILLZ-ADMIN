@@ -1,7 +1,5 @@
 -- Keyframe recorder: records a player's (self or another's) live joint poses into a replayable
 -- keyframe sequence, with executor file I/O for saving/listing/loading recordings. Self-contained
--- (no env dependency). Vendored verbatim, no changes needed.
-	local K = { DIR = "Novoline/copied", SAMPLE = 1 / 30, MAX = 60, TEAR = 1024, LOOSE = 64, HELD = 1, ROOTED = 0.35, WINDOW = 1, STILL = 6, SPOOF = 4, JUMP = 10 }
 	K.INDEX = K.DIR .. "/index.json"
 
 	function K.match(text, players)
@@ -452,7 +450,7 @@
 	function K.save(name, kfs, meta)
 		if type(writefile) ~= "function" then return nil, "writefile not available" end
 		pcall(function()
-			if not isfolder("Novoline") then makefolder("Novoline") end
+			if not isfolder("CHILLZ") then makefolder("CHILLZ") end
 			if not isfolder(K.DIR) then makefolder(K.DIR) end
 		end)
 		name = tostring(name or ""):gsub("[^%w %-_]", ""):gsub("^%s+", ""):gsub("%s+$", "")

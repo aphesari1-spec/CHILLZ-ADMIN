@@ -61,8 +61,7 @@ function ctx.notify(title, message, duration)
 end
 
 -- Fetches (or reuses, in the test harness) the chunk at a module-relative path as an uncalled
--- factory function `function(env) ... end`, without running it. A few vendored files (the
--- Reanimate system) load their own sub-files this way instead of through main.lua's module list.
+-- factory function `function(env) ... end`, without running it. A few -- Reanimate system) load their own sub-files this way instead of through main.lua's module list.
 local factoryCache = {}
 local function loadFactory(relPath)
 	local cached = factoryCache[relPath]

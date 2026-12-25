@@ -1,6 +1,5 @@
 -- Reanimate blend: smooths transitions between the reanimated rest pose and a newly played or
--- mimicked pose (smooth/snappy/floaty styles). Vendored verbatim, no changes needed.
-local env = ...
+-- mimicked pose (smooth/snappy/floaty styles). local env = ...
 local API = env.API
 local S = env.stalkie
     local B = { mode = nil, source = nil, pre = nil }

@@ -1,7 +1,7 @@
 -- Reanimate core: clones your character, lets you drive the clone around normally while your
 -- real body becomes a posable ragdoll puppet (fly/stretch/pole it, mimic another player's
 -- movement onto it, pair it with a friend's, or play back a recorded/URL animation on it).
--- Vendored and adapted to load through CHILLZ-ADMIN's own module loader (see modules/reanim.lua).
+-- lua).
 local env = ...
 local _nvAny = env._nvAny
 local _nvL = env._nvL
@@ -49,7 +49,7 @@ local require = env.require
 
     local API = {}
 
-    local ANIM_CACHE_DIR = "Novoline/anim_cache"
+    local ANIM_CACHE_DIR = "CHILLZ/anim_cache"
     local function animCachePath(url)
         local h = 0
         for i = 1, #url do
@@ -61,7 +61,7 @@ local require = env.require
     local function ensureAnimCacheDir()
         pcall(function()
             if typeof(isfolder) == "function" and typeof(makefolder) == "function" then
-                if not isfolder("Novoline") then makefolder("Novoline") end
+                if not isfolder("CHILLZ") then makefolder("CHILLZ") end
                 if not isfolder(ANIM_CACHE_DIR) then makefolder(ANIM_CACHE_DIR) end
             end
         end)
