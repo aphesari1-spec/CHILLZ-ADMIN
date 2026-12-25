@@ -18,8 +18,41 @@ local S = {
 	clicktp = false,
 }
 
+-- Fly holds the character up with a VectorForce that cancels gravity, so a level hover does
+-- not slowly sink. It is created on demand and removed when Fly turns off.
+local flyHover = nil -- { attachment, force } while Fly is on
+
+local function clearFlyHover()
+	if flyHover then
+		pcall(function() flyHover.force:Destroy() end)
+		pcall(function() flyHover.attachment:Destroy() end)
+		flyHover = nil
+	end
+end
+
+local function ensureFlyHover(root)
+	if flyHover and flyHover.force.Parent == root then
+		return flyHover.force
+	end
+	clearFlyHover()
+	local att = Instance.new("Attachment")
+	att.Name = "CHILLZ_FlyAttach"
+	att.Parent = root
+	local force = Instance.new("VectorForce")
+	force.Name = "CHILLZ_FlyHover"
+	force.Attachment0 = att
+	force.RelativeTo = Enum.ActuatorRelativeTo.World
+	force.ApplyAtCenterOfMass = true
+	force.Parent = root
+	flyHover = { attachment = att, force = force }
+	return force
+end
+
 local function setFly(v)
 	S.fly = v
+	if not v then
+		clearFlyHover()
+	end
 	ctx.cfg.fly = v
 	ctx.config.autosave()
 	if ctx.ui and ctx.ui.setFlyControlsVisible then
@@ -682,12 +715,14 @@ ctx.bind(RunService.Stepped, function()
 	if S.fly then
 		local root, cam = getRoot(), workspace.CurrentCamera
 		if root and hum and cam then
+			-- Horizontal input is Humanoid.MoveDirection, which is relative to the camera's yaw.
+			-- The camera's pitch is ignored: looking up or down never changes height.
+			-- Height comes only from the up/down buttons.
 			local move = hum.MoveDirection
-			local look = cam.CFrame.LookVector
-			local flat = Vector3.new(look.X, 0, look.Z)
-			local forward = (flat.Magnitude > 0 and move.Magnitude > 0) and move:Dot(flat.Unit) or 0
-			local vertical = look.Y * forward * F.flySpeed + F.flyVertical * F.flySpeed
+			local vertical = F.flyVertical * F.flySpeed
 			root.AssemblyLinearVelocity = move * F.flySpeed + Vector3.new(0, vertical, 0)
+			local hover = ensureFlyHover(root)
+			hover.Force = Vector3.new(0, root.AssemblyMass * workspace.Gravity, 0)
 		end
 	end
 	if S.noclip then
