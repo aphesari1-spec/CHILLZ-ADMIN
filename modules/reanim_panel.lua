@@ -866,10 +866,26 @@ local function findEmote(id)
 	return nil
 end
 
+local emotePaused = false
+local emoteSpeed = 1.0
+local emoteUpdateConn = nil
+local SPEED_STEPS = { 0.25, 0.5, 0.75, 1.0, 1.25, 1.5, 2.0, 3.0 }
+
+local function formatTime(seconds)
+	if not seconds or seconds ~= seconds then return "0:00" end
+	local s = math.floor(seconds)
+	return string.format("%d:%02d", math.floor(s / 60), s % 60)
+end
+
 local function stopEmote()
 	playingEmote = nil
+	emotePaused = false
 	local R = ctx.reanim
 	if R then pcall(R.stop_animation) end
+	if emoteUpdateConn then
+		emoteUpdateConn:Disconnect()
+		emoteUpdateConn = nil
+	end
 end
 
 local function playEmote(emote)
@@ -1003,11 +1019,13 @@ local function renderEmotes()
 		end)
 	end
 
-	local now = card(52)
 	local nowEmote = playingEmote and findEmote(playingEmote) or nil
+	local nowHeight = nowEmote and 90 or 52
+	local now = card(nowHeight)
+
 	label(now, {
-		Position = UDim2.fromOffset(14, 9),
-		Size = UDim2.new(1, -110, 0, 18),
+		Position = UDim2.fromOffset(14, 8),
+		Size = UDim2.new(1, -120, 0, 18),
 		Font = Enum.Font.GothamBold,
 		Text = nowEmote and nowEmote.title or "Nothing playing",
 		TextColor3 = WHITE,
@@ -1015,17 +1033,104 @@ local function renderEmotes()
 		TextTruncate = Enum.TextTruncate.AtEnd,
 	})
 	label(now, {
-		Position = UDim2.fromOffset(14, 29),
-		Size = UDim2.new(1, -110, 0, 14),
-		Text = nowEmote and "Tap Stop to end it" or "Pick an emote below",
+		Position = UDim2.fromOffset(14, 27),
+		Size = UDim2.new(1, -120, 0, 14),
+		Text = nowEmote and (emotePaused and "Paused" or "Playing") or "Pick an emote below",
 		TextSize = 11,
 	})
+
 	if nowEmote then
-		local stop = pill(now, "Stop", Color3.fromRGB(200, 60, 60), 80)
-		ctx.bind(stop.Activated, function()
+		local R = ctx.reanim
+		local btnSize = 28
+		local btnY = 8
+		local btnRight = 10
+
+		local function iconBtn(parent, symbol, xFromRight, color)
+			local b = Instance.new("TextButton")
+			b.AnchorPoint = Vector2.new(1, 0)
+			b.Position = UDim2.new(1, -xFromRight, 0, btnY)
+			b.Size = UDim2.fromOffset(btnSize, btnSize)
+			b.BackgroundColor3 = color or CARD
+			b.AutoButtonColor = true
+			b.Font = Enum.Font.GothamBold
+			b.Text = symbol
+			b.TextColor3 = WHITE
+			b.TextSize = 14
+			b.Parent = parent
+			corner(b, 6)
+			return b
+		end
+
+		local stopBtn = iconBtn(now, "\xE2\x96\xA0", btnRight, Color3.fromRGB(200, 60, 60))
+		local pauseBtn = iconBtn(now, emotePaused and "\xE2\x96\xB6" or "\xE2\x8F\xB8", btnRight + btnSize + 6, CARD)
+		local speedBtn = iconBtn(now, string.format("%.2gx", emoteSpeed), btnRight + (btnSize + 6) * 2, CARD)
+		speedBtn.Size = UDim2.fromOffset(44, btnSize)
+		speedBtn.TextSize = 12
+
+		ctx.bind(stopBtn.Activated, function()
 			stopEmote()
 			rebuild()
 		end)
+		ctx.bind(pauseBtn.Activated, function()
+			emotePaused = not emotePaused
+			if R then pcall(R.set_animation_paused, emotePaused) end
+			rebuild()
+		end)
+		ctx.bind(speedBtn.Activated, function()
+			local idx = 1
+			for i, v in ipairs(SPEED_STEPS) do
+				if math.abs(v - emoteSpeed) < 0.01 then idx = i; break end
+			end
+			idx = idx % #SPEED_STEPS + 1
+			emoteSpeed = SPEED_STEPS[idx]
+			if R then pcall(R.set_animation_speed, emoteSpeed) end
+			rebuild()
+		end)
+
+		local progressBg = Instance.new("Frame")
+		progressBg.Position = UDim2.new(0, 14, 0, 48)
+		progressBg.Size = UDim2.new(1, -28, 0, 6)
+		progressBg.BackgroundColor3 = Color3.fromRGB(50, 50, 60)
+		progressBg.BorderSizePixel = 0
+		progressBg.Parent = now
+		corner(progressBg, 3)
+
+		local progressFill = Instance.new("Frame")
+		progressFill.Size = UDim2.new(0, 0, 1, 0)
+		progressFill.BackgroundColor3 = C.accent
+		progressFill.BorderSizePixel = 0
+		progressFill.Parent = progressBg
+		corner(progressFill, 3)
+
+		local timeLabel = label(now, {
+			Position = UDim2.new(0, 14, 0, 58),
+			Size = UDim2.new(0, 80, 0, 14),
+			Text = "0:00 / 0:00",
+			TextSize = 11,
+			TextXAlignment = Enum.TextXAlignment.Left,
+		})
+		local speedLabel = label(now, {
+			Position = UDim2.new(1, -58, 0, 58),
+			Size = UDim2.new(0, 44, 0, 14),
+			Text = string.format("%.2gx", emoteSpeed),
+			TextSize = 11,
+			TextXAlignment = Enum.TextXAlignment.Right,
+		})
+
+		if emoteUpdateConn then emoteUpdateConn:Disconnect(); emoteUpdateConn = nil end
+		emoteUpdateConn = RunService.Heartbeat:Connect(function()
+			if not R or not now.Parent then
+				if emoteUpdateConn then emoteUpdateConn:Disconnect(); emoteUpdateConn = nil end
+				return
+			end
+			local ok, elapsed, total = pcall(R.get_animation_time)
+			if ok and elapsed and total and total > 0 then
+				timeLabel.Text = formatTime(elapsed) .. " / " .. formatTime(total)
+				progressFill.Size = UDim2.new(math.clamp(elapsed / total, 0, 1), 0, 1, 0)
+			end
+		end)
+	else
+		if emoteUpdateConn then emoteUpdateConn:Disconnect(); emoteUpdateConn = nil end
 	end
 
 	if #EMOTES == 0 then
