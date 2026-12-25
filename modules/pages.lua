@@ -55,12 +55,13 @@ UI.registerPage({
 		return {
 			{ type = "section", name = "Commands" },
 			{
-				type = "textbox",
-				name = "Run command",
-				desc = "Type a command and press Enter",
-				placeholder = "e.g. speed 50, goto player, fly",
+				type = "input",
+				name = "Command bar",
+				desc = "Type a command, e.g. speed 50 or goto player",
+				placeholder = "command",
+				buttonText = "Run",
 				keywords = "cmd run execute command bar",
-				onSubmit = function(text)
+				buttonRun = function(text)
 					if ctx.commands then
 						local ok, err = ctx.commands.exec(text)
 						if not ok and err then ctx.notify("Command", tostring(err), 3) end
