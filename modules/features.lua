@@ -775,7 +775,11 @@ ctx.bind(RunService.Stepped, function()
 			-- changes the body's tilt; movement and height above stay as they are.
 			local look = cam.CFrame.LookVector
 			if look.Magnitude > 1e-3 then
-				m.gyro.CFrame = CFrame.lookAt(root.Position, root.Position + look)
+				local aim = CFrame.lookAt(root.Position, root.Position + look)
+				m.gyro.CFrame = aim
+				-- The gyro alone did not visibly tilt the body, so the root's orientation is also
+				-- set directly each frame. Position stays where physics put it.
+				root.CFrame = aim
 			end
 		end
 	end
