@@ -35,6 +35,12 @@ local DEFAULT_REACH_RANGE = 400
 local INFINITE_REACH_RANGE = 1000000
 local FALLBACK_REACH = 40
 
+-- Emote registry. Each entry: { id, title, caption, file } where file is relative to the repo root.
+local EMOTES = {
+	{ id = "october_who_decided_that", title = "October who decided that", caption = "made by October", file = "emotes/WhoDecidedThat.lua" },
+}
+local playingEmote = nil -- id of the currently playing emote, or nil
+
 local live = false
 local minimized = false
 local sideTab = nil -- the minimized tab; created below
@@ -836,9 +842,65 @@ rebuild = function()
 		renderLive()
 	end
 	if group.emotes then
-		-- Placeholder until custom emotes exist. They will be listed here.
 		header("Emotes")
-		label(body, { Size = UDim2.new(1, 0, 0, 0), AutomaticSize = Enum.AutomaticSize.Y, Text = "Custom emotes will go here." })
+		if #EMOTES == 0 then
+			label(body, { Size = UDim2.new(1, 0, 0, 0), AutomaticSize = Enum.AutomaticSize.Y, Text = "No emotes added yet." })
+			return
+		end
+		for _, emote in ipairs(EMOTES) do
+			local c = card(68)
+			local titleLbl = Instance.new("TextLabel")
+			titleLbl.BackgroundTransparency = 1
+			titleLbl.Position = UDim2.fromOffset(14, 10)
+			titleLbl.Size = UDim2.new(1, -110, 0, 20)
+			titleLbl.Font = Enum.Font.GothamBold
+			titleLbl.Text = emote.title
+			titleLbl.TextColor3 = WHITE
+			titleLbl.TextSize = 13
+			titleLbl.TextXAlignment = Enum.TextXAlignment.Left
+			titleLbl.TextTruncate = Enum.TextTruncate.AtEnd
+			titleLbl.Parent = c
+			if emote.caption then
+				local capLbl = Instance.new("TextLabel")
+				capLbl.BackgroundTransparency = 1
+				capLbl.Position = UDim2.fromOffset(14, 32)
+				capLbl.Size = UDim2.new(1, -110, 0, 16)
+				capLbl.Font = Enum.Font.Gotham
+				capLbl.Text = emote.caption
+				capLbl.TextColor3 = SUB
+				capLbl.TextSize = 11
+				capLbl.TextXAlignment = Enum.TextXAlignment.Left
+				capLbl.Parent = c
+			end
+			local isPlaying = playingEmote == emote.id
+			local btn = pill(c, isPlaying and "Stop" or "Play", isPlaying and Color3.fromRGB(200, 60, 60) or ACCENT)
+			btn.Position = UDim2.new(1, -10, 0.5, 0)
+			local eid = emote.id
+			local efile = emote.file
+			ctx.bind(btn.Activated, function()
+				local R = ctx.reanim
+				if not R then
+					ctx.notify("Emotes", "Reanimate not loaded", 3)
+					return
+				end
+				if playingEmote == eid then
+					playingEmote = nil
+					pcall(R.stop_animation)
+					rebuild()
+					return
+				end
+				local baseUrl = "https://raw.githubusercontent.com/aphesari1-spec/CHILLZ-ADMIN/refs/heads/claude/dreamy-meitner-gsnrai/"
+				local url = baseUrl .. efile
+				playingEmote = eid
+				rebuild()
+				local err = R.play_animation(url)
+				if err then
+					playingEmote = nil
+					ctx.notify("Emotes", tostring(err), 4)
+					rebuild()
+				end
+			end)
+		end
 		return
 	end
 	local page = ctx.reanimDef
