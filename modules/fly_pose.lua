@@ -110,11 +110,20 @@ function M.begin(char)
 	teardown()
 	local hum = char:FindFirstChildOfClass("Humanoid")
 	if not hum then
+		ctx.notify("Flight pose", "No Humanoid on your character, so the pose can't start.", 4)
 		return
 	end
 	local motors = findMotors(char)
 	if not motors.root then
-		return -- no root joint to tip, so there is nothing to pose
+		local names = {}
+		for _, d in char:GetDescendants() do
+			if d:IsA("Motor6D") then
+				table.insert(names, d.Name)
+			end
+		end
+		warn("[CHILLZ flight pose] no root joint. Motor6D names found: " .. table.concat(names, ", "))
+		ctx.notify("Flight pose", "No root joint (Root / RootJoint) on your character, so the pose can't start.", 5)
+		return
 	end
 	local animate = char:FindFirstChild("Animate")
 	local a = {
@@ -135,8 +144,17 @@ function M.begin(char)
 			track:Stop(0.15)
 		end
 	end
+	local failed = false
 	a.conn = RunService.RenderStepped:Connect(function(dt)
-		step(a, dt)
+		if failed then
+			return
+		end
+		local ok, err = pcall(step, a, dt)
+		if not ok then
+			failed = true
+			warn("[CHILLZ flight pose] stopped: " .. tostring(err))
+			ctx.notify("Flight pose", "The pose stopped because of an error. Check the Output.", 4)
+		end
 	end)
 	active = a
 end

@@ -54,7 +54,7 @@ UI.registerPage({
 	items = function()
 		return {
 			{ type = "section", name = "Commands" },
-			toggleOf("Fly", "Fly where the camera looks", "fly", "flight"),
+			toggleOf("Fly", "Move with the stick or WASD; up and down buttons for height", "fly", "flight"),
 			toggleOf("Noclip", "Walk through walls", "noclip", "collide clip"),
 			toggleOf("Infinite jump", "Jump again in mid-air", "infjump", "jump"),
 			{
