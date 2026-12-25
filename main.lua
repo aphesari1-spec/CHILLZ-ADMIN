@@ -6,7 +6,7 @@ local UserInputService = game:GetService("UserInputService")
 local HttpService = game:GetService("HttpService")
 
 local LP = Players.LocalPlayer
-local BASE_URL = "https://raw.githubusercontent.com/aphesari1-spec/CHILLZ-ADMIN/refs/heads/main/"
+local BASE_URL = "https://raw.githubusercontent.com/aphesari1-spec/CHILLZ-ADMIN/refs/heads/claude/dreamy-meitner-gsnrai/"
 local CACHE_BUSTER = "" -- Optional during active dev, e.g. "?v=1"
 
 local function fetchSource(relPath)
@@ -121,6 +121,7 @@ loadModule("modules/vcb.lua")
 loadModule("modules/reanim.lua")
 loadModule("modules/avatar.lua")
 loadModule("modules/nametags.lua")
+loadModule("modules/reanim_panel.lua")
 loadModule("modules/pages.lua")
 
 ctx.notify("CHILLZ ADMIN", "Tap the bar on the right to open.", 3.5)

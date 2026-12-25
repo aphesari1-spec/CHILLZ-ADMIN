@@ -336,8 +336,8 @@ local nav = UI.new("Frame", {
 	Parent = root,
 })
 UI.themed(nav, { BackgroundColor3 = "panel" })
-UI.corner(nav, 24)
-local navStroke = UI.new("UIStroke", { Thickness = 1, Parent = nav })
+UI.corner(nav, 20)
+local navStroke = UI.new("UIStroke", { Thickness = 1, Transparency = 0.3, Parent = nav })
 UI.themed(navStroke, { Color = "border" })
 
 local navScroll = UI.new("ScrollingFrame", {
@@ -531,8 +531,8 @@ local function makeRow(height, order, idx)
 		Parent = holder,
 	})
 	UI.themed(row, { BackgroundColor3 = "panel" })
-	UI.corner(row, 12)
-	local stroke = UI.new("UIStroke", { Thickness = 1, Parent = row })
+	UI.corner(row, 14)
+	local stroke = UI.new("UIStroke", { Thickness = 1, Transparency = 0.35, Parent = row })
 	UI.themed(stroke, { Color = "border" })
 
 	task.delay(math.min(idx, 12) * 0.03, function()
@@ -1509,20 +1509,30 @@ chevronBtn = UI.new("TextButton", {
 })
 UI.themed(chevronBtn, { TextColor3 = "subtext" })
 
+-- Minimized state: a tab attached to the right screen edge. The right part of it sits past the
+-- edge, so it reads as a handle sticking out of the screen rather than a floating button.
+local SIDE_TAB_W = 22
+local SIDE_TAB_H = 84
+local SIDE_TAB_SHOWN = UDim2.new(1, 8, 0.5, 0) -- 14 px of the tab visible
+local SIDE_TAB_HIDDEN = UDim2.new(1, SIDE_TAB_W + 12, 0.5, 0)
+
 local reopenTab = UI.new("TextButton", {
+	Name = "SideTab",
 	AnchorPoint = Vector2.new(1, 0.5),
-	Position = UDim2.new(1, 30, 0.5, 0),
-	Size = UDim2.fromOffset(26, 70),
+	Position = SIDE_TAB_HIDDEN,
+	Size = UDim2.fromOffset(SIDE_TAB_W, SIDE_TAB_H),
 	Text = "‹",
 	Font = Enum.Font.GothamBold,
-	TextSize = 22,
+	TextSize = 18,
+	TextXAlignment = Enum.TextXAlignment.Left,
 	AutoButtonColor = false,
 	BorderSizePixel = 0,
 	Visible = false,
 	Parent = root,
 })
-UI.themed(reopenTab, { BackgroundColor3 = "panel", TextColor3 = "accent" })
-UI.corner(reopenTab, 13)
+UI.themed(reopenTab, { BackgroundColor3 = "accent", TextColor3 = "text" })
+UI.corner(reopenTab, 12)
+UI.pad(reopenTab, 0, 0, 0, 4, 0)
 
 local navCollapsed = false
 local function setNavCollapsed(v)
@@ -1531,10 +1541,10 @@ local function setNavCollapsed(v)
 		UI.close()
 		tween(nav, SMOOTH, { Position = UDim2.new(1, NAV_W + 24, 0.5, 0) })
 		reopenTab.Visible = true
-		tween(reopenTab, SMOOTH, { Position = UDim2.new(1, 0, 0.5, 0) })
+		tween(reopenTab, SMOOTH, { Position = SIDE_TAB_SHOWN })
 	else
 		tween(nav, SMOOTH, { Position = UDim2.new(1, -MARGIN, 0.5, 0) })
-		local t = tween(reopenTab, SMOOTH, { Position = UDim2.new(1, 30, 0.5, 0) })
+		local t = tween(reopenTab, SMOOTH, { Position = SIDE_TAB_HIDDEN })
 		t.Completed:Connect(function()
 			if not navCollapsed then
 				reopenTab.Visible = false

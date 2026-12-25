@@ -564,7 +564,7 @@ local function giveClickTool()
 		local root = getRoot()
 		local hit = mouse.Hit
 		if root and hit then
-			root.CFrame = CFrame.new(hit.Position + Vector3.new(0, 3, 0))
+			root.CFrame = CFrame.new(hit.Position + Vector3.new(0, 3, 0)) * (root.CFrame - root.CFrame.Position)
 		end
 	end)
 	tool.Parent = backpack
@@ -599,7 +599,7 @@ local function startPcClick()
 		local root = getRoot()
 		local hit = mouse.Hit
 		if root and hit then
-			root.CFrame = CFrame.new(hit.Position + Vector3.new(0, 3, 0))
+			root.CFrame = CFrame.new(hit.Position + Vector3.new(0, 3, 0)) * (root.CFrame - root.CFrame.Position)
 		end
 	end)
 end

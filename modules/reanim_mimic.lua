@@ -16,13 +16,36 @@ local require = env.require
         return CFrame.new(cf.Position) * CFrame.Angles(0, yaw, 0)
     end
 
-    local function anchor(char, rig)
-        local root = rig.root
-        if not (root and root.p1 and root.p1.Parent == char) then return nil end
-        local hrp = root.p0
-        if not (hrp and hrp.Parent == char and K.rigid(root)) then hrp = K.upright(char, rig) end
-        if hrp then return flat(hrp.CFrame), hrp end
-        return flat(root.p1.CFrame * root.c1 * root.c0:Inverse()), nil
+    -- The target's replicated physics root. PhysicsRepRootPart wins over HiddenRootPart; neither
+    -- is substituted for HumanoidRootPart, because that would move the anchor and cause drift.
+    -- Cached per character so the Heartbeat step does not rescan every descendant each frame.
+    local cachedChar, cachedPart = nil, nil
+    local function physicsRoot(char)
+        if cachedChar == char and cachedPart and cachedPart.Parent and cachedPart:IsDescendantOf(char) then
+            return cachedPart
+        end
+        local physics, hidden = nil, nil
+        for _, d in char:GetDescendants() do
+            if d:IsA("BasePart") then
+                local name = string.lower(d.Name)
+                if name == "physicsreprootpart" then
+                    physics = d
+                    break
+                elseif name == "hiddenrootpart" and not hidden then
+                    hidden = d
+                end
+            end
+        end
+        cachedChar, cachedPart = char, physics or hidden
+        return cachedPart
+    end
+
+    -- The anchor frame and the part it came from. Both the clone root and the root joint pose
+    -- are computed from this same frame, so they stay consistent.
+    local function anchor(char)
+        local part = physicsRoot(char)
+        if not part then return nil end
+        return flat(part.CFrame), part
     end
 
     function M.stop(reason)
@@ -60,12 +83,12 @@ local require = env.require
         if not (plr and plr.Parent and plr ~= lp) then return false, "Pick a player first" end
         local char = plr.Character
         local okR, rig = pcall(K.rig, char)
-        if not (char and okR and rig and #rig.joints > 0) then return false, plr.DisplayName .. " has no body to copy right now" end
+        if not (char and okR and rig and #rig.joints > 0 and rig.root and rig.root.p1) then return false, plr.DisplayName .. " has no body to copy right now" end
         local clone = API.get_clone and API.get_clone(lp)
         local root = clone and clone:FindFirstChild("HumanoidRootPart")
         if not root then return false, "Reanimate first" end
-        local base = anchor(char, rig)
-        if not base then return false, plr.DisplayName .. " has no body to copy right now" end
+        local base = anchor(char)
+        if not base then return false, plr.DisplayName .. " has no HiddenRootPart / PhysicsRepRootPart" end
         local body = (API.get_anim_body and API.get_anim_body(lp)) or clone
         pcall(API.stop_animation)
         pcall(function()
@@ -103,18 +126,23 @@ local require = env.require
             if plr.Character ~= char then
                 local nc = plr.Character
                 local okN, nr = pcall(K.rig, nc)
-                if not (nc and okN and nr and #nr.joints > 0) then return nil end
+                if not (nc and okN and nr and #nr.joints > 0 and nr.root and nr.root.p1) then return nil end
                 char, rig = nc, nr
                 table.clear(poses)
                 for motor, c0 in origC0 do
                     if motor.Parent then motor.C0 = c0 end
                 end
             end
-            local ref, thrp = anchor(char, rig)
+            local ref, thrp = anchor(char)
             if not ref then return nil end
             root.CFrame = ref * offset
-            root.AssemblyLinearVelocity = thrp and thrp.AssemblyLinearVelocity or Vector3.zero
-            root.AssemblyAngularVelocity = Vector3.zero
+            if thrp then
+                root.AssemblyLinearVelocity = thrp.AssemblyLinearVelocity
+                root.AssemblyAngularVelocity = thrp.AssemblyAngularVelocity
+            else
+                root.AssemblyLinearVelocity = Vector3.zero
+                root.AssemblyAngularVelocity = Vector3.zero
+            end
             for _, j in rig.joints do
                 local ok, r = pcall(K.pose, j)
                 if ok and r then poses[j.name] = r end

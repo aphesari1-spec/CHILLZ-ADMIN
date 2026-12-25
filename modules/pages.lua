@@ -58,6 +58,13 @@ UI.registerPage({
 			toggleOf("Noclip", "Walk through walls", "noclip", "collide clip"),
 			toggleOf("Infinite jump", "Jump again in mid-air", "infjump", "jump"),
 			{
+				type = "button",
+				name = "Reanimate",
+				desc = "Open the reanimate window",
+				keywords = "reanim puppet ragdoll fly stretch live",
+				run = function() ctx.reanimPanel.open() end,
+			},
+			{
 				type = "toggle",
 				name = "Click teleport",
 				desc = "PC: click to teleport. Mobile: equip the Click TP tool, then tap",
@@ -491,7 +498,7 @@ local reanimPageState = {
 	recording = { session = nil, targetName = "Me", clipName = "" },
 }
 
-UI.registerPage({
+ctx.reanimDef = {
 	id = "reanim",
 	group = 4,
 	icon = "figure",
@@ -873,7 +880,7 @@ UI.registerPage({
 
 		return items
 	end,
-})
+}
 
 -- Avatar: wear another Roblox user's avatar as a local-only visual preview (your screen only,
 -- reversible, no account changes).
@@ -1042,3 +1049,4 @@ end)
 local Pages = {}
 ctx.pages = Pages
 return Pages
+

@@ -1,0 +1,888 @@
+-- Reanimate window: a draggable floating window that opens from the Commands tab.
+-- It shows the controls from the Reanimate page (ctx.reanimDef), plus a Live follow mode
+-- that moves an arm toward your finger on a phone, or toward your mouse on PC.
+local ctx = ...
+assert(type(ctx) == "table", "modules/reanim_panel.lua expected context table")
+
+local UIS = ctx.services.UserInputService
+local RunService = ctx.services.RunService
+local TweenService = ctx.services.TweenService or game:GetService("TweenService")
+local LP = ctx.LP
+
+local WHITE = Color3.fromRGB(242, 245, 250)
+local SUB = Color3.fromRGB(145, 153, 166)
+local CARD = Color3.fromRGB(27, 30, 38)
+local PANEL = Color3.fromRGB(16, 18, 24)
+local ACCENT = Color3.fromRGB(225, 58, 76)
+local OFF = Color3.fromRGB(43, 47, 58)
+
+local TITLE_H = 40
+local RAIL_W = 46
+
+-- Icon rail groups. Each group shows the Reanimate page sections it lists, in order.
+local GROUPS = {
+	{ id = "power", tag = "⌂", title = "Reanimate", sections = { "Reanimate" } },
+	{ id = "library", tag = "▤", title = "Library", sections = { "Animation", "Recordings", "Saved clips" } },
+	{ id = "live", tag = "◉", title = "Live", sections = { "Arm poles", "Attach a limb to a player" }, live = true },
+	{ id = "tricks", tag = "✦", title = "Tricks", sections = { "Fly", "Body tricks" } },
+	{ id = "mimic", tag = "◎", title = "Mimic", sections = { "Mimic" } },
+	{ id = "pair", tag = "↔", title = "Pair", sections = { "Pair with a friend" } },
+}
+local selectedGroup = "library"
+local DEFAULT_REACH_RANGE = 400
+local INFINITE_REACH_RANGE = 1000000
+local FALLBACK_REACH = 40
+
+local live = false
+local infiniteReach = false
+local side = "right"
+local reaching = false
+local pointer = nil -- last active finger or mouse position on screen
+local touching = false
+local pointerActive = false
+local warned = false
+local windowTween = nil
+local windowGeneration = 0
+
+local function corner(parent, r)
+	local c = Instance.new("UICorner")
+	c.CornerRadius = UDim.new(0, r)
+	c.Parent = parent
+end
+
+local gui = Instance.new("ScreenGui")
+gui.Name = "CHILLZ_ReanimPanel"
+gui.ResetOnSpawn = false
+gui.IgnoreGuiInset = true
+gui.DisplayOrder = 70
+gui.Enabled = false
+gui.Parent = LP:WaitForChild("PlayerGui")
+
+ctx.onCleanup(function()
+	gui:Destroy()
+end)
+
+local win = Instance.new("Frame")
+win.Name = "Window"
+win.AnchorPoint = Vector2.new(1, 0.5)
+win.Position = UDim2.fromScale(0.96, 0.5)
+win.Size = UDim2.fromScale(0.32, 0.74)
+win.BackgroundColor3 = PANEL
+win.BorderSizePixel = 0
+win.Parent = gui
+corner(win, 14)
+
+local winSize = Instance.new("UISizeConstraint")
+winSize.MinSize = Vector2.new(280, 320)
+winSize.MaxSize = Vector2.new(410, 640)
+winSize.Parent = win
+
+local winStroke = Instance.new("UIStroke")
+winStroke.Color = Color3.fromRGB(67, 72, 86)
+winStroke.Thickness = 1
+winStroke.Transparency = 0.12
+winStroke.Parent = win
+
+-- Title bar. Drag it with a finger or the mouse.
+local title = Instance.new("Frame")
+title.Name = "TitleBar"
+title.Size = UDim2.new(1, 0, 0, TITLE_H)
+title.BackgroundTransparency = 1
+title.Active = true
+title.Parent = win
+
+local titleText = Instance.new("TextLabel")
+titleText.BackgroundTransparency = 1
+titleText.Position = UDim2.fromOffset(RAIL_W + 10, 0)
+titleText.Size = UDim2.new(1, -60, 1, 0)
+titleText.Font = Enum.Font.GothamBold
+titleText.Text = "Reanimate"
+titleText.TextColor3 = WHITE
+titleText.TextSize = 14
+titleText.TextXAlignment = Enum.TextXAlignment.Left
+titleText.Parent = title
+
+local closeBtn = Instance.new("TextButton")
+closeBtn.AnchorPoint = Vector2.new(1, 0.5)
+closeBtn.Position = UDim2.new(1, -10, 0.5, 0)
+closeBtn.Size = UDim2.fromOffset(28, 28)
+closeBtn.BackgroundColor3 = CARD
+closeBtn.Font = Enum.Font.GothamBold
+closeBtn.Text = "X"
+closeBtn.TextColor3 = SUB
+closeBtn.TextSize = 12
+closeBtn.Parent = title
+corner(closeBtn, 8)
+
+local body = Instance.new("ScrollingFrame")
+body.Position = UDim2.fromOffset(RAIL_W, TITLE_H)
+body.Size = UDim2.new(1, -RAIL_W, 1, -TITLE_H)
+body.BackgroundTransparency = 1
+body.BorderSizePixel = 0
+body.ScrollBarThickness = 3
+body.CanvasSize = UDim2.new(0, 0, 0, 0)
+body.AutomaticCanvasSize = Enum.AutomaticSize.Y
+body.ScrollingDirection = Enum.ScrollingDirection.Y
+body.Parent = win
+
+local rail = Instance.new("Frame")
+rail.Position = UDim2.fromOffset(0, TITLE_H)
+rail.Size = UDim2.new(0, RAIL_W, 1, -TITLE_H)
+rail.BackgroundColor3 = Color3.fromRGB(24, 25, 30)
+rail.BorderSizePixel = 0
+rail.Parent = win
+corner(rail, 10)
+
+local railList = Instance.new("UIListLayout")
+railList.Padding = UDim.new(0, 6)
+railList.HorizontalAlignment = Enum.HorizontalAlignment.Center
+railList.SortOrder = Enum.SortOrder.LayoutOrder
+railList.Parent = rail
+
+local railPad = Instance.new("UIPadding")
+railPad.PaddingTop = UDim.new(0, 8)
+railPad.Parent = rail
+
+local railButtons = {}
+
+local layout = Instance.new("UIListLayout")
+layout.Padding = UDim.new(0, 6)
+layout.SortOrder = Enum.SortOrder.LayoutOrder
+layout.Parent = body
+
+local pad = Instance.new("UIPadding")
+pad.PaddingLeft = UDim.new(0, 8)
+pad.PaddingRight = UDim.new(0, 8)
+pad.PaddingTop = UDim.new(0, 2)
+pad.PaddingBottom = UDim.new(0, 8)
+pad.Parent = body
+
+-- Dragging the window
+local dragging = false
+local dragStart, startPos
+ctx.bind(title.InputBegan, function(input)
+	if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+		dragging = true
+		dragStart = input.Position
+		startPos = win.Position
+	end
+end)
+ctx.bind(UIS.InputChanged, function(input)
+	if dragging and (input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch) then
+		local delta = input.Position - dragStart
+		win.Position = UDim2.new(startPos.X.Scale, startPos.X.Offset + delta.X, startPos.Y.Scale, startPos.Y.Offset + delta.Y)
+	end
+end)
+ctx.bind(UIS.InputEnded, function(input)
+	if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+		dragging = false
+	end
+end)
+
+-- Pointer tracking for Live follow
+local function overWindow(pos)
+	local a, s = win.AbsolutePosition, win.AbsoluteSize
+	return pos.X >= a.X and pos.X <= a.X + s.X and pos.Y >= a.Y and pos.Y <= a.Y + s.Y
+end
+
+local function usesTouchOnly()
+	return UIS.TouchEnabled and not UIS.MouseEnabled
+end
+
+local activeTouch = nil
+ctx.bind(UIS.InputBegan, function(input)
+	if input.UserInputType == Enum.UserInputType.Touch then
+		if not activeTouch and not overWindow(input.Position) then
+			activeTouch = input
+			touching = true
+			pointerActive = true
+			pointer = input.Position
+		end
+	elseif input.UserInputType == Enum.UserInputType.MouseButton1 and not usesTouchOnly() then
+		local pos = UIS:GetMouseLocation()
+		if not overWindow(pos) then
+			pointerActive = true
+			pointer = pos
+		end
+	end
+end)
+ctx.bind(UIS.InputChanged, function(input)
+	if input == activeTouch and input.UserInputType == Enum.UserInputType.Touch then
+		pointerActive = not overWindow(input.Position)
+		pointer = pointerActive and input.Position or nil
+	elseif input.UserInputType == Enum.UserInputType.MouseMovement and pointerActive and not usesTouchOnly() then
+		pointerActive = not overWindow(input.Position)
+		pointer = pointerActive and input.Position or nil
+	end
+end)
+ctx.bind(UIS.InputEnded, function(input)
+	if input == activeTouch then
+		activeTouch = nil
+		touching = false
+		pointerActive = false
+		pointer = nil
+	elseif input.UserInputType == Enum.UserInputType.MouseButton1 then
+		pointerActive = false
+		pointer = nil
+	end
+end)
+
+-- The point Live follow aims at: the last finger or mouse position. It is kept when the
+-- finger lifts, so the arm stays where it was.
+local function activePointer()
+	if pointerActive and pointer then
+		return pointer
+	end
+	return nil
+end
+
+local lastPoint = nil
+local smoothPoint = nil
+
+local function releaseReach()
+	lastPoint = nil
+	smoothPoint = nil
+	if reaching then
+		local R = ctx.reanim
+		if R and R.reach_set then
+			pcall(R.reach_set, side, nil)
+		end
+		reaching = false
+	end
+end
+
+-- Moves the arm toward the pointer every frame while Live follow is on
+ctx.bind(RunService.RenderStepped, function(dt)
+	if not live then
+		return
+	end
+	if not pointerActive then
+		if reaching then
+			releaseReach()
+		end
+		return
+	end
+	local R = ctx.reanim
+	local cam = workspace.CurrentCamera
+	if not R or not cam then
+		return
+	end
+	local p = activePointer()
+	if not p then
+		if reaching then releaseReach() end
+		return
+	end
+	local ray = cam:ScreenPointToRay(p.X, p.Y)
+	local ignore = {}
+	if LP.Character then
+		ignore[#ignore + 1] = LP.Character
+	end
+	-- The reanimate copy moves, so aiming at it makes the arm chase itself
+	for _, child in ipairs(workspace:GetChildren()) do
+		if child.Name == "Reanimation" then
+			ignore[#ignore + 1] = child
+		end
+	end
+	local params = RaycastParams.new()
+	params.FilterType = Enum.RaycastFilterType.Exclude
+	params.FilterDescendantsInstances = ignore
+	local rayRange = infiniteReach and INFINITE_REACH_RANGE or DEFAULT_REACH_RANGE
+	local hit = workspace:Raycast(ray.Origin, ray.Direction * rayRange, params)
+	-- Infinite reach extends the raycast query, not the miss fallback; otherwise a
+	-- miss can send the arm hundreds of thousands of studs away.
+	local raw = hit and hit.Position or (ray.Origin + ray.Direction * FALLBACK_REACH)
+	-- Exponential smoothing is stable across frame-rate changes.
+	local alpha = 1 - math.exp(-math.clamp(dt, 0, 0.1) * 12)
+	smoothPoint = smoothPoint and smoothPoint:Lerp(raw, alpha) or raw
+	local point = smoothPoint
+	if reaching and lastPoint and (point - lastPoint).Magnitude < 0.1 then
+		return
+	end
+	local ok, err = R.reach_set(side, point, nil)
+	lastPoint = point
+	if ok == false then
+		live = false
+		releaseReach()
+		if not warned then
+			warned = true
+			ctx.notify("Live follow", tostring(err), 3)
+		end
+		return
+	end
+	reaching = true
+end)
+
+-- Rendering -------------------------------------------------------------------
+
+local order = 0
+
+local function nextOrder()
+	order += 1
+	return order
+end
+
+local function label(parent, props)
+	local t = Instance.new("TextLabel")
+	t.BackgroundTransparency = 1
+	t.Font = Enum.Font.Gotham
+	t.TextColor3 = SUB
+	t.TextSize = 11
+	t.TextXAlignment = Enum.TextXAlignment.Left
+	t.TextWrapped = true
+	for k, v in pairs(props) do
+		t[k] = v
+	end
+	t.Parent = parent
+	return t
+end
+
+local function card(height)
+	local f = Instance.new("Frame")
+	f.Size = UDim2.new(1, 0, 0, height)
+	f.BackgroundColor3 = CARD
+	f.BorderSizePixel = 0
+	f.LayoutOrder = nextOrder()
+	f.Parent = body
+	corner(f, 10)
+	return f
+end
+
+local function pill(parent, text, color, width)
+	local b = Instance.new("TextButton")
+	b.AnchorPoint = Vector2.new(1, 0.5)
+	b.Position = UDim2.new(1, -10, 0.5, 0)
+	b.Size = UDim2.fromOffset(width or 84, 30)
+	b.BackgroundColor3 = color or OFF
+	b.AutoButtonColor = true
+	b.Font = Enum.Font.GothamBold
+	b.Text = text
+	b.TextColor3 = WHITE
+	b.TextSize = 12
+	b.TextTruncate = Enum.TextTruncate.AtEnd
+	b.Parent = parent
+	corner(b, 8)
+	return b
+end
+
+local function resolve(v)
+	if type(v) == "function" then
+		local ok, res = pcall(v)
+		if ok then
+			return res
+		end
+		return nil
+	end
+	return v
+end
+
+local rebuild
+
+local function header(text)
+	local f = Instance.new("Frame")
+	f.Size = UDim2.new(1, 0, 0, 22)
+	f.BackgroundTransparency = 1
+	f.LayoutOrder = nextOrder()
+	f.Parent = body
+	label(f, { Size = UDim2.new(1, 0, 1, 0), Text = string.upper(text), Font = Enum.Font.GothamBold, TextColor3 = ACCENT, TextSize = 11 })
+end
+
+local function titleAndDesc(parent, name, desc, rightInset)
+	label(parent, {
+		Position = UDim2.fromOffset(12, 8),
+		Size = UDim2.new(1, -(rightInset or 20), 0, 16),
+		Text = name or "",
+		Font = Enum.Font.GothamBold,
+		TextColor3 = WHITE,
+		TextSize = 13,
+	})
+	if desc and desc ~= "" then
+		label(parent, {
+			Position = UDim2.fromOffset(12, 26),
+			Size = UDim2.new(1, -(rightInset or 20), 0, 14),
+			Text = tostring(resolve(desc)),
+			TextSize = 10,
+		})
+	end
+end
+
+-- Mimic: a search box instead of a long list. Type a name, then tap the player.
+local function renderPlayerSearch(def)
+	local holder = Instance.new("Frame")
+	holder.Size = UDim2.new(1, 0, 0, 0)
+	holder.AutomaticSize = Enum.AutomaticSize.Y
+	holder.BackgroundColor3 = CARD
+	holder.BorderSizePixel = 0
+	holder.LayoutOrder = nextOrder()
+	holder.Parent = body
+	corner(holder, 10)
+
+	local hl = Instance.new("UIListLayout")
+	hl.Padding = UDim.new(0, 6)
+	hl.SortOrder = Enum.SortOrder.LayoutOrder
+	hl.Parent = holder
+	local hp = Instance.new("UIPadding")
+	hp.PaddingTop = UDim.new(0, 8)
+	hp.PaddingBottom = UDim.new(0, 8)
+	hp.PaddingLeft = UDim.new(0, 10)
+	hp.PaddingRight = UDim.new(0, 10)
+	hp.Parent = holder
+
+	label(holder, { Size = UDim2.new(1, 0, 0, 16), Text = def.name or "", Font = Enum.Font.GothamBold, TextColor3 = WHITE, TextSize = 13, LayoutOrder = 1 })
+	label(holder, { Size = UDim2.new(1, 0, 0, 14), Text = "Now: " .. tostring(resolve(def.get) or "None"), TextSize = 10, LayoutOrder = 2 })
+
+	local box = Instance.new("TextBox")
+	box.Size = UDim2.new(1, 0, 0, 30)
+	box.BackgroundColor3 = PANEL
+	box.BorderSizePixel = 0
+	box.ClearTextOnFocus = false
+	box.Font = Enum.Font.Gotham
+	box.PlaceholderText = "Search players"
+	box.PlaceholderColor3 = Color3.fromRGB(110, 116, 128)
+	box.Text = ""
+	box.TextColor3 = WHITE
+	box.TextSize = 12
+	box.TextXAlignment = Enum.TextXAlignment.Left
+	box.LayoutOrder = 3
+	box.Parent = holder
+	corner(box, 8)
+
+	local results = Instance.new("Frame")
+	results.Size = UDim2.new(1, 0, 0, 0)
+	results.AutomaticSize = Enum.AutomaticSize.Y
+	results.BackgroundTransparency = 1
+	results.LayoutOrder = 4
+	results.Parent = holder
+	local rl = Instance.new("UIListLayout")
+	rl.Padding = UDim.new(0, 4)
+	rl.SortOrder = Enum.SortOrder.LayoutOrder
+	rl.Parent = results
+
+	local options = resolve(def.options) or {}
+	local function fill()
+		for _, c in ipairs(results:GetChildren()) do
+			if c:IsA("TextButton") or c:IsA("TextLabel") then
+				c:Destroy()
+			end
+		end
+		local q = string.lower(box.Text)
+		local shown = 0
+		for i, opt in ipairs(options) do
+			local name = tostring(opt)
+			if q == "" or string.find(string.lower(name), q, 1, true) then
+				shown += 1
+				if shown > 8 then
+					break
+				end
+				local b = Instance.new("TextButton")
+				b.Size = UDim2.new(1, 0, 0, 26)
+				b.BackgroundColor3 = OFF
+				b.Font = Enum.Font.GothamBold
+				b.Text = name
+				b.TextColor3 = WHITE
+				b.TextSize = 12
+				b.LayoutOrder = i
+				b.Parent = results
+				corner(b, 7)
+				b.MouseButton1Click:Connect(function()
+					def.set(opt)
+					rebuild()
+				end)
+			end
+		end
+		if shown == 0 then
+			label(results, { Size = UDim2.new(1, 0, 0, 16), Text = "No matches", LayoutOrder = 1 })
+		end
+	end
+	box:GetPropertyChangedSignal("Text"):Connect(fill)
+	fill()
+end
+
+local function renderItem(def)
+	if def.type == "choice" and selectedGroup == "mimic" then
+		renderPlayerSearch(def)
+		return
+	end
+	if def.type == "section" then
+		header(def.name or "")
+	elseif def.type == "label" then
+		local f = Instance.new("Frame")
+		f.Size = UDim2.new(1, 0, 0, 0)
+		f.AutomaticSize = Enum.AutomaticSize.Y
+		f.BackgroundTransparency = 1
+		f.LayoutOrder = nextOrder()
+		f.Parent = body
+		label(f, { Size = UDim2.new(1, 0, 0, 0), AutomaticSize = Enum.AutomaticSize.Y, Text = tostring(resolve(def.text) or "") })
+	elseif def.type == "toggle" then
+		local f = card(52)
+		titleAndDesc(f, def.name, def.desc, 110)
+		local on = resolve(def.get) and true or false
+		local b = pill(f, on and "On" or "Off", on and ACCENT or OFF)
+		b.MouseButton1Click:Connect(function()
+			def.set(not on)
+			rebuild()
+		end)
+	elseif def.type == "button" then
+		local f = card(48)
+		titleAndDesc(f, def.name, def.desc, 20)
+		local b = Instance.new("TextButton")
+		b.Size = UDim2.fromScale(1, 1)
+		b.BackgroundTransparency = 1
+		b.Text = ""
+		b.Parent = f
+		b.MouseButton1Click:Connect(function()
+			if def.run then
+				def.run()
+			end
+			rebuild()
+		end)
+	elseif def.type == "choice" then
+		local f = card(52)
+		titleAndDesc(f, def.name, def.desc, 130)
+		local current = resolve(def.get)
+		local options = resolve(def.options) or {}
+		local b = pill(f, tostring(current or "None"), ACCENT, 110)
+		b.MouseButton1Click:Connect(function()
+			if #options == 0 then
+				return
+			end
+			local idx = 0
+			for i, opt in ipairs(options) do
+				if opt == current then
+					idx = i
+				end
+			end
+			local nextOpt = options[(idx % #options) + 1]
+			def.set(nextOpt)
+			rebuild()
+		end)
+	elseif def.type == "input" then
+		local f = card(92)
+		titleAndDesc(f, def.name, def.desc, 20)
+		local box = Instance.new("TextBox")
+		box.Position = UDim2.fromOffset(12, 48)
+		box.Size = UDim2.new(1, -120, 0, 30)
+		box.BackgroundColor3 = PANEL
+		box.BorderSizePixel = 0
+		box.ClearTextOnFocus = false
+		box.Font = Enum.Font.Gotham
+		box.PlaceholderText = def.placeholder or ""
+		box.PlaceholderColor3 = Color3.fromRGB(110, 116, 128)
+		box.Text = tostring(resolve(def.get) or "")
+		box.TextColor3 = WHITE
+		box.TextSize = 12
+		box.TextXAlignment = Enum.TextXAlignment.Left
+		box.Parent = f
+		corner(box, 8)
+		box.FocusLost:Connect(function()
+			if def.set then
+				def.set(box.Text)
+			end
+		end)
+		local b = Instance.new("TextButton")
+		b.AnchorPoint = Vector2.new(1, 0)
+		b.Position = UDim2.new(1, -10, 0, 48)
+		b.Size = UDim2.fromOffset(96, 30)
+		b.BackgroundColor3 = ACCENT
+		b.Font = Enum.Font.GothamBold
+		b.Text = tostring(resolve(def.buttonText) or "Go")
+		b.TextColor3 = WHITE
+		b.TextSize = 12
+		b.Parent = f
+		corner(b, 8)
+		b.MouseButton1Click:Connect(function()
+			if box:IsFocused() then
+				box:ReleaseFocus()
+			end
+			if def.set then
+				def.set(box.Text)
+			end
+			if def.buttonRun then
+				def.buttonRun(box.Text)
+			end
+			rebuild()
+		end)
+	elseif def.type == "slider" then
+		local f = card(56)
+		titleAndDesc(f, def.name, def.desc, 150)
+		local min, max = def.min or 0, def.max or 100
+		local step = def.step or 1
+		local value = tonumber(resolve(def.get)) or min
+		local function fmtVal(v)
+			if step >= 1 then
+				return tostring(math.floor(v + 0.5))
+			end
+			return string.format("%.2f", v)
+		end
+		local box = Instance.new("TextBox")
+		box.AnchorPoint = Vector2.new(1, 0.5)
+		box.Position = UDim2.new(1, -10, 0.5, 0)
+		box.Size = UDim2.fromOffset(54, 28)
+		box.BackgroundColor3 = PANEL
+		box.BorderSizePixel = 0
+		box.ClearTextOnFocus = false
+		box.Font = Enum.Font.GothamBold
+		box.Text = fmtVal(value)
+		box.TextColor3 = WHITE
+		box.TextSize = 12
+		box.Parent = f
+		corner(box, 8)
+		local function apply(v)
+			v = math.clamp(v, min, max)
+			value = v
+			box.Text = fmtVal(v)
+			def.set(v)
+		end
+		box.FocusLost:Connect(function()
+			local n = tonumber(box.Text)
+			if n then
+				apply(n)
+			else
+				box.Text = fmtVal(value)
+			end
+		end)
+		local minus = pill(f, "-", OFF, 28)
+		minus.AnchorPoint = Vector2.new(1, 0.5)
+		minus.Position = UDim2.new(1, -72, 0.5, 0)
+		minus.MouseButton1Click:Connect(function()
+			apply(value - step)
+		end)
+		local plus = pill(f, "+", ACCENT, 28)
+		plus.AnchorPoint = Vector2.new(1, 0.5)
+		plus.Position = UDim2.new(1, -106, 0.5, 0)
+		plus.MouseButton1Click:Connect(function()
+			apply(value + step)
+		end)
+	elseif def.type == "actions" then
+		local f = card(52)
+		titleAndDesc(f, def.name, def.desc, 20 + 84 * #(def.actions or {}))
+		local x = -10
+		for _, act in ipairs(def.actions or {}) do
+			local on = act.active and resolve(act.active) and true or false
+			local b = pill(f, tostring(resolve(act.text) or ""), on and ACCENT or OFF, 76)
+			b.Position = UDim2.new(1, x, 0.5, 0)
+			x -= 82
+			b.MouseButton1Click:Connect(function()
+				if act.run then
+					act.run()
+				end
+				rebuild()
+			end)
+		end
+	end
+end
+
+-- The Live follow controls. They are the panel's own, not part of the Reanimate page.
+local function renderLive()
+	header("Live follow")
+	local f = card(52)
+	titleAndDesc(f, "Live follow", "Arm follows your finger, or your mouse on PC", 110)
+	local b = pill(f, live and "On" or "Off", live and ACCENT or OFF)
+	b.MouseButton1Click:Connect(function()
+		live = not live
+		if not live then
+			releaseReach()
+		end
+		warned = false
+		rebuild()
+	end)
+
+	local g = card(52)
+	titleAndDesc(g, "Arm", "Which arm reaches", 130)
+	local s = pill(g, side == "right" and "Right arm" or "Left arm", ACCENT, 110)
+	s.MouseButton1Click:Connect(function()
+		releaseReach()
+		side = side == "right" and "left" or "right"
+		rebuild()
+	end)
+
+	local reachCard = card(58)
+	titleAndDesc(reachCard, "Infinite reach", "Extend the Live aim ray beyond the normal range", 150)
+	local reachToggle = pill(reachCard, infiniteReach and "On" or "Off", infiniteReach and ACCENT or OFF)
+	reachToggle.MouseButton1Click:Connect(function()
+		infiniteReach = not infiniteReach
+		lastPoint = nil
+		smoothPoint = nil
+		rebuild()
+	end)
+end
+
+-- Splits the Reanimate page items into buckets keyed by their section name
+local function bucketItems(items)
+	local buckets = {}
+	local current = nil
+	for _, def in ipairs(items) do
+		if def.type == "section" then
+			current = def.name
+		end
+		if current then
+			buckets[current] = buckets[current] or {}
+			table.insert(buckets[current], def)
+		end
+	end
+	return buckets
+end
+
+local function groupInfo(id)
+	for _, g in ipairs(GROUPS) do
+		if g.id == id then
+			return g
+		end
+	end
+	return GROUPS[1]
+end
+
+-- The search group: one search box that finds controls from every reanim section
+local searchText = ""
+
+local function renderSearch(items)
+	local f = card(44)
+	local box = Instance.new("TextBox")
+	box.Position = UDim2.fromOffset(10, 7)
+	box.Size = UDim2.new(1, -20, 0, 30)
+	box.BackgroundColor3 = PANEL
+	box.BorderSizePixel = 0
+	box.ClearTextOnFocus = false
+	box.Font = Enum.Font.Gotham
+	box.PlaceholderText = "Search reanimate controls"
+	box.PlaceholderColor3 = Color3.fromRGB(110, 116, 128)
+	box.Text = searchText
+	box.TextColor3 = WHITE
+	box.TextSize = 12
+	box.TextXAlignment = Enum.TextXAlignment.Left
+	box.Parent = f
+	corner(box, 8)
+	box.FocusLost:Connect(function()
+		searchText = box.Text
+		rebuild()
+	end)
+
+	local q = string.lower(searchText)
+	if q == "" then
+		label(body, { Size = UDim2.new(1, 0, 0, 0), AutomaticSize = Enum.AutomaticSize.Y, Text = "Type to find a control, for example: fly, leg, spider, mimic" })
+		return
+	end
+	local shown = 0
+	for _, def in ipairs(items) do
+		if def.type ~= "section" then
+			local hay = string.lower((def.name or "") .. " " .. tostring(resolve(def.desc) or "") .. " " .. (def.keywords or ""))
+			if string.find(hay, q, 1, true) then
+				shown += 1
+				renderItem(def)
+			end
+		end
+	end
+	if shown == 0 then
+		label(body, { Size = UDim2.new(1, 0, 0, 0), AutomaticSize = Enum.AutomaticSize.Y, Text = "Nothing matches that." })
+	end
+end
+
+rebuild = function()
+	for _, ch in ipairs(body:GetChildren()) do
+		if not ch:IsA("UIListLayout") and not ch:IsA("UIPadding") then
+			ch:Destroy()
+		end
+	end
+	order = 0
+	local group = groupInfo(selectedGroup)
+	titleText.Text = "Reanimate  ·  " .. group.title
+	for id, btn in pairs(railButtons) do
+		btn.BackgroundColor3 = id == selectedGroup and ACCENT or CARD
+	end
+	if group.live then
+		renderLive()
+	end
+	local page = ctx.reanimDef
+	if not page or type(page.items) ~= "function" then
+		header("Reanimate")
+		label(body, { Size = UDim2.new(1, 0, 0, 0), AutomaticSize = Enum.AutomaticSize.Y, Text = "The reanimate controls didn't load." })
+		return
+	end
+	local ok, items = pcall(page.items)
+	if not ok then
+		header("Error")
+		label(body, { Size = UDim2.new(1, 0, 0, 0), AutomaticSize = Enum.AutomaticSize.Y, Text = tostring(items) })
+		return
+	end
+	if group.search then
+		renderSearch(items)
+		return
+	end
+	local buckets = bucketItems(items)
+	for _, sec in ipairs(group.sections) do
+		for _, def in ipairs(buckets[sec] or {}) do
+			renderItem(def)
+		end
+	end
+end
+
+-- Builds the icon rail buttons
+for i, g in ipairs(GROUPS) do
+	local b = Instance.new("TextButton")
+	b.LayoutOrder = i
+	b.Size = UDim2.fromOffset(34, 34)
+	b.BackgroundColor3 = CARD
+	b.AutoButtonColor = true
+	b.Font = Enum.Font.GothamBold
+	b.Text = g.tag
+	b.TextColor3 = WHITE
+	b.TextSize = 17
+	b.Parent = rail
+	corner(b, 8)
+	railButtons[g.id] = b
+	b.MouseButton1Click:Connect(function()
+		releaseReach()
+		selectedGroup = g.id
+		rebuild()
+	end)
+end
+
+local M = {}
+
+function M.open()
+	windowGeneration += 1
+	local generation = windowGeneration
+	gui.Enabled = true
+	rebuild()
+	win.Visible = true
+	win.BackgroundTransparency = 1
+	win.Position = UDim2.new(0.96, 18, 0.5, 0)
+	if windowTween then windowTween:Cancel() end
+	windowTween = TweenService:Create(win, TweenInfo.new(0.18, Enum.EasingStyle.Quint, Enum.EasingDirection.Out), {
+		BackgroundTransparency = 0,
+		Position = UDim2.fromScale(0.96, 0.5),
+	})
+	windowTween:Play()
+end
+
+function M.close()
+	windowGeneration += 1
+	local generation = windowGeneration
+	live = false
+	pointerActive = false
+	touching = false
+	pointer = nil
+	releaseReach()
+	if windowTween then windowTween:Cancel() end
+	windowTween = TweenService:Create(win, TweenInfo.new(0.14, Enum.EasingStyle.Quad, Enum.EasingDirection.In), {
+		BackgroundTransparency = 1,
+		Position = UDim2.new(0.96, 18, 0.5, 0),
+	})
+	windowTween:Play()
+	task.delay(0.15, function()
+		if generation == windowGeneration then
+			gui.Enabled = false
+		end
+	end)
+end
+
+function M.isOpen()
+	return gui.Enabled
+end
+
+ctx.bind(closeBtn.MouseButton1Click, function()
+	M.close()
+end)
+
+ctx.reanimPanel = M
+return M
+
