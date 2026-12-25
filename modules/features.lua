@@ -53,6 +53,13 @@ local function setFly(v)
 	if not v then
 		clearFlyHover()
 	end
+	if ctx.flyPose then
+		if v then
+			ctx.flyPose.start()
+		else
+			ctx.flyPose.stop()
+		end
+	end
 	ctx.cfg.fly = v
 	ctx.config.autosave()
 	if ctx.ui and ctx.ui.setFlyControlsVisible then
