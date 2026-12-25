@@ -763,7 +763,17 @@ ctx.bind(RunService.Stepped, function()
 			-- Horizontal input is Humanoid.MoveDirection, relative to the camera's yaw. Looking up or
 			-- down does not change height; height comes from the up/down input only.
 			local vertical = flyVerticalInput(F.flyVertical)
-			m.velocity.Velocity = hum.MoveDirection * F.flySpeed + Vector3.new(0, vertical * F.flySpeed, 0)
+			-- Forward and back follow where the camera points, including up and down (as in Infinite
+			-- Yield). Left and right follow the camera's horizontal right. Height from the buttons is added on top.
+			local look, right = cam.CFrame.LookVector, cam.CFrame.RightVector
+			local flatLook = Vector3.new(look.X, 0, look.Z)
+			flatLook = flatLook.Magnitude > 1e-3 and flatLook.Unit or Vector3.zero
+			local flatRight = Vector3.new(right.X, 0, right.Z)
+			flatRight = flatRight.Magnitude > 1e-3 and flatRight.Unit or Vector3.zero
+			local md = hum.MoveDirection
+			local fwd, side = md:Dot(flatLook), md:Dot(flatRight)
+			local dir = look * fwd + flatRight * side
+			m.velocity.Velocity = dir * F.flySpeed + Vector3.new(0, vertical * F.flySpeed, 0)
 			-- Turning Animate off does not stop tracks that are already playing (such as the fall
 			-- animation), so stop whatever is playing each frame while flying.
 			if m.animator and m.animator.Parent then
