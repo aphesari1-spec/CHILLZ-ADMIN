@@ -62,7 +62,14 @@ local function ensureFlyMovers(root, hum)
 	bg.CFrame = root.CFrame
 	bg.Parent = root
 	hum.PlatformStand = true
-	flyMovers = { velocity = bv, gyro = bg, hum = hum, animate = animate, animateWas = animateWas }
+	flyMovers = {
+		velocity = bv,
+		gyro = bg,
+		hum = hum,
+		animate = animate,
+		animateWas = animateWas,
+		animator = hum:FindFirstChildOfClass("Animator"),
+	}
 	return flyMovers
 end
 
@@ -752,6 +759,13 @@ ctx.bind(RunService.Stepped, function()
 			-- down does not change height; height comes from the up/down input only.
 			local vertical = flyVerticalInput()
 			m.velocity.Velocity = hum.MoveDirection * F.flySpeed + Vector3.new(0, vertical * F.flySpeed, 0)
+			-- Turning Animate off does not stop tracks that are already playing (such as the fall
+			-- animation), so stop whatever is playing each frame while flying.
+			if m.animator and m.animator.Parent then
+				for _, track in m.animator:GetPlayingAnimationTracks() do
+					track:Stop(0)
+				end
+			end
 			local look = cam.CFrame.LookVector
 			local flat = Vector3.new(look.X, 0, look.Z)
 			if flat.Magnitude > 1e-3 then
