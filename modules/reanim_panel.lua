@@ -70,7 +70,7 @@ win.Size = UDim2.fromScale(0.32, 0.74)
 win.BackgroundColor3 = PANEL
 win.BorderSizePixel = 0
 win.Parent = gui
-corner(win, 14)
+corner(win, 18)
 
 local winSize = Instance.new("UISizeConstraint")
 winSize.MinSize = Vector2.new(280, 320)
@@ -80,7 +80,7 @@ winSize.Parent = win
 local winStroke = Instance.new("UIStroke")
 winStroke.Color = Color3.fromRGB(67, 72, 86)
 winStroke.Thickness = 1
-winStroke.Transparency = 0.12
+winStroke.Transparency = 0.2
 winStroke.Parent = win
 
 -- Title bar. Drag it with a finger or the mouse.
@@ -94,25 +94,49 @@ title.Parent = win
 local titleText = Instance.new("TextLabel")
 titleText.BackgroundTransparency = 1
 titleText.Position = UDim2.fromOffset(RAIL_W + 10, 0)
-titleText.Size = UDim2.new(1, -60, 1, 0)
+titleText.Size = UDim2.new(1, -100, 1, 0)
 titleText.Font = Enum.Font.GothamBold
 titleText.Text = "Reanimate"
 titleText.TextColor3 = WHITE
-titleText.TextSize = 14
+titleText.TextSize = 15
 titleText.TextXAlignment = Enum.TextXAlignment.Left
 titleText.Parent = title
 
 local closeBtn = Instance.new("TextButton")
+closeBtn.Name = "Close"
 closeBtn.AnchorPoint = Vector2.new(1, 0.5)
 closeBtn.Position = UDim2.new(1, -10, 0.5, 0)
 closeBtn.Size = UDim2.fromOffset(28, 28)
 closeBtn.BackgroundColor3 = CARD
+closeBtn.AutoButtonColor = true
 closeBtn.Font = Enum.Font.GothamBold
 closeBtn.Text = "X"
 closeBtn.TextColor3 = SUB
 closeBtn.TextSize = 12
 closeBtn.Parent = title
-corner(closeBtn, 8)
+corner(closeBtn, 9)
+
+local minBtn = Instance.new("TextButton")
+minBtn.Name = "Minimize"
+minBtn.AnchorPoint = Vector2.new(1, 0.5)
+minBtn.Position = UDim2.new(1, -44, 0.5, 0)
+minBtn.Size = UDim2.fromOffset(28, 28)
+minBtn.BackgroundColor3 = CARD
+minBtn.AutoButtonColor = true
+minBtn.Font = Enum.Font.GothamBold
+minBtn.Text = "–"
+minBtn.TextColor3 = SUB
+minBtn.TextSize = 16
+minBtn.Parent = title
+corner(minBtn, 9)
+
+local titleDivider = Instance.new("Frame")
+titleDivider.Name = "Divider"
+titleDivider.Position = UDim2.new(0, 10, 1, -1)
+titleDivider.Size = UDim2.new(1, -20, 0, 1)
+titleDivider.BackgroundColor3 = Color3.fromRGB(43, 47, 58)
+titleDivider.BorderSizePixel = 0
+titleDivider.Parent = title
 
 local body = Instance.new("ScrollingFrame")
 body.Position = UDim2.fromOffset(RAIL_W, TITLE_H)
@@ -838,7 +862,98 @@ end
 
 local M = {}
 
+-- Minimized state: the window slides off the right edge and a small accent tab stays on that
+-- edge. Tapping the tab brings the window back. The reanimate itself keeps running meanwhile.
+local minimized = false
+local WIN_SHOWN = UDim2.fromScale(0.96, 0.5)
+local WIN_HIDDEN = UDim2.new(1, 40, 0.5, 0)
+local TAB_SHOWN = UDim2.new(1, 8, 0.5, 64) -- 14 px of the tab visible, sits below the main navbar tab
+local TAB_HIDDEN = UDim2.new(1, 40, 0.5, 64)
+local tabTween = nil
+
+local sideTab = Instance.new("TextButton")
+sideTab.Name = "ReanimSideTab"
+sideTab.AnchorPoint = Vector2.new(1, 0.5)
+sideTab.Position = TAB_HIDDEN
+sideTab.Size = UDim2.fromOffset(22, 84)
+sideTab.BackgroundColor3 = ACCENT
+sideTab.AutoButtonColor = false
+sideTab.BorderSizePixel = 0
+sideTab.Font = Enum.Font.GothamBold
+sideTab.Text = "‹"
+sideTab.TextColor3 = WHITE
+sideTab.TextSize = 18
+sideTab.TextXAlignment = Enum.TextXAlignment.Left
+sideTab.Visible = false
+sideTab.Parent = gui
+corner(sideTab, 12)
+local sideTabPad = Instance.new("UIPadding")
+sideTabPad.PaddingLeft = UDim.new(0, 4)
+sideTabPad.Parent = sideTab
+
+-- Stops anything that depends on the window being on screen (Live follow, reach, touch).
+local function resetInput()
+	live = false
+	pointerActive = false
+	touching = false
+	pointer = nil
+	releaseReach()
+end
+
+local function minimize()
+	if minimized or not gui.Enabled then return end
+	minimized = true
+	resetInput()
+	windowGeneration += 1
+	local generation = windowGeneration
+	if windowTween then windowTween:Cancel() end
+	windowTween = TweenService:Create(win, TweenInfo.new(0.2, Enum.EasingStyle.Quint, Enum.EasingDirection.In), {
+		BackgroundTransparency = 1,
+		Position = WIN_HIDDEN,
+	})
+	windowTween:Play()
+	sideTab.Visible = true
+	sideTab.Position = TAB_HIDDEN
+	if tabTween then tabTween:Cancel() end
+	tabTween = TweenService:Create(sideTab, TweenInfo.new(0.25, Enum.EasingStyle.Quint, Enum.EasingDirection.Out), {
+		Position = TAB_SHOWN,
+	})
+	tabTween:Play()
+	task.delay(0.21, function()
+		if generation == windowGeneration and minimized then
+			win.Visible = false
+		end
+	end)
+end
+
+local function restore()
+	if not minimized then return end
+	minimized = false
+	windowGeneration += 1
+	win.Visible = true
+	if tabTween then tabTween:Cancel() end
+	tabTween = TweenService:Create(sideTab, TweenInfo.new(0.2, Enum.EasingStyle.Quint, Enum.EasingDirection.In), {
+		Position = TAB_HIDDEN,
+	})
+	tabTween:Play()
+	tabTween.Completed:Connect(function()
+		if not minimized then
+			sideTab.Visible = false
+		end
+	end)
+	if windowTween then windowTween:Cancel() end
+	windowTween = TweenService:Create(win, TweenInfo.new(0.22, Enum.EasingStyle.Quint, Enum.EasingDirection.Out), {
+		BackgroundTransparency = 0,
+		Position = WIN_SHOWN,
+	})
+	windowTween:Play()
+end
+
 function M.open()
+	if minimized then
+		restore()
+		return
+	end
 	windowGeneration += 1
 	local generation = windowGeneration
 	gui.Enabled = true
@@ -849,19 +964,22 @@ function M.open()
 	if windowTween then windowTween:Cancel() end
 	windowTween = TweenService:Create(win, TweenInfo.new(0.18, Enum.EasingStyle.Quint, Enum.EasingDirection.Out), {
 		BackgroundTransparency = 0,
-		Position = UDim2.fromScale(0.96, 0.5),
+		Position = WIN_SHOWN,
 	})
 	windowTween:Play()
+end
+
+function M.minimize()
+	minimize()
 end
 
 function M.close()
 	windowGeneration += 1
 	local generation = windowGeneration
-	live = false
-	pointerActive = false
-	touching = false
-	pointer = nil
-	releaseReach()
+	minimized = false
+	sideTab.Visible = false
+	if tabTween then tabTween:Cancel() end
+	resetInput()
 	if windowTween then windowTween:Cancel() end
 	windowTween = TweenService:Create(win, TweenInfo.new(0.14, Enum.EasingStyle.Quad, Enum.EasingDirection.In), {
 		BackgroundTransparency = 1,
@@ -876,12 +994,14 @@ function M.close()
 end
 
 function M.isOpen()
-	return gui.Enabled
+	return gui.Enabled and not minimized
 end
 
 ctx.bind(closeBtn.MouseButton1Click, function()
 	M.close()
 end)
+ctx.bind(minBtn.MouseButton1Click, minimize)
+ctx.bind(sideTab.MouseButton1Click, restore)
 
 ctx.reanimPanel = M
 return M
