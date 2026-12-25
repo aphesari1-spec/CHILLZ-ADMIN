@@ -259,7 +259,10 @@ local function usesTouchOnly()
 end
 
 local activeTouch = nil
-ctx.bind(UIS.InputBegan, function(input)
+ctx.bind(UIS.InputBegan, function(input, gameProcessed)
+	if gameProcessed then
+		return
+	end
 	if input.UserInputType == Enum.UserInputType.Touch then
 		if not activeTouch and not isBlocked(input.Position) then
 			activeTouch = input
