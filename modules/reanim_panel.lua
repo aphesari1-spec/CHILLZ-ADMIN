@@ -36,6 +36,8 @@ local INFINITE_REACH_RANGE = 1000000
 local FALLBACK_REACH = 40
 
 local live = false
+local minimized = false
+local sideTab = nil -- the minimized tab; created below
 local infiniteReach = false
 local side = "right"
 local reaching = false
@@ -206,9 +208,20 @@ ctx.bind(UIS.InputEnded, function(input)
 end)
 
 -- Pointer tracking for Live follow
+-- True when a touch or click lands on this UI (the window, or the minimized tab), so it must
+-- not steer the arm. A minimized window is off-screen and covers nothing.
 local function overWindow(pos)
-	local a, s = win.AbsolutePosition, win.AbsoluteSize
-	return pos.X >= a.X and pos.X <= a.X + s.X and pos.Y >= a.Y and pos.Y <= a.Y + s.Y
+	local function inside(obj)
+		local a, s = obj.AbsolutePosition, obj.AbsoluteSize
+		return pos.X >= a.X and pos.X <= a.X + s.X and pos.Y >= a.Y and pos.Y <= a.Y + s.Y
+	end
+	if not minimized and win.Visible and inside(win) then
+		return true
+	end
+	if sideTab and sideTab.Visible and inside(sideTab) then
+		return true
+	end
+	return false
 end
 
 local function usesTouchOnly()
@@ -871,25 +884,24 @@ local M = {}
 
 -- Minimized state: the window slides off the right edge and a small accent tab stays on that
 -- edge. Tapping the tab brings the window back. The reanimate itself keeps running meanwhile.
-local minimized = false
 local WIN_SHOWN = UDim2.fromScale(0.96, 0.5)
 local WIN_HIDDEN = UDim2.new(1, 40, 0.5, 0)
-local TAB_SHOWN = UDim2.new(1, 14, 0.5, 74) -- 14 px of the pill are past the edge; sits below the main navbar tab
-local TAB_HIDDEN = UDim2.new(1, 170, 0.5, 74)
+local TAB_SHOWN = UDim2.new(1, 14, 0, 64) -- 14 px of the pill are past the edge; near the top, clear of the main navbar
+local TAB_HIDDEN = UDim2.new(1, 170, 0, 64)
 local tabTween = nil
 
-local sideTab = Instance.new("TextButton")
+sideTab = Instance.new("TextButton")
 sideTab.Name = "ReanimSideTab"
-sideTab.AnchorPoint = Vector2.new(1, 0.5)
+sideTab.AnchorPoint = Vector2.new(1, 0)
 sideTab.Position = TAB_HIDDEN
-sideTab.Size = UDim2.fromOffset(150, 46)
+sideTab.Size = UDim2.fromOffset(118, 32)
 sideTab.BackgroundColor3 = C.bg
 sideTab.AutoButtonColor = false
 sideTab.BorderSizePixel = 0
 sideTab.Text = ""
 sideTab.Visible = false
 sideTab.Parent = gui
-corner(sideTab, 23)
+corner(sideTab, 16)
 local sideTabStroke = Instance.new("UIStroke")
 sideTabStroke.Color = C.border
 sideTabStroke.Thickness = 1
@@ -898,14 +910,14 @@ sideTabStroke.Parent = sideTab
 
 local sideTabIcon = Instance.new("Frame")
 sideTabIcon.Name = "Icon"
-sideTabIcon.Position = UDim2.fromOffset(6, 6)
-sideTabIcon.Size = UDim2.fromOffset(34, 34)
+sideTabIcon.Position = UDim2.fromOffset(4, 4)
+sideTabIcon.Size = UDim2.fromOffset(24, 24)
 sideTabIcon.BackgroundColor3 = ACCENT
 sideTabIcon.BorderSizePixel = 0
 sideTabIcon.Parent = sideTab
-corner(sideTabIcon, 17)
+corner(sideTabIcon, 12)
 if ctx.ui and ctx.ui.newIcon then
-	local ic = ctx.ui.newIcon("figure", 18, sideTabIcon)
+	local ic = ctx.ui.newIcon("figure", 14, sideTabIcon)
 	if ic and ic.setColor then
 		ic.setColor(WHITE, false)
 	end
@@ -914,12 +926,12 @@ end
 local sideTabLabel = Instance.new("TextLabel")
 sideTabLabel.Name = "Label"
 sideTabLabel.BackgroundTransparency = 1
-sideTabLabel.Position = UDim2.fromOffset(48, 0)
-sideTabLabel.Size = UDim2.new(1, -52, 1, 0)
+sideTabLabel.Position = UDim2.fromOffset(34, 0)
+sideTabLabel.Size = UDim2.new(1, -38, 1, 0)
 sideTabLabel.Font = Enum.Font.GothamBold
 sideTabLabel.Text = "Reanimate"
 sideTabLabel.TextColor3 = WHITE
-sideTabLabel.TextSize = 13
+sideTabLabel.TextSize = 12
 sideTabLabel.TextXAlignment = Enum.TextXAlignment.Left
 sideTabLabel.TextTruncate = Enum.TextTruncate.AtEnd
 sideTabLabel.Parent = sideTab
