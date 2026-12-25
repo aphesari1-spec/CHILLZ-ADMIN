@@ -8,6 +8,14 @@ local HttpService = game:GetService("HttpService")
 local LP = Players.LocalPlayer
 local BASE_URL = "https://raw.githubusercontent.com/aphesari1-spec/CHILLZ-ADMIN/refs/heads/claude/dreamy-meitner-gsnrai/"
 local CACHE_BUSTER = "" -- Optional during active dev, e.g. "?v=1"
+local env = (getgenv and getgenv()) or shared or {}
+
+if env.CHILLZ_RUNNING == game.JobId then
+	pcall(function()
+		game:GetService("StarterGui"):SetCore("SendNotification", { Title = "CHILLZ ADMIN", Text = "Already running. Unload it first.", Duration = 4 })
+	end)
+	return
+end
 
 local function fetchSource(relPath)
 	local url = BASE_URL .. relPath .. CACHE_BUSTER
@@ -99,6 +107,9 @@ local function destroyAll()
 		end
 		ctx.cleanups[i] = nil
 	end
+
+	env.CHILLZ_RUNNING = nil
+	env.CHILLZ_AUTO_REEXEC = false
 end
 
 -- Expose cleanup handle if desired
@@ -108,6 +119,14 @@ if shared then
 end
 if getgenv then
 	getgenv().ModularAppDestroy = destroyAll
+end
+env.CHILLZ_RUNNING = game.JobId
+env.CHILLZ_AUTO_REEXEC = true
+if queue_on_teleport then
+	queue_on_teleport(string.format(
+		'if getgenv and getgenv().CHILLZ_AUTO_REEXEC and getgenv().CHILLZ_RUNNING ~= game.JobId then loadstring(game:HttpGet(%q))() end',
+		BASE_URL .. "main.lua" .. CACHE_BUSTER
+	))
 end
 
 -- Load modules in dependency order
