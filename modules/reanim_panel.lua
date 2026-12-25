@@ -869,7 +869,19 @@ end
 local emotePaused = false
 local emoteSpeed = 1.0
 local emoteUpdateConn = nil
-local SPEED_STEPS = { 0.25, 0.5, 0.75, 1.0, 1.25, 1.5, 2.0, 3.0 }
+local SPEED_MIN, SPEED_MAX = 0.25, 3.0
+local speedDragging = false
+local speedSliderSet = nil
+ctx.bind(UIS.InputChanged, function(input)
+	if speedDragging and speedSliderSet and (input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch) then
+		speedSliderSet(input.Position.X)
+	end
+end)
+ctx.bind(UIS.InputEnded, function(input)
+	if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+		speedDragging = false
+	end
+end)
 
 local function formatTime(seconds)
 	if not seconds or seconds ~= seconds then return "0:00" end
@@ -880,6 +892,8 @@ end
 local function stopEmote()
 	playingEmote = nil
 	emotePaused = false
+	speedDragging = false
+	speedSliderSet = nil
 	local R = ctx.reanim
 	if R then pcall(R.stop_animation) end
 	if emoteUpdateConn then
@@ -901,7 +915,7 @@ local function playEmote(emote)
 	end
 	playingEmote = emote.id
 	rebuild()
-	local err = R.play_animation(EMOTE_BASE_URL .. emote.file)
+	local err = R.play_animation(EMOTE_BASE_URL .. emote.file, emoteSpeed)
 	if err then
 		playingEmote = nil
 		ctx.notify("Emotes", tostring(err), 4)
@@ -1020,7 +1034,7 @@ local function renderEmotes()
 	end
 
 	local nowEmote = playingEmote and findEmote(playingEmote) or nil
-	local nowHeight = nowEmote and 90 or 52
+	local nowHeight = nowEmote and 108 or 52
 	local now = card(nowHeight)
 
 	label(now, {
@@ -1063,9 +1077,6 @@ local function renderEmotes()
 
 		local stopBtn = iconBtn(now, "\xE2\x96\xA0", btnRight, Color3.fromRGB(200, 60, 60))
 		local pauseBtn = iconBtn(now, emotePaused and "\xE2\x96\xB6" or "\xE2\x8F\xB8", btnRight + btnSize + 6, CARD)
-		local speedBtn = iconBtn(now, string.format("%.2gx", emoteSpeed), btnRight + (btnSize + 6) * 2, CARD)
-		speedBtn.Size = UDim2.fromOffset(44, btnSize)
-		speedBtn.TextSize = 12
 
 		ctx.bind(stopBtn.Activated, function()
 			stopEmote()
@@ -1074,16 +1085,6 @@ local function renderEmotes()
 		ctx.bind(pauseBtn.Activated, function()
 			emotePaused = not emotePaused
 			if R then pcall(R.set_animation_paused, emotePaused) end
-			rebuild()
-		end)
-		ctx.bind(speedBtn.Activated, function()
-			local idx = 1
-			for i, v in ipairs(SPEED_STEPS) do
-				if math.abs(v - emoteSpeed) < 0.01 then idx = i; break end
-			end
-			idx = idx % #SPEED_STEPS + 1
-			emoteSpeed = SPEED_STEPS[idx]
-			if R then pcall(R.set_animation_speed, emoteSpeed) end
 			rebuild()
 		end)
 
@@ -1117,6 +1118,64 @@ local function renderEmotes()
 			TextXAlignment = Enum.TextXAlignment.Right,
 		})
 
+		local speedTrack = Instance.new("Frame")
+		speedTrack.Position = UDim2.new(0, 14, 0, 84)
+		speedTrack.Size = UDim2.new(1, -28, 0, 6)
+		speedTrack.BackgroundColor3 = Color3.fromRGB(50, 50, 60)
+		speedTrack.BorderSizePixel = 0
+		speedTrack.Parent = now
+		corner(speedTrack, 3)
+
+		local speedFill = Instance.new("Frame")
+		speedFill.Size = UDim2.new(0, 0, 1, 0)
+		speedFill.BackgroundColor3 = C.accent
+		speedFill.BorderSizePixel = 0
+		speedFill.Parent = speedTrack
+		corner(speedFill, 3)
+
+		local speedThumb = Instance.new("Frame")
+		speedThumb.AnchorPoint = Vector2.new(0.5, 0.5)
+		speedThumb.Size = UDim2.fromOffset(16, 16)
+		speedThumb.Position = UDim2.new(0, 0, 0.5, 0)
+		speedThumb.BackgroundColor3 = WHITE
+		speedThumb.BorderSizePixel = 0
+		speedThumb.ZIndex = 2
+		speedThumb.Parent = speedTrack
+		corner(speedThumb, 8)
+
+		local speedHit = Instance.new("TextButton")
+		speedHit.BackgroundTransparency = 1
+		speedHit.Text = ""
+		speedHit.AutoButtonColor = false
+		speedHit.Size = UDim2.new(1, 0, 0, 28)
+		speedHit.Position = UDim2.new(0, 0, 0.5, -14)
+		speedHit.ZIndex = 3
+		speedHit.Parent = speedTrack
+
+		local function renderSpeed(speed)
+			local frac = (speed - SPEED_MIN) / (SPEED_MAX - SPEED_MIN)
+			speedFill.Size = UDim2.new(frac, 0, 1, 0)
+			speedThumb.Position = UDim2.new(frac, 0, 0.5, 0)
+			speedLabel.Text = string.format("%.2gx", speed)
+		end
+		local function setSpeedFromX(x)
+			local width = math.max(speedTrack.AbsoluteSize.X, 1)
+			local frac = math.clamp((x - speedTrack.AbsolutePosition.X) / width, 0, 1)
+			local speed = math.floor((SPEED_MIN + frac * (SPEED_MAX - SPEED_MIN)) / 0.05 + 0.5) * 0.05
+			speed = math.clamp(speed, SPEED_MIN, SPEED_MAX)
+			emoteSpeed = speed
+			renderSpeed(speed)
+			if R then pcall(R.set_animation_speed, speed) end
+		end
+		renderSpeed(emoteSpeed)
+		speedSliderSet = setSpeedFromX
+		speedHit.InputBegan:Connect(function(input)
+			if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+				speedDragging = true
+				setSpeedFromX(input.Position.X)
+			end
+		end)
+
 		if emoteUpdateConn then emoteUpdateConn:Disconnect(); emoteUpdateConn = nil end
 		emoteUpdateConn = RunService.Heartbeat:Connect(function()
 			if not R or not now.Parent then
@@ -1130,6 +1189,8 @@ local function renderEmotes()
 			end
 		end)
 	else
+		speedDragging = false
+		speedSliderSet = nil
 		if emoteUpdateConn then emoteUpdateConn:Disconnect(); emoteUpdateConn = nil end
 	end
 
