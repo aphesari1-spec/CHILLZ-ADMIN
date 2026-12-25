@@ -26,6 +26,7 @@ local function reg(name, desc, args, aliases, cat, fn)
 	for _, a in ipairs(aliases or {}) do
 		byName[a:lower()] = entry
 	end
+	return entry
 end
 
 local function notify(title, text, dur)
@@ -104,19 +105,21 @@ end
 local live = {}
 
 local function toggle(cat, name, aliases, desc, args, title, startFn)
-	reg(name, desc, args, aliases, cat, function(a)
+	local entry = reg(name, desc, args, aliases, cat, function(a)
 		if live[name] then live[name](); live[name] = nil end
 		local undo = startFn(a)
 		if not undo then return end
 		live[name] = undo
 		notify(title, "On")
 	end)
-	reg("un" .. name, "Turn off " .. title:lower(), "", {}, cat, function()
+	entry.isToggle = true
+	local off = reg("un" .. name, "Turn off " .. title:lower(), "", {}, cat, function()
 		local undo = live[name]
 		live[name] = nil
 		if undo then undo() end
 		notify(title, "Off")
 	end)
+	off.hidden = true
 end
 
 ----------------------------------------------------------------------------
@@ -1072,6 +1075,9 @@ local Commands = {
 	registry = registry,
 	byName = byName,
 	findPlayers = findPlayers,
+	isOn = function(name)
+		return live[name] ~= nil
+	end,
 	exec = function(input)
 		if type(input) ~= "string" or input == "" then return false end
 		local parts = {}
