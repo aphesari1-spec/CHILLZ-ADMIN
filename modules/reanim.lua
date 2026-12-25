@@ -1,5 +1,5 @@
--- Reanimate bootstrap: wires the lua and its
--- siblings) into CHILLZ-ADMIN's own ctx/module-loading conventions, instead of the standalone
+-- Reanimate bootstrap: wires the reanim_* modules (see modules/reanim_core.lua and its
+-- siblings) into CHILLZ-ADMIN's own ctx/module-loading conventions.
 local ctx = ...
 
 -- Original file (now module path) -> the require("./Name") string it's called with internally.

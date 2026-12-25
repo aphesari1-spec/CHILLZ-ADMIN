@@ -1,6 +1,7 @@
 -- Reanimate pair: two people both running Reanimate can sync one's puppet to lead the other's,
 -- encoding timing/lead data through velocity components on the HumanoidRootPart so no shared
--- remote is needed. local env = ...
+-- remote is needed.
+local env = ...
 local API = env.API
 local S = env.stalkie
 local require = env.require

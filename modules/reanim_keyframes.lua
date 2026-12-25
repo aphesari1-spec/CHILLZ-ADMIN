@@ -1,5 +1,7 @@
 -- Keyframe recorder: records a player's (self or another's) live joint poses into a replayable
 -- keyframe sequence, with executor file I/O for saving/listing/loading recordings. Self-contained
+-- (no env dependency).
+	local K = { DIR = "CHILLZ/copied", SAMPLE = 1 / 30, MAX = 60, TEAR = 1024, LOOSE = 64, HELD = 1, ROOTED = 0.35, WINDOW = 1, STILL = 6, SPOOF = 4, JUMP = 10 }
 	K.INDEX = K.DIR .. "/index.json"
 
 	function K.match(text, players)
