@@ -9,12 +9,14 @@ local RunService = ctx.services.RunService
 local TweenService = ctx.services.TweenService or game:GetService("TweenService")
 local LP = ctx.LP
 
-local WHITE = Color3.fromRGB(242, 245, 250)
-local SUB = Color3.fromRGB(145, 153, 166)
-local CARD = Color3.fromRGB(27, 30, 38)
-local PANEL = Color3.fromRGB(16, 18, 24)
-local ACCENT = Color3.fromRGB(225, 58, 76)
-local OFF = Color3.fromRGB(43, 47, 58)
+-- Colors come from the main UI's theme so this window matches the rest of the app.
+local C = ctx.C
+local WHITE = C.text
+local SUB = C.subtext
+local CARD = C.panel
+local PANEL = C.bg
+local ACCENT = C.accent
+local OFF = C.border
 
 local TITLE_H = 40
 local RAIL_W = 46
@@ -78,7 +80,7 @@ winSize.MaxSize = Vector2.new(410, 640)
 winSize.Parent = win
 
 local winStroke = Instance.new("UIStroke")
-winStroke.Color = Color3.fromRGB(67, 72, 86)
+winStroke.Color = C.border
 winStroke.Thickness = 1
 winStroke.Transparency = 0.2
 winStroke.Parent = win
@@ -93,13 +95,13 @@ title.Parent = win
 
 local titleText = Instance.new("TextLabel")
 titleText.BackgroundTransparency = 1
-titleText.Position = UDim2.fromOffset(RAIL_W + 10, 0)
-titleText.Size = UDim2.new(1, -100, 1, 0)
+titleText.Position = UDim2.fromOffset(60, 0)
+titleText.Size = UDim2.new(1, -120, 1, 0)
 titleText.Font = Enum.Font.GothamBold
 titleText.Text = "Reanimate"
 titleText.TextColor3 = WHITE
 titleText.TextSize = 15
-titleText.TextXAlignment = Enum.TextXAlignment.Left
+titleText.TextXAlignment = Enum.TextXAlignment.Center
 titleText.Parent = title
 
 local closeBtn = Instance.new("TextButton")
@@ -114,7 +116,7 @@ closeBtn.Text = "X"
 closeBtn.TextColor3 = SUB
 closeBtn.TextSize = 12
 closeBtn.Parent = title
-corner(closeBtn, 9)
+corner(closeBtn, 14)
 
 local minBtn = Instance.new("TextButton")
 minBtn.Name = "Minimize"
@@ -128,13 +130,13 @@ minBtn.Text = "–"
 minBtn.TextColor3 = SUB
 minBtn.TextSize = 16
 minBtn.Parent = title
-corner(minBtn, 9)
+corner(minBtn, 14)
 
 local titleDivider = Instance.new("Frame")
 titleDivider.Name = "Divider"
 titleDivider.Position = UDim2.new(0, 10, 1, -1)
 titleDivider.Size = UDim2.new(1, -20, 0, 1)
-titleDivider.BackgroundColor3 = Color3.fromRGB(43, 47, 58)
+titleDivider.BackgroundColor3 = C.border
 titleDivider.BorderSizePixel = 0
 titleDivider.Parent = title
 
@@ -152,7 +154,7 @@ body.Parent = win
 local rail = Instance.new("Frame")
 rail.Position = UDim2.fromOffset(0, TITLE_H)
 rail.Size = UDim2.new(0, RAIL_W, 1, -TITLE_H)
-rail.BackgroundColor3 = Color3.fromRGB(24, 25, 30)
+rail.BackgroundColor3 = C.panel
 rail.BorderSizePixel = 0
 rail.Parent = win
 corner(rail, 10)
@@ -367,7 +369,12 @@ local function card(height)
 	f.BorderSizePixel = 0
 	f.LayoutOrder = nextOrder()
 	f.Parent = body
-	corner(f, 10)
+	corner(f, 14)
+	local stroke = Instance.new("UIStroke")
+	stroke.Color = C.border
+	stroke.Thickness = 1
+	stroke.Transparency = 0.35
+	stroke.Parent = f
 	return f
 end
 
@@ -851,7 +858,7 @@ for i, g in ipairs(GROUPS) do
 	b.TextColor3 = WHITE
 	b.TextSize = 17
 	b.Parent = rail
-	corner(b, 8)
+	corner(b, 12)
 	railButtons[g.id] = b
 	b.MouseButton1Click:Connect(function()
 		releaseReach()
@@ -867,29 +874,55 @@ local M = {}
 local minimized = false
 local WIN_SHOWN = UDim2.fromScale(0.96, 0.5)
 local WIN_HIDDEN = UDim2.new(1, 40, 0.5, 0)
-local TAB_SHOWN = UDim2.new(1, 8, 0.5, 64) -- 14 px of the tab visible, sits below the main navbar tab
-local TAB_HIDDEN = UDim2.new(1, 40, 0.5, 64)
+local TAB_SHOWN = UDim2.new(1, 14, 0.5, 74) -- 14 px of the pill are past the edge; sits below the main navbar tab
+local TAB_HIDDEN = UDim2.new(1, 170, 0.5, 74)
 local tabTween = nil
 
 local sideTab = Instance.new("TextButton")
 sideTab.Name = "ReanimSideTab"
 sideTab.AnchorPoint = Vector2.new(1, 0.5)
 sideTab.Position = TAB_HIDDEN
-sideTab.Size = UDim2.fromOffset(22, 84)
-sideTab.BackgroundColor3 = ACCENT
+sideTab.Size = UDim2.fromOffset(150, 46)
+sideTab.BackgroundColor3 = C.bg
 sideTab.AutoButtonColor = false
 sideTab.BorderSizePixel = 0
-sideTab.Font = Enum.Font.GothamBold
-sideTab.Text = "‹"
-sideTab.TextColor3 = WHITE
-sideTab.TextSize = 18
-sideTab.TextXAlignment = Enum.TextXAlignment.Left
+sideTab.Text = ""
 sideTab.Visible = false
 sideTab.Parent = gui
-corner(sideTab, 12)
-local sideTabPad = Instance.new("UIPadding")
-sideTabPad.PaddingLeft = UDim.new(0, 4)
-sideTabPad.Parent = sideTab
+corner(sideTab, 23)
+local sideTabStroke = Instance.new("UIStroke")
+sideTabStroke.Color = C.border
+sideTabStroke.Thickness = 1
+sideTabStroke.Transparency = 0.2
+sideTabStroke.Parent = sideTab
+
+local sideTabIcon = Instance.new("Frame")
+sideTabIcon.Name = "Icon"
+sideTabIcon.Position = UDim2.fromOffset(6, 6)
+sideTabIcon.Size = UDim2.fromOffset(34, 34)
+sideTabIcon.BackgroundColor3 = ACCENT
+sideTabIcon.BorderSizePixel = 0
+sideTabIcon.Parent = sideTab
+corner(sideTabIcon, 17)
+if ctx.ui and ctx.ui.newIcon then
+	local ic = ctx.ui.newIcon("figure", 18, sideTabIcon)
+	if ic and ic.setColor then
+		ic.setColor(WHITE, false)
+	end
+end
+
+local sideTabLabel = Instance.new("TextLabel")
+sideTabLabel.Name = "Label"
+sideTabLabel.BackgroundTransparency = 1
+sideTabLabel.Position = UDim2.fromOffset(48, 0)
+sideTabLabel.Size = UDim2.new(1, -52, 1, 0)
+sideTabLabel.Font = Enum.Font.GothamBold
+sideTabLabel.Text = "Reanimate"
+sideTabLabel.TextColor3 = WHITE
+sideTabLabel.TextSize = 13
+sideTabLabel.TextXAlignment = Enum.TextXAlignment.Left
+sideTabLabel.TextTruncate = Enum.TextTruncate.AtEnd
+sideTabLabel.Parent = sideTab
 
 -- Stops anything that depends on the window being on screen (Live follow, reach, touch).
 local function resetInput()
@@ -903,7 +936,6 @@ end
 local function minimize()
 	if minimized or not gui.Enabled then return end
 	minimized = true
-	resetInput()
 	windowGeneration += 1
 	local generation = windowGeneration
 	if windowTween then windowTween:Cancel() end
