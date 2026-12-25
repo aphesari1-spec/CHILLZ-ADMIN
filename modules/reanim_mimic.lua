@@ -88,7 +88,24 @@ local require = env.require
         local root = clone and clone:FindFirstChild("HumanoidRootPart")
         if not root then return false, "Reanimate first" end
         local base = anchor(char)
-        if not base then return false, plr.DisplayName .. " has no HiddenRootPart / PhysicsRepRootPart" end
+        if not base then
+            -- Diagnostic: show where any matching part really is, so a wrong parent can be found.
+            local found, own = {}, {}
+            for _, d in workspace:GetDescendants() do
+                if d:IsA("BasePart") then
+                    local n = string.lower(d.Name)
+                    if n == "physicsreprootpart" or n == "hiddenrootpart" then
+                        if #found < 8 then table.insert(found, d:GetFullName()) end
+                    end
+                end
+            end
+            for _, d in char:GetDescendants() do
+                if d:IsA("BasePart") then table.insert(own, d.Name) end
+            end
+            warn("[CHILLZ mimic] " .. plr.Name .. " character parts: " .. table.concat(own, ", "))
+            warn("[CHILLZ mimic] matching root parts in workspace: " .. (#found > 0 and table.concat(found, " | ") or "none"))
+            return false, plr.DisplayName .. " has no HiddenRootPart / PhysicsRepRootPart"
+        end
         local body = (API.get_anim_body and API.get_anim_body(lp)) or clone
         pcall(API.stop_animation)
         pcall(function()
