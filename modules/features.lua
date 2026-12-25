@@ -766,10 +766,11 @@ ctx.bind(RunService.Stepped, function()
 					track:Stop(0)
 				end
 			end
+			-- The body tilts with the camera's full look direction, as in Infinite Yield. This only
+			-- changes the body's tilt; movement and height above stay as they are.
 			local look = cam.CFrame.LookVector
-			local flat = Vector3.new(look.X, 0, look.Z)
-			if flat.Magnitude > 1e-3 then
-				m.gyro.CFrame = CFrame.lookAt(root.Position, root.Position + flat.Unit)
+			if look.Magnitude > 1e-3 then
+				m.gyro.CFrame = CFrame.lookAt(root.Position, root.Position + look)
 			end
 		end
 	end
