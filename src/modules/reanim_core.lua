@@ -315,7 +315,7 @@ local require = env.require
             return ("bad argument #1 to 'clone_char' (Instance expected, got %s)"):format(typeof(model))
         end
         for _, old in stalkie.services.workspace:GetChildren() do
-            if old.Name == "Reanimation" and old:IsA("Model") then
+            if old ~= model and old.Name == "Reanimation" and old:IsA("Model") then
                 pcall(function() old:Destroy() end)
             end
         end
