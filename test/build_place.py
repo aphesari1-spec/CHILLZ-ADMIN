@@ -81,7 +81,7 @@ for i in range(8):
     world.append(part("Step%d" % i, (10, 1, 4), (40, 0.5 + i, -10 - i * 4), rgb(120, 130, 160)))
 
 modules = "".join(
-    script("ModuleScript", n, wrapped("modules/%s.lua" % n))
+    script("ModuleScript", n, wrapped("src/modules/%s.lua" % n))
     for n in [
         "config_theme", "ui", "bubble", "infbaseplate", "features", "pages", "vcb", "reanim", "avatar",
         "reanim_core", "reanim_tricks", "reanim_pair", "reanim_mimic",
@@ -91,7 +91,7 @@ modules = "".join(
 bundle = item(
     "Folder",
     "CHILLZ",
-    script("ModuleScript", "main", wrapped("main.lua")) + item("Folder", "modules", modules),
+    script("ModuleScript", "main", wrapped("src/main.lua")) + item("Folder", "modules", modules),
 )
 
 workspace_props = '<bool name="FilteringEnabled">true</bool>'
