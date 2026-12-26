@@ -10,12 +10,13 @@ local BASE_URL = "https://raw.githubusercontent.com/aphesari1-spec/CHILLZ-ADMIN/
 local CACHE_BUSTER = "" -- Optional during active dev, e.g. "?v=1"
 local env = (getgenv and getgenv()) or shared or {}
 
-if env.CHILLZ_RUNNING == game.JobId then
+if env.CHILLZ_RUNNING == game.JobId or env.CHILLZ_LOADING == game.JobId then
 	pcall(function()
-		game:GetService("StarterGui"):SetCore("SendNotification", { Title = "CHILLZ ADMIN", Text = "Already running. Unload it first.", Duration = 4 })
+		game:GetService("StarterGui"):SetCore("SendNotification", { Title = "CHILLZ ADMIN", Text = "Already running or loading. Unload it first.", Duration = 4 })
 	end)
 	return
 end
+env.CHILLZ_LOADING = game.JobId
 
 local function fetchSource(relPath)
 	local url = BASE_URL .. relPath .. CACHE_BUSTER
@@ -109,6 +110,7 @@ local function destroyAll()
 	end
 
 	env.CHILLZ_RUNNING = nil
+	env.CHILLZ_LOADING = nil
 	env.CHILLZ_AUTO_REEXEC = false
 end
 
@@ -124,7 +126,7 @@ env.CHILLZ_RUNNING = game.JobId
 env.CHILLZ_AUTO_REEXEC = true
 if queue_on_teleport then
 	queue_on_teleport(string.format(
-		'if getgenv and getgenv().CHILLZ_AUTO_REEXEC and getgenv().CHILLZ_RUNNING ~= game.JobId then loadstring(game:HttpGet(%q))() end',
+		'task.wait(1) local e = getgenv and getgenv() if e and e.CHILLZ_AUTO_REEXEC and e.CHILLZ_RUNNING ~= game.JobId and e.CHILLZ_LOADING ~= game.JobId then loadstring(game:HttpGet(%q))() end',
 		BASE_URL .. "main.lua" .. CACHE_BUSTER
 	))
 end
@@ -142,4 +144,5 @@ loadModule("modules/nametags.lua")
 loadModule("modules/reanim_panel.lua")
 loadModule("modules/pages.lua")
 
+env.CHILLZ_LOADING = nil
 ctx.notify("CHILLZ ADMIN", "Tap the bar on the right to open.", 3.5)
