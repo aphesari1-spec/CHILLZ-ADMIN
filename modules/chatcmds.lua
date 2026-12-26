@@ -288,7 +288,7 @@ local function buildLounge()
 	lighting.Brightness = 0.7
 	lighting.Ambient = Color3.fromRGB(64, 68, 92)
 	lighting.OutdoorAmbient = Color3.fromRGB(54, 58, 80)
-	lighting.ExposureCompensation = -0.7
+	lighting.ExposureCompensation = -0.95
 	lighting.FogStart = 60
 	lighting.FogEnd = 420
 	lighting.FogColor = Color3.fromRGB(70, 74, 104)
@@ -299,7 +299,7 @@ local function buildLounge()
 	folder.Parent = workspace
 	loungeFolder = folder
 
-	local CLOUDC = Color3.fromRGB(236, 240, 250)
+	local CLOUDC = Color3.fromRGB(198, 208, 228)
 
 	-- ===================== Manual mount (sit/lie, pose driven each frame) =====================
 	local mounted = nil
@@ -356,7 +356,7 @@ local function buildLounge()
 		if e.k == "crystal" then
 			color = e.col or Color3.fromRGB(255, 197, 84); mat = Enum.Material.Neon; tr = 0.12
 		elseif e.k == "swingcloud" then
-			color = Color3.fromRGB(245, 245, 230); mat = Enum.Material.Neon; tr = 0
+			color = Color3.fromRGB(205, 210, 196); mat = Enum.Material.Neon; tr = 0
 		end
 		local p = meshPart(e.n, e.p, color, mat, tr)
 		if p then
@@ -384,9 +384,9 @@ local function buildLounge()
 		local l = Instance.new("PointLight")
 		l.Color = color; l.Brightness = bright; l.Range = rng; l.Shadows = false; l.Parent = a
 	end
-	glow(Vector3.new(-13.864, 11.237, 1.948), Color3.fromRGB(205, 212, 255), 3, 42) -- moon/swing cloud
-	glow(Vector3.new(-12.378, 7.637, 1.74), Color3.fromRGB(195, 205, 255), 2, 32)   -- swing glow
-	glow(Vector3.new(3.119, 3.902, -14.672), Color3.fromRGB(255, 236, 205), 2.5, 34) -- arch glow
+	glow(Vector3.new(-13.864, 11.237, 1.948), Color3.fromRGB(205, 212, 255), 0.7, 18) -- moon/swing cloud
+	glow(Vector3.new(-12.378, 7.637, 1.74), Color3.fromRGB(195, 205, 255), 0.5, 13)   -- swing glow
+	glow(Vector3.new(3.119, 3.902, -14.672), Color3.fromRGB(255, 236, 205), 0.6, 13) -- arch glow
 
 	-- ===================== Moon swing (animated, carries the rider) =====================
 	local seatPart = parts["Schaukel_Sitz"]
