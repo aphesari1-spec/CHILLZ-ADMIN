@@ -7,7 +7,11 @@ set -e
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 
 obfuscate() {
-	(cd "$PROMETHEUS_DIR" && lua5.1 cli.lua --preset Medium --LuaU --nocolors --out "$2" "$1")
+	cfg="$ROOT/tools/prometheus.lua"
+	case "$(basename "$1")" in
+		reanim_keyframes.lua) cfg="$ROOT/tools/prometheus_nocff.lua" ;;
+	esac
+	(cd "$PROMETHEUS_DIR" && lua5.1 cli.lua --config "$cfg" --LuaU --nocolors --out "$2" "$1")
 }
 
 mkdir -p "$ROOT/dist/modules"
