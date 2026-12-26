@@ -381,8 +381,15 @@ local function buildLounge()
 	swingPrompt.MaxActivationDistance = 16
 	swingPrompt.Parent = swingAnchor
 
-	local function updateSwing(t)
-		local angle = math.sin(t * swingSpeed) * swingMaxAngle
+	local swingAmp = 0
+	local function updateSwing(t, dt)
+		-- Only swing while someone is actually sitting on it. Ease the amplitude
+		-- so it builds up when you hop on and settles hanging straight when you
+		-- leave. The rider is welded to the seat, so moving the seat carries them.
+		local target = (seat.Occupant ~= nil) and 1 or 0
+		swingAmp = swingAmp + (target - swingAmp) * math.clamp(dt * 2, 0, 1)
+		if swingAmp < 0.002 then swingAmp = 0 end
+		local angle = math.sin(t * swingSpeed) * swingMaxAngle * swingAmp
 		local dir = Vector3.new(math.sin(angle), -math.cos(angle), 0)
 		local side = Vector3.new(0, 0, 1)
 		local seatMid = pivotPos + dir * ropeLength
@@ -403,7 +410,7 @@ local function buildLounge()
 			crescent[i].CFrame = CFrame.new(seatMid + side * zPos + Vector3.new(0, lift, 0))
 		end
 	end
-	updateSwing(0)
+	updateSwing(0, 0)
 
 	-- Cloud lounge chairs: chaise-lounges built from cloud balls, with a reclining
 	-- seat and a gentle floating bob. Two of them, side by side, in their own clearing.
@@ -428,7 +435,7 @@ local function buildLounge()
 		chairSeat.Size = Vector3.new(5, 1, 9)
 		chairSeat.Transparency = 1
 		chairSeat.Parent = folder
-		local seatOff = CFrame.new(0, 2.6, 1) * CFrame.Angles(math.rad(-55), 0, 0)
+		local seatOff = CFrame.new(0, 2.6, 1) * CFrame.Angles(math.rad(-28), 0, 0)
 		-- prompt on a stationary anchor at the chair base
 		local anchor = Instance.new("Part")
 		anchor.Anchored = true
@@ -455,7 +462,9 @@ local function buildLounge()
 
 	local function updateChairs(t)
 		for _, c in ipairs(chairs) do
-			local bob = math.sin(t * 0.9 + c.phase) * 0.5
+			-- Hold perfectly still while you're lying on it so the sit never
+			-- jitters; only drift with a gentle bob when the chair is empty.
+			local bob = (c.seat.Occupant ~= nil) and 0 or math.sin(t * 0.9 + c.phase) * 0.5
 			local base = c.rot * CFrame.new(0, bob, 0)
 			for _, pr in ipairs(c.parts) do
 				pr.ball.CFrame = base * CFrame.new(pr.off)
@@ -494,7 +503,7 @@ local function buildLounge()
 	-- Single Heartbeat drives swing + chairs + leaves
 	table.insert(loungeConns, RunService.Heartbeat:Connect(function(dt)
 		local t = tick()
-		updateSwing(t)
+		updateSwing(t, dt)
 		updateChairs(t)
 		for _, L in ipairs(leaves) do
 			local p = L.part
