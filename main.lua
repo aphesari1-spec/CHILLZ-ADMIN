@@ -126,7 +126,7 @@ env.CHILLZ_RUNNING = game.JobId
 env.CHILLZ_AUTO_REEXEC = true
 if queue_on_teleport then
 	queue_on_teleport(string.format(
-		'task.wait(1) local e = getgenv and getgenv() if e and e.CHILLZ_AUTO_REEXEC and e.CHILLZ_RUNNING ~= game.JobId and e.CHILLZ_LOADING ~= game.JobId then loadstring(game:HttpGet(%q))() end',
+		'task.wait(5) local e = getgenv and getgenv() if e and e.CHILLZ_AUTO_REEXEC and e.CHILLZ_RUNNING ~= game.JobId and e.CHILLZ_LOADING ~= game.JobId then loadstring(game:HttpGet(%q))() end',
 		BASE_URL .. "main.lua" .. CACHE_BUSTER
 	))
 end
