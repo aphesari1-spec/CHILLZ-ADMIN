@@ -909,6 +909,191 @@ local function renderLive()
 	end)
 end
 
+-- Attach to player: pick limbs with pill buttons, then type a player name
+local ATTACH_LIMBS = {
+	{ id = "leftArm", label = "L Arm" },
+	{ id = "rightArm", label = "R Arm" },
+	{ id = "leftLeg", label = "L Leg" },
+	{ id = "rightLeg", label = "R Leg" },
+}
+local selectedAttachLimbs = {}
+
+local function renderAttach(items)
+	local buckets = {}
+	local current = nil
+	for _, def in ipairs(items) do
+		if def.type == "section" then current = def.name end
+		if current then
+			buckets[current] = buckets[current] or {}
+			table.insert(buckets[current], def)
+		end
+	end
+	local attachItems = buckets["Attach a limb to a player"] or {}
+	local attachByLimb = {}
+	for _, def in ipairs(attachItems) do
+		if def.type == "choice" then
+			for _, limb in ipairs(ATTACH_LIMBS) do
+				if string.find(def.keywords or "", limb.id, 1, true) then
+					attachByLimb[limb.id] = def
+				end
+			end
+		end
+	end
+
+	header("Attach to player")
+
+	local limbCard = card(80)
+	label(limbCard, { Position = UDim2.fromOffset(12, 8), Size = UDim2.new(1, -20, 0, 16), Text = "Pick limbs", Font = Enum.Font.GothamBold, TextColor3 = WHITE, TextSize = 13 })
+	label(limbCard, { Position = UDim2.fromOffset(12, 26), Size = UDim2.new(1, -20, 0, 14), Text = "Select one or more limbs to attach", TextSize = 10 })
+
+	local limbRow = Instance.new("Frame")
+	limbRow.Position = UDim2.fromOffset(10, 44)
+	limbRow.Size = UDim2.new(1, -20, 0, 30)
+	limbRow.BackgroundTransparency = 1
+	limbRow.Parent = limbCard
+
+	local limbSpacing = Instance.new("UIListLayout")
+	limbSpacing.FillDirection = Enum.FillDirection.Horizontal
+	limbSpacing.Padding = UDim.new(0, 6)
+	limbSpacing.SortOrder = Enum.SortOrder.LayoutOrder
+	limbSpacing.Parent = limbRow
+
+	for i, limb in ipairs(ATTACH_LIMBS) do
+		local selected = selectedAttachLimbs[limb.id] == true
+		local attached = attachByLimb[limb.id] and resolve(attachByLimb[limb.id].get) ~= "None"
+		local color = selected and ACCENT or (attached and Color3.fromRGB(80, 180, 80) or OFF)
+		local b = Instance.new("TextButton")
+		b.Size = UDim2.new(1 / #ATTACH_LIMBS, -6, 1, 0)
+		b.BackgroundColor3 = color
+		b.AutoButtonColor = true
+		b.Font = Enum.Font.GothamBold
+		b.Text = limb.label
+		b.TextColor3 = WHITE
+		b.TextSize = 11
+		b.LayoutOrder = i
+		b.Parent = limbRow
+		corner(b, 8)
+		local lid = limb.id
+		ctx.bind(b.Activated, function()
+			selectedAttachLimbs[lid] = not selectedAttachLimbs[lid]
+			rebuild()
+		end)
+	end
+
+	local searchCard = card(80)
+	label(searchCard, { Position = UDim2.fromOffset(12, 8), Size = UDim2.new(1, -20, 0, 16), Text = "Attach to", Font = Enum.Font.GothamBold, TextColor3 = WHITE, TextSize = 13 })
+	label(searchCard, { Position = UDim2.fromOffset(12, 26), Size = UDim2.new(1, -20, 0, 14), Text = "Type a username or display name", TextSize = 10 })
+
+	local searchRow = Instance.new("Frame")
+	searchRow.Position = UDim2.fromOffset(10, 44)
+	searchRow.Size = UDim2.new(1, -20, 0, 30)
+	searchRow.BackgroundTransparency = 1
+	searchRow.Parent = searchCard
+
+	local searchBox = Instance.new("TextBox")
+	searchBox.Size = UDim2.new(1, -70, 0, 30)
+	searchBox.BackgroundColor3 = PANEL
+	searchBox.BorderSizePixel = 0
+	searchBox.ClearTextOnFocus = false
+	searchBox.Font = Enum.Font.Gotham
+	searchBox.PlaceholderText = "Username or display name"
+	searchBox.PlaceholderColor3 = Color3.fromRGB(110, 116, 128)
+	searchBox.Text = ""
+	searchBox.TextColor3 = WHITE
+	searchBox.TextSize = 12
+	searchBox.TextXAlignment = Enum.TextXAlignment.Left
+	searchBox.Parent = searchRow
+	corner(searchBox, 8)
+	local sbPad = Instance.new("UIPadding")
+	sbPad.PaddingLeft = UDim.new(0, 8)
+	sbPad.PaddingRight = UDim.new(0, 8)
+	sbPad.Parent = searchBox
+
+	local attachBtn = Instance.new("TextButton")
+	attachBtn.AnchorPoint = Vector2.new(1, 0)
+	attachBtn.Position = UDim2.new(1, 0, 0, 0)
+	attachBtn.Size = UDim2.fromOffset(62, 30)
+	attachBtn.BackgroundColor3 = ACCENT
+	attachBtn.AutoButtonColor = true
+	attachBtn.Font = Enum.Font.GothamBold
+	attachBtn.Text = "Attach"
+	attachBtn.TextColor3 = WHITE
+	attachBtn.TextSize = 12
+	attachBtn.Parent = searchRow
+	corner(attachBtn, 8)
+
+	local statusFrame = Instance.new("Frame")
+	statusFrame.Size = UDim2.new(1, 0, 0, 0)
+	statusFrame.AutomaticSize = Enum.AutomaticSize.Y
+	statusFrame.BackgroundTransparency = 1
+	statusFrame.LayoutOrder = nextOrder()
+	statusFrame.Parent = body
+
+	local function doAttach()
+		local query = searchBox.Text
+		local anySelected = false
+		for _, v in pairs(selectedAttachLimbs) do if v then anySelected = true; break end end
+		if not anySelected then
+			local sl = label(statusFrame, { Size = UDim2.new(1, 0, 0, 14), Text = "Select at least one limb first", TextSize = 10 })
+			sl.TextColor3 = Color3.fromRGB(255, 100, 100)
+			return
+		end
+		if query == "" then
+			for lid, sel in pairs(selectedAttachLimbs) do
+				if sel and attachByLimb[lid] then
+					attachByLimb[lid].set("None")
+				end
+			end
+			selectedAttachLimbs = {}
+			rebuild()
+			return
+		end
+		local Players = game:GetService("Players")
+		local q = string.lower(query)
+		local foundName = nil
+		for _, plr in ipairs(Players:GetPlayers()) do
+			if string.find(string.lower(plr.Name), q, 1, true) or string.find(string.lower(plr.DisplayName), q, 1, true) then
+				foundName = plr.DisplayName
+				break
+			end
+		end
+		if not foundName then
+			local sl = label(statusFrame, { Size = UDim2.new(1, 0, 0, 14), Text = "No player found matching \"" .. query .. "\"", TextSize = 10 })
+			sl.TextColor3 = Color3.fromRGB(255, 100, 100)
+			return
+		end
+		for lid, sel in pairs(selectedAttachLimbs) do
+			if sel and attachByLimb[lid] then
+				attachByLimb[lid].set(foundName)
+			end
+		end
+		selectedAttachLimbs = {}
+		rebuild()
+	end
+
+	searchBox.FocusLost:Connect(function(enterPressed) if enterPressed then doAttach() end end)
+	ctx.bind(attachBtn.Activated, doAttach)
+
+	local detachBtn = Instance.new("TextButton")
+	detachBtn.Size = UDim2.new(1, 0, 0, 28)
+	detachBtn.BackgroundColor3 = OFF
+	detachBtn.AutoButtonColor = true
+	detachBtn.Font = Enum.Font.Gotham
+	detachBtn.Text = "Detach all"
+	detachBtn.TextColor3 = SUB
+	detachBtn.TextSize = 11
+	detachBtn.LayoutOrder = nextOrder()
+	detachBtn.Parent = body
+	corner(detachBtn, 7)
+	ctx.bind(detachBtn.Activated, function()
+		for _, limb in ipairs(ATTACH_LIMBS) do
+			if attachByLimb[limb.id] then attachByLimb[limb.id].set("None") end
+		end
+		selectedAttachLimbs = {}
+		rebuild()
+	end)
+end
+
 -- Splits the Reanimate page items into buckets keyed by their section name
 local function bucketItems(items)
 	local buckets = {}
@@ -1569,6 +1754,14 @@ rebuild = function()
 	end
 	if group.search then
 		renderSearch(items)
+		return
+	end
+	if group.live then
+		local buckets = bucketItems(items)
+		for _, def in ipairs(buckets["Arm poles"] or {}) do
+			renderItem(def)
+		end
+		renderAttach(items)
 		return
 	end
 	local buckets = bucketItems(items)
