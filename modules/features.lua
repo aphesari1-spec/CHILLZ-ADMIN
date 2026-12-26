@@ -387,6 +387,39 @@ local function scanBlockers()
 			table.insert(parts, #effects .. " effect(s): " .. table.concat(effects, ", ", 1, math.min(#effects, 3)))
 		end
 		ctx.notify("Blockers", #parts == 0 and "Nothing covering the screen." or table.concat(parts, " · "), 4)
+
+		-- Input-state diagnostic: tells us exactly what is locking movement/taps.
+		local function b(v) return v and "T" or "F" end
+		local UIS = game:GetService("UserInputService")
+		local GuiService = game:GetService("GuiService")
+		local pg = LP:FindFirstChild("PlayerGui")
+		local touch = pg and pg:FindFirstChild("TouchGui")
+		local char = LP.Character
+		local hum = char and char:FindFirstChildOfClass("Humanoid")
+		local hrp = char and char:FindFirstChild("HumanoidRootPart")
+		local ctrlEnabled = "?"
+		pcall(function()
+			local ps = LP:FindFirstChild("PlayerScripts")
+			local pm = ps and ps:FindFirstChild("PlayerModule")
+			if pm then
+				local m = require(pm)
+				local c = m.GetControls and m:GetControls()
+				if c then
+					local mv = c:GetMoveVector()
+					ctrlEnabled = (mv ~= nil) and "has" or "nil"
+				end
+			end
+		end)
+		ctx.notify("InputState", string.format(
+			"Modal=%s Menu=%s Touch=%s WS=%s Anch=%s PS=%s Sit=%s Ctrl=%s",
+			b(UIS.ModalEnabled), b(GuiService.MenuIsOpen),
+			touch and b(touch.Enabled) or "none",
+			hum and tostring(math.floor(hum.WalkSpeed)) or "?",
+			hrp and b(hrp.Anchored) or "?",
+			hum and b(hum.PlatformStand) or "?",
+			hum and b(hum.Sit) or "?",
+			ctrlEnabled
+		), 5)
 	end)
 	if not ok then
 		ctx.notify("Blockers", "scan error: " .. tostring(err), 4)
@@ -416,6 +449,14 @@ local function reEnableControls()
 		if hum then
 			if hum.PlatformStand then hum.PlatformStand = false end
 			if not hum.AutoRotate then hum.AutoRotate = true end
+		end
+	end)
+	-- The mobile touch controls live in PlayerGui.TouchGui; a teleport often disables it.
+	pcall(function()
+		local pg = LP:FindFirstChild("PlayerGui")
+		local touch = pg and pg:FindFirstChild("TouchGui")
+		if touch and not touch.Enabled then
+			touch.Enabled = true
 		end
 	end)
 end
