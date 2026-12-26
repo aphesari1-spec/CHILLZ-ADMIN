@@ -114,8 +114,13 @@ local loungeFolder = nil
 local savedPos = nil
 local savedLighting = nil
 local loungeConns = {}
+local activeUnmount = nil -- set while the lounge is open; restores the avatar from a seat/chair
 
 local function destroyLounge()
+	if activeUnmount then
+		pcall(activeUnmount)
+		activeUnmount = nil
+	end
 	for _, c in ipairs(loungeConns) do
 		if c and c.Connected then c:Disconnect() end
 	end
@@ -183,6 +188,7 @@ local function buildLounge()
 	savedPos = root.CFrame
 	local center = Vector3.new(root.Position.X, 2500, root.Position.Z)
 	local RunService = ctx.services.RunService
+	local UserInputService = ctx.services.UserInputService
 
 	-- Lighting: dark dreamy night
 	local lighting = game:GetService("Lighting")
@@ -225,17 +231,37 @@ local function buildLounge()
 
 	local FLOOR_TOP = center.Y + 3
 
-	-- Robust sit: snap the character onto the seat, then seat it (works on mobile
-	-- executors and with anchored, animated seats)
-	local function sitIn(targetSeat)
+	-- Manual mount. A Roblox Seat can only pose the avatar sitting upright, so to
+	-- lie flat on the chairs -- and to guarantee you move with the swing -- we
+	-- anchor the HumanoidRootPart and drive its CFrame every frame from a pose
+	-- function. PlatformStand stops the humanoid from fighting the pose.
+	local mounted = nil -- { kind = "swing"|"chair", get = function() return CFrame end, ref = chairRecord }
+	local savedHum = nil
+	local function unmount()
 		local hum = ctx.features.getHumanoid()
-		if not hum then return end
-		local hrp = hum.RootPart or (hum.Parent and hum.Parent:FindFirstChild("HumanoidRootPart"))
-		if hrp then
-			hrp.CFrame = targetSeat.CFrame + Vector3.new(0, 3, 0)
+		local root = ctx.features.getRoot()
+		if root then root.Anchored = false end
+		if hum and savedHum then
+			hum.PlatformStand = savedHum.platformStand
+			hum.AutoRotate = savedHum.autoRotate
 		end
-		pcall(function() targetSeat:Sit(hum) end)
+		if root then root.CFrame = root.CFrame + Vector3.new(0, 3.5, 0) end
+		mounted = nil
+		savedHum = nil
 	end
+	local function mountOn(kind, getCF)
+		local hum = ctx.features.getHumanoid()
+		local root = ctx.features.getRoot()
+		if not hum or not root then return end
+		if mounted then unmount() end
+		savedHum = { platformStand = hum.PlatformStand, autoRotate = hum.AutoRotate }
+		hum.PlatformStand = true
+		hum.AutoRotate = false
+		mounted = { kind = kind, get = getCF }
+		root.Anchored = true
+		root.CFrame = getCF()
+	end
+	activeUnmount = unmount
 
 	-- Prop positions, arranged around the spawn so you see them on arrival and can
 	-- walk right up. Each is kept clear of carpet puffs so it reads cleanly.
@@ -355,7 +381,9 @@ local function buildLounge()
 		crescent[i] = newBall(folder, pivotPos, 2, Color3.fromRGB(246, 242, 230), Enum.Material.Neon, 0)
 	end
 
-	local seat = Instance.new("Seat")
+	-- Plain part (not a Seat): the rider is posed manually, and a Seat would
+	-- auto-sit anyone who brushes it and fight the manual pose.
+	local seat = Instance.new("Part")
 	seat.Anchored = true
 	seat.CanCollide = false
 	seat.CastShadow = false
@@ -382,11 +410,11 @@ local function buildLounge()
 	swingPrompt.Parent = swingAnchor
 
 	local swingAmp = 0
+	local swingRiderCF = CFrame.new()
 	local function updateSwing(t, dt)
-		-- Only swing while someone is actually sitting on it. Ease the amplitude
-		-- so it builds up when you hop on and settles hanging straight when you
-		-- leave. The rider is welded to the seat, so moving the seat carries them.
-		local target = (seat.Occupant ~= nil) and 1 or 0
+		-- Only swing while you're actually riding it. Ease the amplitude so it
+		-- builds up when you hop on and settles hanging straight when you get off.
+		local target = (mounted ~= nil and mounted.kind == "swing") and 1 or 0
 		swingAmp = swingAmp + (target - swingAmp) * math.clamp(dt * 2, 0, 1)
 		if swingAmp < 0.002 then swingAmp = 0 end
 		local angle = math.sin(t * swingSpeed) * swingMaxAngle * swingAmp
@@ -394,6 +422,8 @@ local function buildLounge()
 		local side = Vector3.new(0, 0, 1)
 		local seatMid = pivotPos + dir * ropeLength
 		seat.CFrame = CFrame.new(seatMid + Vector3.new(0, 1, 0)) * CFrame.Angles(0, 0, angle)
+		-- rider pose: sit on the crescent, lean with the swing, face the travel line
+		swingRiderCF = CFrame.new(seatMid + Vector3.new(0, 2.3, 0)) * CFrame.Angles(0, 0, angle) * CFrame.Angles(0, math.rad(90), 0)
 		for i, rope in ipairs({ leftRope, rightRope }) do
 			local off = (i == 1 and -halfWidth or halfWidth)
 			local top = pivotPos + side * off
@@ -412,30 +442,27 @@ local function buildLounge()
 	end
 	updateSwing(0, 0)
 
-	-- Cloud lounge chairs: chaise-lounges built from cloud balls, with a reclining
-	-- seat and a gentle floating bob. Two of them, side by side, in their own clearing.
+	-- Cloud lounge chairs: chaise-lounges built from cloud balls. You LIE FLAT on
+	-- your back on them (manual pose, not a Roblox Seat), and the pose follows the
+	-- chair's gentle float so you drift with the cloud. Two, in their own clearing.
 	local chairs = {}
+	-- Orientation that lays the avatar on its back: head along the chair's local +Z
+	-- (toward the raised backrest), face pointing up at the sky.
+	local lieLocalRot = CFrame.fromMatrix(Vector3.zero, Vector3.new(1, 0, 0), Vector3.new(0, 0, 1))
 	local function buildChair(basePos, faceYaw)
 		local parts = {}
 		local rot = CFrame.new(basePos + Vector3.new(0, 3, 0)) * CFrame.Angles(0, faceYaw, 0)
-		-- seat bed: 3 balls along local Z
+		local rec = { rot = rot, parts = parts, phase = math.random() * math.pi * 2, lieCF = rot }
+		-- seat bed: 3 balls along local Z (the length you lie along)
 		for _, dz in ipairs({ -3.2, 0, 3.2 }) do
 			parts[#parts + 1] = { ball = newBall(folder, Vector3.zero, 5.5, CLOUD_COLOR, Enum.Material.SmoothPlastic, 0), off = Vector3.new(0, 0, dz) }
 		end
 		-- side armrests
 		parts[#parts + 1] = { ball = newBall(folder, Vector3.zero, 2.6, CLOUD_COLOR, Enum.Material.SmoothPlastic, 0), off = Vector3.new(3, 1.4, 0) }
 		parts[#parts + 1] = { ball = newBall(folder, Vector3.zero, 2.6, CLOUD_COLOR, Enum.Material.SmoothPlastic, 0), off = Vector3.new(-3, 1.4, 0) }
-		-- raised reclined backrest at the head end
+		-- raised backrest / pillow at the head end (+Z)
 		parts[#parts + 1] = { ball = newBall(folder, Vector3.zero, 5, CLOUD_COLOR, Enum.Material.SmoothPlastic, 0), off = Vector3.new(0, 2.6, 5) }
 		parts[#parts + 1] = { ball = newBall(folder, Vector3.zero, 4.2, CLOUD_COLOR, Enum.Material.SmoothPlastic, 0), off = Vector3.new(0, 4.2, 6.4) }
-		local chairSeat = Instance.new("Seat")
-		chairSeat.Anchored = true
-		chairSeat.CanCollide = false
-		chairSeat.CastShadow = false
-		chairSeat.Size = Vector3.new(5, 1, 9)
-		chairSeat.Transparency = 1
-		chairSeat.Parent = folder
-		local seatOff = CFrame.new(0, 2.6, 1) * CFrame.Angles(math.rad(-28), 0, 0)
 		-- prompt on a stationary anchor at the chair base
 		local anchor = Instance.new("Part")
 		anchor.Anchored = true
@@ -453,23 +480,28 @@ local function buildLounge()
 		prompt.MaxActivationDistance = 16
 		prompt.Parent = anchor
 		table.insert(loungeConns, prompt.Triggered:Connect(function(plr)
-			if plr == LP then sitIn(chairSeat) end
+			if plr ~= LP then return end
+			if mounted and mounted.ref == rec then
+				unmount()
+			else
+				mountOn("chair", function() return rec.lieCF end)
+				if mounted then mounted.ref = rec end
+			end
 		end))
-		table.insert(chairs, { rot = rot, parts = parts, seat = chairSeat, seatOff = seatOff, phase = math.random() * math.pi * 2 })
+		table.insert(chairs, rec)
 	end
 	buildChair(chair1, math.rad(205))
 	buildChair(chair2, math.rad(205))
 
 	local function updateChairs(t)
 		for _, c in ipairs(chairs) do
-			-- Hold perfectly still while you're lying on it so the sit never
-			-- jitters; only drift with a gentle bob when the chair is empty.
-			local bob = (c.seat.Occupant ~= nil) and 0 or math.sin(t * 0.9 + c.phase) * 0.5
+			-- gentle floating bob; the lying pose tracks it so you bob with the cloud
+			local bob = math.sin(t * 0.9 + c.phase) * 0.5
 			local base = c.rot * CFrame.new(0, bob, 0)
 			for _, pr in ipairs(c.parts) do
 				pr.ball.CFrame = base * CFrame.new(pr.off)
 			end
-			c.seat.CFrame = base * c.seatOff
+			c.lieCF = base * CFrame.new(0, 2.8, 0) * lieLocalRot
 		end
 	end
 	updateChairs(0)
@@ -515,6 +547,21 @@ local function buildLounge()
 			local z = L.baseZ + math.cos(t * 0.4 + L.phase) * L.sway
 			p.CFrame = CFrame.new(x, y, z) * CFrame.Angles(t * L.spin, t * L.spin * 0.7, L.phase)
 		end
+		-- Drive the mounted avatar's pose every frame so it sits/lies in place and
+		-- moves with whatever it's on (the swing arc, the chair's float).
+		if mounted then
+			local root = ctx.features.getRoot()
+			if root then
+				root.CFrame = mounted.get()
+			else
+				unmount()
+			end
+		end
+	end))
+
+	-- Press jump (space on PC, the jump button on mobile) to get up from a mount.
+	table.insert(loungeConns, UserInputService.JumpRequest:Connect(function()
+		if mounted then unmount() end
 	end))
 
 	-- Leave: a small glowing cloud bubble you walk up to and tap (line-of-sight off
@@ -535,7 +582,12 @@ local function buildLounge()
 		end
 	end))
 	table.insert(loungeConns, swingPrompt.Triggered:Connect(function(plr)
-		if plr == LP then sitIn(seat) end
+		if plr ~= LP then return end
+		if mounted and mounted.kind == "swing" then
+			unmount()
+		else
+			mountOn("swing", function() return swingRiderCF end)
+		end
 	end))
 
 	-- Teleport player onto the cloud floor (clear flat spot at the center)
