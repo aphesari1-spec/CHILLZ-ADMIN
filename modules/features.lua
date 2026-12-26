@@ -310,36 +310,45 @@ local function buttonText(btn)
 	return ""
 end
 
--- Fires the button's click the way a tap would. Returns the method used, or nil.
+-- Fires the button's click the way a tap would, through both the click and the activated signals
+-- (Roblox CoreGui prompts connect their dismiss to one or the other). Returns the method, or nil.
 local function clickButton(btn)
+	local method = nil
 	if firesignal then
-		local ok = pcall(firesignal, btn.MouseButton1Click)
-		if ok then
-			return "firesignal"
-		end
+		pcall(firesignal, btn.MouseButton1Click)
+		pcall(firesignal, btn.Activated)
+		method = "firesignal"
 	end
 	if getconnections then
-		local fired = false
-		for _, conn in ipairs(getconnections(btn.MouseButton1Click)) do
-			pcall(function()
-				conn:Fire()
-			end)
-			fired = true
-		end
-		if fired then
-			return "getconnections"
+		for _, sig in ipairs({ btn.MouseButton1Click, btn.Activated }) do
+			local ok, conns = pcall(getconnections, sig)
+			if ok and conns then
+				for _, conn in ipairs(conns) do
+					pcall(function()
+						conn:Fire()
+					end)
+					method = method or "getconnections"
+				end
+			end
 		end
 	end
-	return nil
+	return method
 end
 
--- Presses every Ok button inside the box. Returns how many were found and how many were pressed.
+-- Safe dismiss labels: these close the teleport-failure dialog without leaving the game or kicking
+-- off another teleport (so no "Leave", "Rejoin", "Retry", "Reconnect").
+local DISMISS_TEXT = {
+	["ok"] = true, ["okay"] = true, ["close"] = true, ["cancel"] = true,
+	["no"] = true, ["dismiss"] = true, ["back"] = true, ["continue"] = true,
+}
+
+-- Presses every dismiss button inside the box. Returns how many were found and how many were pressed.
 local function pressOk(top)
 	local found, pressed, method = 0, 0, nil
 	for _, d in ipairs(top:GetDescendants()) do
 		if d:IsA("GuiButton") then
-			local t = buttonText(d)
-			if t == "Ok" or t == "OK" then
+			local t = string.lower((buttonText(d) or ""):gsub("%s+", ""))
+			if DISMISS_TEXT[t] then
 				found += 1
 				local m = clickButton(d)
 				if m then
@@ -459,14 +468,18 @@ local function reEnableControls()
 			touch.Enabled = true
 		end
 	end)
+	-- Backstop: a stuck GuiService.MenuIsOpen locks all input. Try to clear it directly (no-op on
+	-- clients without the setter; the real fix is dismissing the dialog above).
+	pcall(function()
+		game:GetService("GuiService"):SetMenuIsOpen(false)
+	end)
 end
 
 local function hidePromptGuis()
 	reEnableControls()
-	-- Always run while joining: these catch the input blockers that have no dismissable text box
-	-- (the "Modal" button and full-screen overlay frames such as promptOverlay / GameFull).
+	-- Clear any .Modal button (sinks all input). The teleport-failure dialog is dismissed below by
+	-- pressing its real button, never by hiding it (hiding strands GuiService.MenuIsOpen = true).
 	disableModals()
-	neutralizeOverlays()
 
 	local tops = {}
 	local roots = { CoreGui, LP:FindFirstChild("PlayerGui") }
@@ -494,18 +507,13 @@ local function hidePromptGuis()
 	end
 	ctx.notify(
 		"Teleport box",
-		string.format("Ok buttons found: %d · pressed: %d%s", totalFound, totalPressed, method and (" (" .. method .. ")") or ""),
+		string.format("Dismiss buttons found: %d · pressed: %d%s", totalFound, totalPressed, method and (" (" .. method .. ")") or ""),
 		3
 	)
 
-	-- Give Roblox a moment to handle the press before the container is turned off
-	task.wait(0.25)
-	for top in pairs(tops) do
-		pcall(function()
-			top.Enabled = false
-		end)
-		hiddenGuis[top] = true
-	end
+	-- Do NOT disable the dialog's ScreenGui: hiding it strands GuiService.MenuIsOpen = true, which
+	-- locks movement and taps. Pressing its real dismiss button lets Roblox close it and clear the
+	-- menu state itself. scanBlockers reports what is left.
 	scanBlockers()
 end
 
