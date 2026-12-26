@@ -923,6 +923,7 @@ local TARGET_PART_ROWS = {
 }
 local selectedAttachLimbs = {}
 local selectedTargetPart = nil
+local attachedPlayer = nil
 
 local function renderAttach(items)
 	local R = ctx.reanim
@@ -962,6 +963,13 @@ local function renderAttach(items)
 		local lid = limb.id
 		b.MouseButton1Click:Connect(function()
 			selectedAttachLimbs[lid] = not selectedAttachLimbs[lid]
+			if R and R.trick_attach and attachedPlayer and attachedPlayer.Parent then
+				if selectedAttachLimbs[lid] then
+					R.trick_attach(lid, attachedPlayer, selectedTargetPart)
+				else
+					R.trick_attach(lid, nil)
+				end
+			end
 			rebuild()
 		end)
 	end
@@ -1004,14 +1012,26 @@ local function renderAttach(items)
 				else
 					selectedTargetPart = pid
 				end
+				if R and R.trick_attach and attachedPlayer and attachedPlayer.Parent then
+					for lid, sel in pairs(selectedAttachLimbs) do
+						if sel then
+							R.trick_attach(lid, attachedPlayer, selectedTargetPart)
+						end
+					end
+				end
 				rebuild()
 			end)
 		end
 	end
 
-	local searchCard = card(80)
+	local attachedName = attachedPlayer and attachedPlayer.Parent and attachedPlayer.DisplayName
+	local searchCard = card(attachedName and 94 or 80)
 	label(searchCard, { Position = UDim2.fromOffset(12, 8), Size = UDim2.new(1, -20, 0, 16), Text = "Attach to", Font = Enum.Font.GothamBold, TextColor3 = WHITE, TextSize = 13 })
-	label(searchCard, { Position = UDim2.fromOffset(12, 26), Size = UDim2.new(1, -20, 0, 14), Text = "Type a username or display name", TextSize = 10 })
+	if attachedName then
+		label(searchCard, { Position = UDim2.fromOffset(12, 26), Size = UDim2.new(1, -20, 0, 14), Text = "Locked to: " .. attachedName .. "  (change limbs/parts live)", TextSize = 10, TextColor3 = Color3.fromRGB(80, 220, 80) })
+	else
+		label(searchCard, { Position = UDim2.fromOffset(12, 26), Size = UDim2.new(1, -20, 0, 14), Text = "Type a username or display name", TextSize = 10 })
+	end
 
 	local searchRow = Instance.new("Frame")
 	searchRow.Position = UDim2.fromOffset(10, 44)
@@ -1060,24 +1080,14 @@ local function renderAttach(items)
 
 	local function doAttach()
 		local query = searchBox.Text
-		local anySelected = false
-		for _, v in pairs(selectedAttachLimbs) do if v then anySelected = true; break end end
-		if not anySelected then
-			local sl = label(statusFrame, { Size = UDim2.new(1, 0, 0, 14), Text = "Select at least one limb first", TextSize = 10 })
-			sl.TextColor3 = Color3.fromRGB(255, 100, 100)
-			return
-		end
 		if not R or not R.trick_attach then
 			local sl = label(statusFrame, { Size = UDim2.new(1, 0, 0, 14), Text = "Reanimate not loaded", TextSize = 10 })
 			sl.TextColor3 = Color3.fromRGB(255, 100, 100)
 			return
 		end
 		if query == "" then
-			for lid, sel in pairs(selectedAttachLimbs) do
-				if sel then R.trick_attach(lid, nil) end
-			end
-			selectedAttachLimbs = {}
-			rebuild()
+			local sl = label(statusFrame, { Size = UDim2.new(1, 0, 0, 14), Text = "Type a player name first", TextSize = 10 })
+			sl.TextColor3 = Color3.fromRGB(255, 100, 100)
 			return
 		end
 		local Players = game:GetService("Players")
@@ -1094,6 +1104,7 @@ local function renderAttach(items)
 			sl.TextColor3 = Color3.fromRGB(255, 100, 100)
 			return
 		end
+		attachedPlayer = foundPlayer
 		local errs = {}
 		for lid, sel in pairs(selectedAttachLimbs) do
 			if sel then
@@ -1105,7 +1116,6 @@ local function renderAttach(items)
 			local sl = label(statusFrame, { Size = UDim2.new(1, 0, 0, 14), Text = table.concat(errs, "; "), TextSize = 10 })
 			sl.TextColor3 = Color3.fromRGB(255, 100, 100)
 		end
-		selectedAttachLimbs = {}
 		rebuild()
 	end
 
@@ -1130,6 +1140,8 @@ local function renderAttach(items)
 			end
 		end
 		selectedAttachLimbs = {}
+		attachedPlayer = nil
+		selectedTargetPart = nil
 		rebuild()
 	end)
 end
