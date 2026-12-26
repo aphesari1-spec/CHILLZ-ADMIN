@@ -909,42 +909,40 @@ local function renderLive()
 	end)
 end
 
--- Attach to player: pick limbs with pill buttons, then type a player name
+-- Attach to player: pick limbs, pick target body part, then type a player name
 local ATTACH_LIMBS = {
 	{ id = "leftArm", label = "L Arm" },
 	{ id = "rightArm", label = "R Arm" },
 	{ id = "leftLeg", label = "L Leg" },
 	{ id = "rightLeg", label = "R Leg" },
 }
+local TARGET_PARTS_R15 = {
+	{ id = "Head", label = "Head" },
+	{ id = "UpperTorso", label = "Upper Torso" },
+	{ id = "LowerTorso", label = "Lower Torso" },
+	{ id = "LeftUpperArm", label = "L Upper Arm" },
+	{ id = "LeftLowerArm", label = "L Lower Arm" },
+	{ id = "LeftHand", label = "L Hand" },
+	{ id = "RightUpperArm", label = "R Upper Arm" },
+	{ id = "RightLowerArm", label = "R Lower Arm" },
+	{ id = "RightHand", label = "R Hand" },
+	{ id = "LeftUpperLeg", label = "L Upper Leg" },
+	{ id = "LeftLowerLeg", label = "L Lower Leg" },
+	{ id = "LeftFoot", label = "L Foot" },
+	{ id = "RightUpperLeg", label = "R Upper Leg" },
+	{ id = "RightLowerLeg", label = "R Lower Leg" },
+	{ id = "RightFoot", label = "R Foot" },
+}
 local selectedAttachLimbs = {}
+local selectedTargetPart = nil
 
 local function renderAttach(items)
-	local buckets = {}
-	local current = nil
-	for _, def in ipairs(items) do
-		if def.type == "section" then current = def.name end
-		if current then
-			buckets[current] = buckets[current] or {}
-			table.insert(buckets[current], def)
-		end
-	end
-	local attachItems = buckets["Attach a limb to a player"] or {}
-	local attachByLimb = {}
-	for _, def in ipairs(attachItems) do
-		if def.type == "choice" then
-			for _, limb in ipairs(ATTACH_LIMBS) do
-				if string.find(def.keywords or "", limb.id, 1, true) then
-					attachByLimb[limb.id] = def
-				end
-			end
-		end
-	end
-
+	local R = ctx.reanim
 	header("Attach to player")
 
 	local limbCard = card(80)
-	label(limbCard, { Position = UDim2.fromOffset(12, 8), Size = UDim2.new(1, -20, 0, 16), Text = "Pick limbs", Font = Enum.Font.GothamBold, TextColor3 = WHITE, TextSize = 13 })
-	label(limbCard, { Position = UDim2.fromOffset(12, 26), Size = UDim2.new(1, -20, 0, 14), Text = "Select one or more limbs to attach", TextSize = 10 })
+	label(limbCard, { Position = UDim2.fromOffset(12, 8), Size = UDim2.new(1, -20, 0, 16), Text = "Your limbs", Font = Enum.Font.GothamBold, TextColor3 = WHITE, TextSize = 13 })
+	label(limbCard, { Position = UDim2.fromOffset(12, 26), Size = UDim2.new(1, -20, 0, 14), Text = "Select which of your limbs to attach", TextSize = 10 })
 
 	local limbRow = Instance.new("Frame")
 	limbRow.Position = UDim2.fromOffset(10, 44)
@@ -960,7 +958,7 @@ local function renderAttach(items)
 
 	for i, limb in ipairs(ATTACH_LIMBS) do
 		local selected = selectedAttachLimbs[limb.id] == true
-		local attached = attachByLimb[limb.id] and resolve(attachByLimb[limb.id].get) ~= "None"
+		local attached = R and R.trick_attached and R.trick_attached(limb.id)
 		local color = selected and ACCENT or (attached and Color3.fromRGB(80, 180, 80) or OFF)
 		local b = Instance.new("TextButton")
 		b.Size = UDim2.new(1 / #ATTACH_LIMBS, -6, 1, 0)
@@ -976,6 +974,52 @@ local function renderAttach(items)
 		local lid = limb.id
 		ctx.bind(b.Activated, function()
 			selectedAttachLimbs[lid] = not selectedAttachLimbs[lid]
+			rebuild()
+		end)
+	end
+
+	local targetCard = card(100)
+	label(targetCard, { Position = UDim2.fromOffset(12, 8), Size = UDim2.new(1, -20, 0, 16), Text = "Their body part", Font = Enum.Font.GothamBold, TextColor3 = WHITE, TextSize = 13 })
+	label(targetCard, { Position = UDim2.fromOffset(12, 26), Size = UDim2.new(1, -20, 0, 14), Text = "Which part on the other player to grab (default: torso)", TextSize = 10 })
+
+	local targetScroll = Instance.new("ScrollingFrame")
+	targetScroll.Position = UDim2.fromOffset(10, 44)
+	targetScroll.Size = UDim2.new(1, -20, 0, 50)
+	targetScroll.BackgroundTransparency = 1
+	targetScroll.BorderSizePixel = 0
+	targetScroll.ScrollBarThickness = 0
+	targetScroll.AutomaticCanvasSize = Enum.AutomaticSize.X
+	targetScroll.CanvasSize = UDim2.new(0, 0, 0, 0)
+	targetScroll.ScrollingDirection = Enum.ScrollingDirection.X
+	targetScroll.Parent = targetCard
+
+	local targetLayout = Instance.new("UIListLayout")
+	targetLayout.FillDirection = Enum.FillDirection.Horizontal
+	targetLayout.Padding = UDim.new(0, 5)
+	targetLayout.SortOrder = Enum.SortOrder.LayoutOrder
+	targetLayout.Wrapping = Enum.UIFlexWrap.Wrap
+	targetLayout.Parent = targetScroll
+
+	for i, part in ipairs(TARGET_PARTS_R15) do
+		local selected = selectedTargetPart == part.id
+		local b = Instance.new("TextButton")
+		b.Size = UDim2.fromOffset(math.max(#part.label * 7 + 16, 50), 22)
+		b.BackgroundColor3 = selected and ACCENT or OFF
+		b.AutoButtonColor = true
+		b.Font = Enum.Font.Gotham
+		b.Text = part.label
+		b.TextColor3 = WHITE
+		b.TextSize = 10
+		b.LayoutOrder = i
+		b.Parent = targetScroll
+		corner(b, 6)
+		local pid = part.id
+		ctx.bind(b.Activated, function()
+			if selectedTargetPart == pid then
+				selectedTargetPart = nil
+			else
+				selectedTargetPart = pid
+			end
 			rebuild()
 		end)
 	end
@@ -1038,11 +1082,14 @@ local function renderAttach(items)
 			sl.TextColor3 = Color3.fromRGB(255, 100, 100)
 			return
 		end
+		if not R or not R.trick_attach then
+			local sl = label(statusFrame, { Size = UDim2.new(1, 0, 0, 14), Text = "Reanimate not loaded", TextSize = 10 })
+			sl.TextColor3 = Color3.fromRGB(255, 100, 100)
+			return
+		end
 		if query == "" then
 			for lid, sel in pairs(selectedAttachLimbs) do
-				if sel and attachByLimb[lid] then
-					attachByLimb[lid].set("None")
-				end
+				if sel then R.trick_attach(lid, nil) end
 			end
 			selectedAttachLimbs = {}
 			rebuild()
@@ -1050,22 +1097,28 @@ local function renderAttach(items)
 		end
 		local Players = game:GetService("Players")
 		local q = string.lower(query)
-		local foundName = nil
+		local foundPlayer = nil
 		for _, plr in ipairs(Players:GetPlayers()) do
 			if string.find(string.lower(plr.Name), q, 1, true) or string.find(string.lower(plr.DisplayName), q, 1, true) then
-				foundName = plr.DisplayName
+				foundPlayer = plr
 				break
 			end
 		end
-		if not foundName then
+		if not foundPlayer then
 			local sl = label(statusFrame, { Size = UDim2.new(1, 0, 0, 14), Text = "No player found matching \"" .. query .. "\"", TextSize = 10 })
 			sl.TextColor3 = Color3.fromRGB(255, 100, 100)
 			return
 		end
+		local errs = {}
 		for lid, sel in pairs(selectedAttachLimbs) do
-			if sel and attachByLimb[lid] then
-				attachByLimb[lid].set(foundName)
+			if sel then
+				local ok, err = R.trick_attach(lid, foundPlayer, selectedTargetPart)
+				if not ok and err then table.insert(errs, lid .. ": " .. err) end
 			end
+		end
+		if #errs > 0 then
+			local sl = label(statusFrame, { Size = UDim2.new(1, 0, 0, 14), Text = table.concat(errs, "; "), TextSize = 10 })
+			sl.TextColor3 = Color3.fromRGB(255, 100, 100)
 		end
 		selectedAttachLimbs = {}
 		rebuild()
@@ -1086,8 +1139,10 @@ local function renderAttach(items)
 	detachBtn.Parent = body
 	corner(detachBtn, 7)
 	ctx.bind(detachBtn.Activated, function()
-		for _, limb in ipairs(ATTACH_LIMBS) do
-			if attachByLimb[limb.id] then attachByLimb[limb.id].set("None") end
+		if R and R.trick_attach then
+			for _, limb in ipairs(ATTACH_LIMBS) do
+				R.trick_attach(limb.id, nil)
+			end
 		end
 		selectedAttachLimbs = {}
 		rebuild()

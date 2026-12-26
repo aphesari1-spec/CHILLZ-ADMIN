@@ -532,9 +532,13 @@ local findMotor = env.findMotorByPart1
         end
     end
 
-    function T.grip(plr)
+    function T.grip(plr, targetName)
         local ch = plr and plr.Character
         if not ch then return nil end
+        if targetName and targetName ~= "" then
+            local p = ch:FindFirstChild(targetName)
+            if p and p:IsA("BasePart") then return p end
+        end
         local p = ch:FindFirstChild("UpperTorso") or ch:FindFirstChild("Torso") or ch:FindFirstChild("HumanoidRootPart")
         if p and p:IsA("BasePart") then return p end
         return nil
@@ -549,18 +553,18 @@ local findMotor = env.findMotorByPart1
             T.release(e.key)
         end
     end
-    function T.attachSet(limb, plr)
+    function T.attachSet(limb, plr, targetPartName)
         if not GRIP[limb] then return false, "Pick an arm or a leg" end
         T.attachClear(limb)
         if plr == nil then return true end
         if typeof(plr) ~= "Instance" or not plr:IsA("Player") or not plr.Parent then return false, "That player left" end
         if plr == me() then return false, "Pick someone else" end
         if not API.is_reanimated() then return false, "Reanimate first" end
-        local tp = T.grip(plr)
+        local tp = T.grip(plr, targetPartName)
         if not tp then return false, plr.DisplayName .. " has no character right now" end
         local rc = realChar()
         if not rc then return false, "No character" end
-        local e = {player = plr, part = tp, key = "attach_" .. limb, limb = limb}
+        local e = {player = plr, part = tp, key = "attach_" .. limb, limb = limb, targetPartName = targetPartName}
         if not isR6(rc) and API.reach_set then
             local ok, err = API.reach_set(e.key, tp.CFrame:PointToWorldSpace(GRIP[limb]), tp)
             if ok then
@@ -603,7 +607,7 @@ local findMotor = env.findMotorByPart1
                 T.attachClear(limb)
                 continue
             end
-            local tp = T.grip(plr)
+            local tp = T.grip(plr, e.targetPartName)
             if tp ~= e.part then
                 e.part = tp
                 if tp and e.mode == "reach" then pcall(API.reach_set, e.key, tp.CFrame:PointToWorldSpace(GRIP[limb]), tp) end
@@ -1257,8 +1261,8 @@ local findMotor = env.findMotorByPart1
     API.trick_flying = function()
         return T.fly.on
     end
-    API.trick_attach = function(limb, plr)
-        return T.attachSet(limb, plr)
+    API.trick_attach = function(limb, plr, targetPartName)
+        return T.attachSet(limb, plr, targetPartName)
     end
     API.trick_attached = function(limb)
         local e = T.attach[limb]
