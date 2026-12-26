@@ -109,6 +109,293 @@ reg("clicktp", "Toggle click teleport", function()
 	ctx.notify("Click TP", on and "On" or "Off", 2)
 end)
 
+-- Lounge state
+local loungeFolder = nil
+local savedPos = nil
+local savedLighting = nil
+local loungeConns = {}
+
+local function destroyLounge()
+	for _, c in ipairs(loungeConns) do
+		if c and c.Connected then c:Disconnect() end
+	end
+	table.clear(loungeConns)
+	if loungeFolder and loungeFolder.Parent then
+		loungeFolder:Destroy()
+	end
+	loungeFolder = nil
+	if savedLighting then
+		local lighting = game:GetService("Lighting")
+		lighting.Ambient = savedLighting.ambient
+		lighting.OutdoorAmbient = savedLighting.outdoor
+		lighting.Brightness = savedLighting.brightness
+		lighting.ClockTime = savedLighting.clockTime
+		lighting.FogEnd = savedLighting.fogEnd
+		lighting.FogColor = savedLighting.fogColor
+		local atmo = lighting:FindFirstChildOfClass("Atmosphere")
+		if atmo and savedLighting.atmoDecay then
+			atmo.Decay = savedLighting.atmoDecay
+			atmo.Density = savedLighting.atmoDensity
+			atmo.Glare = savedLighting.atmoGlare
+			atmo.Haze = savedLighting.atmoHaze
+		end
+		savedLighting = nil
+	end
+	if savedPos then
+		local root = ctx.features.getRoot()
+		if root then
+			root.CFrame = savedPos
+		end
+		savedPos = nil
+	end
+end
+
+local function cloudPart(parent, pos, size, transparency)
+	local p = Instance.new("Part")
+	p.Shape = Enum.PartType.Ball
+	p.Anchored = true
+	p.CanCollide = true
+	p.Size = Vector3.new(size, size, size)
+	p.Position = pos
+	p.Material = Enum.Material.SmoothPlastic
+	p.Color = Color3.fromRGB(245, 242, 235)
+	p.Transparency = transparency or 0.15
+	p.TopSurface = Enum.SurfaceType.Smooth
+	p.BottomSurface = Enum.SurfaceType.Smooth
+	p.Parent = parent
+	return p
+end
+
+local function buildLounge()
+	if loungeFolder then
+		destroyLounge()
+		ctx.notify("Lounge", "Left the lounge", 2)
+		return
+	end
+
+	local root = ctx.features.getRoot()
+	if not root then ctx.notify("Lounge", "No character", 2); return end
+
+	savedPos = root.CFrame
+	local center = Vector3.new(root.Position.X, 2500, root.Position.Z)
+
+	local lighting = game:GetService("Lighting")
+	local atmo = lighting:FindFirstChildOfClass("Atmosphere")
+	savedLighting = {
+		ambient = lighting.Ambient,
+		outdoor = lighting.OutdoorAmbient,
+		brightness = lighting.Brightness,
+		clockTime = lighting.ClockTime,
+		fogEnd = lighting.FogEnd,
+		fogColor = lighting.FogColor,
+	}
+	if atmo then
+		savedLighting.atmoDecay = atmo.Decay
+		savedLighting.atmoDensity = atmo.Density
+		savedLighting.atmoGlare = atmo.Glare
+		savedLighting.atmoHaze = atmo.Haze
+	end
+
+	lighting.ClockTime = 1
+	lighting.Brightness = 0.3
+	lighting.Ambient = Color3.fromRGB(40, 30, 60)
+	lighting.OutdoorAmbient = Color3.fromRGB(50, 40, 80)
+	lighting.FogEnd = 800
+	lighting.FogColor = Color3.fromRGB(30, 20, 50)
+	if atmo then
+		atmo.Density = 0.4
+		atmo.Decay = Color3.fromRGB(60, 50, 90)
+		atmo.Glare = 0.1
+		atmo.Haze = 8
+	end
+
+	local folder = Instance.new("Folder")
+	folder.Name = "CHILLZ_Lounge"
+	folder.Parent = workspace
+	loungeFolder = folder
+
+	-- Cloud floor
+	local floorClouds = {
+		{0, 0, 0, 28}, {25, 2, 10, 22}, {-20, 1, 15, 24}, {30, -1, -15, 20},
+		{-30, 0, -10, 26}, {15, 1, -25, 18}, {-15, -1, 25, 20}, {40, 0, 5, 16},
+		{-40, 1, 0, 18}, {10, 0, 35, 22}, {-10, -1, -35, 20}, {35, 1, 25, 16},
+		{-35, 0, -25, 18}, {0, 1, -30, 20}, {0, -1, 30, 22}, {20, 0, -20, 16},
+		{-25, 1, -20, 14}, {45, 0, -10, 14}, {-45, -1, 10, 16}, {5, 0, -15, 24},
+		{50, 1, 0, 12}, {-50, 0, -5, 14}, {25, -1, 35, 14}, {-20, 0, -40, 12},
+	}
+	for _, d in ipairs(floorClouds) do
+		cloudPart(folder, center + Vector3.new(d[1], d[2] - 5, d[3]), d[4], 0.1)
+	end
+
+	-- Fog clouds (semi-transparent, scattered around)
+	for i = 1, 30 do
+		local angle = math.rad(i * 12)
+		local dist = 30 + math.random(10, 50)
+		local height = math.random(-8, 20)
+		local sz = math.random(8, 20)
+		cloudPart(folder, center + Vector3.new(math.cos(angle) * dist, height, math.sin(angle) * dist), sz, 0.4 + math.random() * 0.3)
+	end
+
+	-- Cloud arch
+	for i = 0, 14 do
+		local angle = math.rad(i * (180 / 14))
+		local ax = math.cos(angle) * 35
+		local ay = math.sin(angle) * 25 + 10
+		cloudPart(folder, center + Vector3.new(ax, ay, 0), 8 + math.random(0, 4), 0.05)
+	end
+
+	-- Moon
+	local moon = Instance.new("Part")
+	moon.Shape = Enum.PartType.Ball
+	moon.Anchored = true
+	moon.CanCollide = false
+	moon.Size = Vector3.new(14, 14, 14)
+	moon.Position = center + Vector3.new(0, 55, 0)
+	moon.Material = Enum.Material.Neon
+	moon.Color = Color3.fromRGB(255, 250, 230)
+	moon.Transparency = 0
+	moon.Parent = folder
+
+	-- Moon swing ropes
+	local seatPos = center + Vector3.new(0, 15, 0)
+	for _, xOff in ipairs({-3, 3}) do
+		local ropeTop = moon.Position + Vector3.new(xOff, -7, 0)
+		local ropeMid = (ropeTop + seatPos) / 2
+		local ropeLen = (ropeTop - seatPos).Magnitude
+		local rope = Instance.new("Part")
+		rope.Anchored = true
+		rope.CanCollide = false
+		rope.Size = Vector3.new(0.3, ropeLen, 0.3)
+		rope.CFrame = CFrame.new(ropeMid, ropeTop) * CFrame.Angles(math.rad(90), 0, 0)
+		rope.Material = Enum.Material.SmoothPlastic
+		rope.Color = Color3.fromRGB(220, 215, 200)
+		rope.Transparency = 0.1
+		rope.Parent = folder
+	end
+
+	-- Swing seat
+	local seat = Instance.new("Seat")
+	seat.Anchored = true
+	seat.Size = Vector3.new(4, 1, 2)
+	seat.Position = seatPos
+	seat.Material = Enum.Material.SmoothPlastic
+	seat.Color = Color3.fromRGB(240, 235, 220)
+	seat.Transparency = 0
+	seat.TopSurface = Enum.SurfaceType.Smooth
+	seat.BottomSurface = Enum.SurfaceType.Smooth
+	seat.Parent = folder
+	local swingPrompt = Instance.new("ProximityPrompt")
+	swingPrompt.ActionText = "Hop on"
+	swingPrompt.ObjectText = "Moon swing"
+	swingPrompt.HoldDuration = 0
+	swingPrompt.MaxActivationDistance = 12
+	swingPrompt.Parent = seat
+
+	-- Cloud lounger
+	local loungerPos = center + Vector3.new(25, -2, 15)
+	for _, off in ipairs({{0,0,0,10}, {8,0.5,0,8}, {-8,0.5,0,8}, {4,1,6,6}, {-4,1,-6,6}}) do
+		cloudPart(folder, loungerPos + Vector3.new(off[1], off[2], off[3]), off[4], 0.05)
+	end
+	local loungerSeat = Instance.new("Seat")
+	loungerSeat.Anchored = true
+	loungerSeat.Size = Vector3.new(6, 1, 6)
+	loungerSeat.Position = loungerPos + Vector3.new(0, 4, 0)
+	loungerSeat.Transparency = 1
+	loungerSeat.CanCollide = false
+	loungerSeat.Parent = folder
+	local loungerPrompt = Instance.new("ProximityPrompt")
+	loungerPrompt.ActionText = "Lie down"
+	loungerPrompt.ObjectText = "Cloud lounger"
+	loungerPrompt.HoldDuration = 0
+	loungerPrompt.MaxActivationDistance = 12
+	loungerPrompt.Parent = loungerSeat
+
+	-- Leave prompt (on a hidden part near center)
+	local leavePart = Instance.new("Part")
+	leavePart.Anchored = true
+	leavePart.CanCollide = false
+	leavePart.Transparency = 1
+	leavePart.Size = Vector3.new(4, 4, 4)
+	leavePart.Position = center + Vector3.new(0, 2, 0)
+	leavePart.Parent = folder
+	local leavePrompt = Instance.new("ProximityPrompt")
+	leavePrompt.ActionText = "Float back down"
+	leavePrompt.ObjectText = "Leave the lounge"
+	leavePrompt.HoldDuration = 0
+	leavePrompt.MaxActivationDistance = 80
+	leavePrompt.Parent = leavePart
+
+	-- Floating label
+	local label = Instance.new("Part")
+	label.Anchored = true
+	label.CanCollide = false
+	label.Transparency = 1
+	label.Size = Vector3.new(1, 1, 1)
+	label.Position = center + Vector3.new(0, 12, 0)
+	label.Parent = folder
+	local bg = Instance.new("BillboardGui")
+	bg.Size = UDim2.new(0, 120, 0, 36)
+	bg.StudsOffset = Vector3.new(0, 2, 0)
+	bg.AlwaysOnTop = true
+	bg.Parent = label
+	local tl = Instance.new("TextLabel")
+	tl.Size = UDim2.new(1, 0, 1, 0)
+	tl.BackgroundColor3 = Color3.fromRGB(220, 80, 140)
+	tl.TextColor3 = Color3.new(1, 1, 1)
+	tl.Text = "!lounge"
+	tl.TextScaled = true
+	tl.Font = Enum.Font.GothamBold
+	tl.Parent = bg
+	local corner = Instance.new("UICorner")
+	corner.CornerRadius = UDim.new(0.5, 0)
+	corner.Parent = tl
+
+	-- Floating particles (small golden cubes)
+	for i = 1, 20 do
+		local particle = Instance.new("Part")
+		particle.Anchored = true
+		particle.CanCollide = false
+		particle.Size = Vector3.new(1, 1, 1)
+		particle.Position = center + Vector3.new(math.random(-60, 60), math.random(5, 50), math.random(-60, 60))
+		particle.Material = Enum.Material.Neon
+		particle.Color = Color3.fromRGB(240, 210, 140)
+		particle.Transparency = 0.3
+		particle.Parent = folder
+	end
+
+	-- Connect prompts
+	table.insert(loungeConns, leavePrompt.Triggered:Connect(function(plr)
+		if plr == LP then
+			destroyLounge()
+			ctx.notify("Lounge", "Welcome back!", 2)
+		end
+	end))
+
+	table.insert(loungeConns, swingPrompt.Triggered:Connect(function(plr)
+		if plr == LP then
+			seat:Sit(ctx.features.getHumanoid())
+		end
+	end))
+
+	table.insert(loungeConns, loungerPrompt.Triggered:Connect(function(plr)
+		if plr == LP then
+			loungerSeat:Sit(ctx.features.getHumanoid())
+		end
+	end))
+
+	-- Teleport player to lounge
+	root.CFrame = CFrame.new(center + Vector3.new(0, 5, 0))
+	ctx.notify("Lounge", "Welcome to Cloud Nine! Type !lounge again to leave.", 4)
+end
+
+ctx.onCleanup(function()
+	if loungeFolder then destroyLounge() end
+end)
+
+reg("lounge", "Toggle the cloud lounge", function()
+	buildLounge()
+end)
+
 reg("cmds", "Show all commands", function()
 	local lines = {}
 	for name, cmd in pairs(COMMANDS) do
