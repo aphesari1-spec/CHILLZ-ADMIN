@@ -916,22 +916,10 @@ local ATTACH_LIMBS = {
 	{ id = "leftLeg", label = "L Leg" },
 	{ id = "rightLeg", label = "R Leg" },
 }
-local TARGET_PARTS_R15 = {
-	{ id = "Head", label = "Head" },
-	{ id = "UpperTorso", label = "Upper Torso" },
-	{ id = "LowerTorso", label = "Lower Torso" },
-	{ id = "LeftUpperArm", label = "L Upper Arm" },
-	{ id = "LeftLowerArm", label = "L Lower Arm" },
-	{ id = "LeftHand", label = "L Hand" },
-	{ id = "RightUpperArm", label = "R Upper Arm" },
-	{ id = "RightLowerArm", label = "R Lower Arm" },
-	{ id = "RightHand", label = "R Hand" },
-	{ id = "LeftUpperLeg", label = "L Upper Leg" },
-	{ id = "LeftLowerLeg", label = "L Lower Leg" },
-	{ id = "LeftFoot", label = "L Foot" },
-	{ id = "RightUpperLeg", label = "R Upper Leg" },
-	{ id = "RightLowerLeg", label = "R Lower Leg" },
-	{ id = "RightFoot", label = "R Foot" },
+local TARGET_PART_ROWS = {
+	{ { id = "Head", label = "Head" }, { id = "UpperTorso", label = "Torso" }, { id = "LowerTorso", label = "Hips" } },
+	{ { id = "LeftUpperArm", label = "L Arm" }, { id = "LeftHand", label = "L Hand" }, { id = "RightUpperArm", label = "R Arm" }, { id = "RightHand", label = "R Hand" } },
+	{ { id = "LeftUpperLeg", label = "L Leg" }, { id = "LeftFoot", label = "L Foot" }, { id = "RightUpperLeg", label = "R Leg" }, { id = "RightFoot", label = "R Foot" } },
 }
 local selectedAttachLimbs = {}
 local selectedTargetPart = nil
@@ -972,56 +960,53 @@ local function renderAttach(items)
 		b.Parent = limbRow
 		corner(b, 8)
 		local lid = limb.id
-		ctx.bind(b.Activated, function()
+		b.MouseButton1Click:Connect(function()
 			selectedAttachLimbs[lid] = not selectedAttachLimbs[lid]
 			rebuild()
 		end)
 	end
 
-	local targetCard = card(100)
+	local rowHeight = #TARGET_PART_ROWS * 28
+	local targetCard = card(44 + rowHeight)
 	label(targetCard, { Position = UDim2.fromOffset(12, 8), Size = UDim2.new(1, -20, 0, 16), Text = "Their body part", Font = Enum.Font.GothamBold, TextColor3 = WHITE, TextSize = 13 })
-	label(targetCard, { Position = UDim2.fromOffset(12, 26), Size = UDim2.new(1, -20, 0, 14), Text = "Which part on the other player to grab (default: torso)", TextSize = 10 })
+	label(targetCard, { Position = UDim2.fromOffset(12, 26), Size = UDim2.new(1, -20, 0, 14), Text = "Which part on the other player (default: torso)", TextSize = 10 })
 
-	local targetScroll = Instance.new("ScrollingFrame")
-	targetScroll.Position = UDim2.fromOffset(10, 44)
-	targetScroll.Size = UDim2.new(1, -20, 0, 50)
-	targetScroll.BackgroundTransparency = 1
-	targetScroll.BorderSizePixel = 0
-	targetScroll.ScrollBarThickness = 0
-	targetScroll.AutomaticCanvasSize = Enum.AutomaticSize.X
-	targetScroll.CanvasSize = UDim2.new(0, 0, 0, 0)
-	targetScroll.ScrollingDirection = Enum.ScrollingDirection.X
-	targetScroll.Parent = targetCard
+	for ri, row in ipairs(TARGET_PART_ROWS) do
+		local rowFrame = Instance.new("Frame")
+		rowFrame.Position = UDim2.fromOffset(10, 40 + (ri - 1) * 28)
+		rowFrame.Size = UDim2.new(1, -20, 0, 24)
+		rowFrame.BackgroundTransparency = 1
+		rowFrame.Parent = targetCard
 
-	local targetLayout = Instance.new("UIListLayout")
-	targetLayout.FillDirection = Enum.FillDirection.Horizontal
-	targetLayout.Padding = UDim.new(0, 5)
-	targetLayout.SortOrder = Enum.SortOrder.LayoutOrder
-	targetLayout.Wrapping = Enum.UIFlexWrap.Wrap
-	targetLayout.Parent = targetScroll
+		local rl = Instance.new("UIListLayout")
+		rl.FillDirection = Enum.FillDirection.Horizontal
+		rl.Padding = UDim.new(0, 5)
+		rl.SortOrder = Enum.SortOrder.LayoutOrder
+		rl.Parent = rowFrame
 
-	for i, part in ipairs(TARGET_PARTS_R15) do
-		local selected = selectedTargetPart == part.id
-		local b = Instance.new("TextButton")
-		b.Size = UDim2.fromOffset(math.max(#part.label * 7 + 16, 50), 22)
-		b.BackgroundColor3 = selected and ACCENT or OFF
-		b.AutoButtonColor = true
-		b.Font = Enum.Font.Gotham
-		b.Text = part.label
-		b.TextColor3 = WHITE
-		b.TextSize = 10
-		b.LayoutOrder = i
-		b.Parent = targetScroll
-		corner(b, 6)
-		local pid = part.id
-		ctx.bind(b.Activated, function()
-			if selectedTargetPart == pid then
-				selectedTargetPart = nil
-			else
-				selectedTargetPart = pid
-			end
-			rebuild()
-		end)
+		for ci, part in ipairs(row) do
+			local selected = selectedTargetPart == part.id
+			local b = Instance.new("TextButton")
+			b.Size = UDim2.new(1 / #row, -5, 1, 0)
+			b.BackgroundColor3 = selected and ACCENT or OFF
+			b.AutoButtonColor = true
+			b.Font = Enum.Font.Gotham
+			b.Text = part.label
+			b.TextColor3 = WHITE
+			b.TextSize = 10
+			b.LayoutOrder = ci
+			b.Parent = rowFrame
+			corner(b, 6)
+			local pid = part.id
+			b.MouseButton1Click:Connect(function()
+				if selectedTargetPart == pid then
+					selectedTargetPart = nil
+				else
+					selectedTargetPart = pid
+				end
+				rebuild()
+			end)
+		end
 	end
 
 	local searchCard = card(80)
