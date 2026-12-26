@@ -7,6 +7,7 @@ assert(type(ctx) == "table", "modules/reanim_panel.lua expected context table")
 local UIS = ctx.services.UserInputService
 local RunService = ctx.services.RunService
 local TweenService = ctx.services.TweenService or game:GetService("TweenService")
+local HttpService = ctx.services.HttpService or game:GetService("HttpService")
 local LP = ctx.LP
 
 -- Colors come from the main UI's theme so this window matches the rest of the app.
@@ -35,12 +36,104 @@ local DEFAULT_REACH_RANGE = 400
 local INFINITE_REACH_RANGE = 1000000
 local FALLBACK_REACH = 40
 
--- Emote registry. Each entry: { id, title, caption, file } where file is relative to the repo root.
+-- Emote registry. Each entry: { id, title, caption, file, custom, userAdded, localPath } where file is relative to the repo root.
 local EMOTES = {
 	{ id = "october_who_decided_that", title = "October who decided that", caption = "made by October", file = "emotes/WhoDecidedThat.lua", custom = true },
 	{ id = "jewls_emote", title = "Jewls emote", caption = "made by jewl", file = "emotes/JewlsEmote.lua", custom = true },
 }
 local playingEmote = nil -- id of the currently playing emote, or nil
+
+local USER_EMOTE_FOLDER = "CHILLZ/emotes"
+local USER_EMOTE_INDEX = "CHILLZ/emotes/index.json"
+
+local function ensureEmoteFolder()
+	pcall(function()
+		if not isfolder("CHILLZ") then makefolder("CHILLZ") end
+		if not isfolder(USER_EMOTE_FOLDER) then makefolder(USER_EMOTE_FOLDER) end
+	end)
+end
+
+local function loadUserEmoteIndex()
+	local ok, raw = pcall(readfile, USER_EMOTE_INDEX)
+	if ok and raw and raw ~= "" then
+		local ok2, data = pcall(function() return HttpService:JSONDecode(raw) end)
+		if ok2 and type(data) == "table" then return data end
+	end
+	return {}
+end
+
+local function saveUserEmoteIndex(index)
+	pcall(function()
+		ensureEmoteFolder()
+		writefile(USER_EMOTE_INDEX, HttpService:JSONEncode(index))
+	end)
+end
+
+local function loadUserEmotes()
+	ensureEmoteFolder()
+	local index = loadUserEmoteIndex()
+	for _, entry in ipairs(index) do
+		if type(entry) == "table" and entry.id and entry.title and entry.localPath then
+			local exists = false
+			for _, e in ipairs(EMOTES) do
+				if e.id == entry.id then exists = true; break end
+			end
+			if not exists then
+				local ok = pcall(function() return isfile(entry.localPath) end)
+				if ok then
+					table.insert(EMOTES, {
+						id = entry.id,
+						title = entry.title,
+						caption = entry.caption or "User emote",
+						localPath = entry.localPath,
+						custom = true,
+						userAdded = true,
+					})
+				end
+			end
+		end
+	end
+end
+
+local function addUserEmote(name, source)
+	ensureEmoteFolder()
+	local safeName = string.gsub(name, "[^%w_ %-]", "")
+	if safeName == "" then safeName = "emote_" .. tostring(os.time()) end
+	local id = "user_" .. string.lower(string.gsub(safeName, " ", "_")) .. "_" .. tostring(os.time())
+	local path = USER_EMOTE_FOLDER .. "/" .. safeName .. ".lua"
+	pcall(function() writefile(path, source) end)
+	local ok = pcall(function() return isfile(path) end)
+	if not ok then return nil, "Failed to save emote file" end
+	local entry = {
+		id = id,
+		title = safeName,
+		caption = "User emote",
+		localPath = path,
+		custom = true,
+		userAdded = true,
+	}
+	table.insert(EMOTES, entry)
+	local index = loadUserEmoteIndex()
+	table.insert(index, { id = id, title = safeName, caption = "User emote", localPath = path })
+	saveUserEmoteIndex(index)
+	return entry
+end
+
+local function removeUserEmote(emoteId)
+	for i = #EMOTES, 1, -1 do
+		if EMOTES[i].id == emoteId and EMOTES[i].userAdded then
+			local path = EMOTES[i].localPath
+			table.remove(EMOTES, i)
+			pcall(function() if isfile(path) then delfile(path) end end)
+			break
+		end
+	end
+	local index = loadUserEmoteIndex()
+	for i = #index, 1, -1 do
+		if index[i].id == emoteId then table.remove(index, i) end
+	end
+	saveUserEmoteIndex(index)
+end
 
 local live = false
 local minimized = false
@@ -915,7 +1008,33 @@ local function playEmote(emote)
 	end
 	playingEmote = emote.id
 	rebuild()
-	local err = R.play_animation(EMOTE_BASE_URL .. emote.file, emoteSpeed)
+	local err
+	if emote.localPath then
+		local ok, src = pcall(readfile, emote.localPath)
+		if not ok or not src or src == "" then
+			playingEmote = nil
+			ctx.notify("Emotes", "Could not read emote file", 4)
+			rebuild()
+			return
+		end
+		local ok2, fn = pcall(loadstring, src)
+		if not ok2 or not fn then
+			playingEmote = nil
+			ctx.notify("Emotes", "Invalid emote file", 4)
+			rebuild()
+			return
+		end
+		local ok3, data = pcall(fn)
+		if not ok3 or type(data) ~= "table" then
+			playingEmote = nil
+			ctx.notify("Emotes", "Emote file did not return a table", 4)
+			rebuild()
+			return
+		end
+		err = R.play_keyframes(data, emote.title, emoteSpeed)
+	else
+		err = R.play_animation(EMOTE_BASE_URL .. emote.file, emoteSpeed)
+	end
 	if err then
 		playingEmote = nil
 		ctx.notify("Emotes", tostring(err), 4)
@@ -983,6 +1102,7 @@ local function renderEmoteRow(emote)
 	ctx.bind(play.Activated, function()
 		playEmote(emote)
 	end)
+	return row
 end
 
 local function renderEmotes()
@@ -1194,6 +1314,109 @@ local function renderEmotes()
 		if emoteUpdateConn then emoteUpdateConn:Disconnect(); emoteUpdateConn = nil end
 	end
 
+	if emoteFilter == "custom" then
+		local importRow = card(44)
+		local importBtn = Instance.new("TextButton")
+		importBtn.BackgroundColor3 = ACCENT
+		importBtn.Size = UDim2.new(1, -28, 0, 32)
+		importBtn.Position = UDim2.new(0, 14, 0, 6)
+		importBtn.Font = Enum.Font.GothamBold
+		importBtn.Text = "+ Import Emote"
+		importBtn.TextColor3 = WHITE
+		importBtn.TextSize = 13
+		importBtn.AutoButtonColor = true
+		importBtn.Parent = importRow
+		corner(importBtn, 8)
+
+		local importing = false
+		ctx.bind(importBtn.Activated, function()
+			if importing then return end
+			importing = true
+			importBtn.Text = "Paste URL or file path..."
+
+			local inputBox = Instance.new("TextBox")
+			inputBox.PlaceholderText = "Paste URL or file path, then press Enter"
+			inputBox.Text = ""
+			inputBox.Size = UDim2.new(1, -28, 0, 32)
+			inputBox.Position = UDim2.new(0, 14, 0, 6)
+			inputBox.BackgroundColor3 = Color3.fromRGB(35, 35, 45)
+			inputBox.Font = Enum.Font.Gotham
+			inputBox.TextColor3 = WHITE
+			inputBox.TextSize = 12
+			inputBox.ClearTextOnFocus = false
+			inputBox.Parent = importRow
+			corner(inputBox, 8)
+			local pad = Instance.new("UIPadding")
+			pad.PaddingLeft = UDim.new(0, 8)
+			pad.PaddingRight = UDim.new(0, 8)
+			pad.Parent = inputBox
+			importBtn.Visible = false
+
+			inputBox.FocusLost:Connect(function(enterPressed)
+				local input = inputBox.Text
+				inputBox:Destroy()
+				importBtn.Visible = true
+				importing = false
+
+				if not enterPressed or input == "" then
+					importBtn.Text = "+ Import Emote"
+					return
+				end
+
+				importBtn.Text = "Loading..."
+				local source = nil
+				local name = nil
+
+				local isUrl = string.match(input, "^https?://")
+				if isUrl then
+					local ok, src = pcall(function() return game:HttpGet(input) end)
+					if ok and src and src ~= "" then
+						source = src
+						name = string.match(input, "/([^/]+)%.lua") or string.match(input, "/([^/]+)$") or "imported"
+					else
+						ctx.notify("Emotes", "Failed to download from URL", 4)
+						importBtn.Text = "+ Import Emote"
+						return
+					end
+				else
+					local ok, src = pcall(readfile, input)
+					if ok and src and src ~= "" then
+						source = src
+						name = string.match(input, "([^/\\]+)%.lua") or string.match(input, "([^/\\]+)$") or "imported"
+					else
+						ctx.notify("Emotes", "Could not read file: " .. input, 4)
+						importBtn.Text = "+ Import Emote"
+						return
+					end
+				end
+
+				local ok, fn = pcall(loadstring, source)
+				if not ok or not fn then
+					ctx.notify("Emotes", "File is not valid Lua", 4)
+					importBtn.Text = "+ Import Emote"
+					return
+				end
+				local ok2, data = pcall(fn)
+				if not ok2 or type(data) ~= "table" then
+					ctx.notify("Emotes", "File did not return a keyframe table", 4)
+					importBtn.Text = "+ Import Emote"
+					return
+				end
+
+				local entry = addUserEmote(name, source)
+				if entry then
+					ctx.notify("Emotes", "Added: " .. entry.title, 3)
+				else
+					ctx.notify("Emotes", "Failed to save emote", 4)
+				end
+				importBtn.Text = "+ Import Emote"
+				rebuild()
+			end)
+
+			inputBox:CaptureFocus()
+		end)
+	end
+
 	if #EMOTES == 0 then
 		label(body, { Size = UDim2.new(1, 0, 0, 0), AutomaticSize = Enum.AutomaticSize.Y, Text = "No emotes added yet." })
 		return
@@ -1202,7 +1425,25 @@ local function renderEmotes()
 	for _, emote in ipairs(EMOTES) do
 		if emoteMatches(emote) then
 			shown += 1
-			renderEmoteRow(emote)
+			local row = renderEmoteRow(emote)
+
+			if emote.userAdded and row then
+				local del = Instance.new("TextButton")
+				del.BackgroundTransparency = 1
+				del.Size = UDim2.fromOffset(24, 24)
+				del.Position = UDim2.new(1, -38, 0.5, -12)
+				del.Font = Enum.Font.GothamBold
+				del.Text = "X"
+				del.TextColor3 = Color3.fromRGB(255, 80, 80)
+				del.TextSize = 14
+				del.ZIndex = 3
+				del.Parent = row
+				ctx.bind(del.Activated, function()
+					if playingEmote == emote.id then stopEmote() end
+					removeUserEmote(emote.id)
+					rebuild()
+				end)
+			end
 		end
 	end
 	if shown == 0 then
@@ -1447,6 +1688,7 @@ end)
 ctx.bind(minBtn.MouseButton1Click, minimize)
 ctx.bind(sideTab.MouseButton1Click, restore)
 
+loadUserEmotes()
 ctx.reanimPanel = M
 return M
 
