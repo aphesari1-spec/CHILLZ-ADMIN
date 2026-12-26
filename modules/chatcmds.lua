@@ -325,30 +325,6 @@ local function buildLounge()
 	leavePrompt.MaxActivationDistance = 80
 	leavePrompt.Parent = leavePart
 
-	-- Floating label
-	local label = Instance.new("Part")
-	label.Anchored = true
-	label.CanCollide = false
-	label.Transparency = 1
-	label.Size = Vector3.new(1, 1, 1)
-	label.Position = center + Vector3.new(0, 12, 0)
-	label.Parent = folder
-	local bg = Instance.new("BillboardGui")
-	bg.Size = UDim2.new(0, 120, 0, 36)
-	bg.StudsOffset = Vector3.new(0, 2, 0)
-	bg.AlwaysOnTop = true
-	bg.Parent = label
-	local tl = Instance.new("TextLabel")
-	tl.Size = UDim2.new(1, 0, 1, 0)
-	tl.BackgroundColor3 = Color3.fromRGB(220, 80, 140)
-	tl.TextColor3 = Color3.new(1, 1, 1)
-	tl.Text = "!lounge"
-	tl.TextScaled = true
-	tl.Font = Enum.Font.GothamBold
-	tl.Parent = bg
-	local corner = Instance.new("UICorner")
-	corner.CornerRadius = UDim.new(0.5, 0)
-	corner.Parent = tl
 
 	-- Floating particles (small golden cubes)
 	for i = 1, 20 do
