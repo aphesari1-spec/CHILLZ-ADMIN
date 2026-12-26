@@ -203,19 +203,19 @@ local function buildLounge()
 		savedLighting.atmoHaze = atmo.Haze
 	end
 
-	-- Dark starry sky, but clouds stay bright white (high ambient, no purple cast)
+	-- Dreamy night: dark starry sky, bright hazy clouds, HEAVY fog for the misty look
 	lighting.ClockTime = 0
-	lighting.Brightness = 2
-	lighting.Ambient = Color3.fromRGB(165, 168, 185)
-	lighting.OutdoorAmbient = Color3.fromRGB(150, 153, 172)
-	lighting.FogStart = 90
-	lighting.FogEnd = 520
-	lighting.FogColor = Color3.fromRGB(176, 180, 205)
+	lighting.Brightness = 1.5
+	lighting.Ambient = Color3.fromRGB(172, 174, 194)
+	lighting.OutdoorAmbient = Color3.fromRGB(150, 152, 176)
+	lighting.FogStart = 20
+	lighting.FogEnd = 210
+	lighting.FogColor = Color3.fromRGB(198, 200, 222)
 	if atmo then
-		atmo.Density = 0.3
-		atmo.Decay = Color3.fromRGB(150, 150, 185)
-		atmo.Glare = 0.1
-		atmo.Haze = 6
+		atmo.Density = 0.45
+		atmo.Decay = Color3.fromRGB(150, 152, 190)
+		atmo.Glare = 0.15
+		atmo.Haze = 10
 	end
 
 	local folder = Instance.new("Folder")
@@ -225,46 +225,67 @@ local function buildLounge()
 
 	local FLOOR_TOP = center.Y + 2
 
+	-- Prop positions (kept clear of carpet puffs so they read cleanly)
+	local swingPos = Vector3.new(center.X - 28, FLOOR_TOP, center.Z - 4)
+	local archPos = Vector3.new(center.X + 28, FLOOR_TOP, center.Z - 28)
+	local chair1 = Vector3.new(center.X + 18, FLOOR_TOP, center.Z + 24)
+	local chair2 = Vector3.new(center.X + 31, FLOOR_TOP, center.Z + 22)
+	local clearSpots = { swingPos, chair1, chair2 }
+	local function nearClear(px, pz, r)
+		for _, s in ipairs(clearSpots) do
+			if (px - s.X) ^ 2 + (pz - s.Z) ^ 2 < r * r then return true end
+		end
+		return false
+	end
+
 	-- Walkable floor: invisible flat disc the player stands on
 	local floor = Instance.new("Part")
 	floor.Shape = Enum.PartType.Cylinder
 	floor.Anchored = true
 	floor.CanCollide = true
 	floor.CastShadow = false
-	floor.Size = Vector3.new(4, 220, 220)
+	floor.Size = Vector3.new(4, 230, 230)
 	floor.CFrame = CFrame.new(center) * CFrame.Angles(0, 0, math.rad(90))
 	floor.Transparency = 1
 	floor.Parent = folder
 
-	-- Cloud domes: solid balls sunk most of the way so only bright tops show.
-	-- A spaced jittered grid keeps them from overlapping (overlap caused the flicker).
-	local step = 26
-	for gx = -4, 4 do
-		for gz = -4, 4 do
-			local px = center.X + gx * step + math.random(-5, 5)
-			local pz = center.Z + gz * step + math.random(-5, 5)
-			if (px - center.X) ^ 2 + (pz - center.Z) ^ 2 <= 108 * 108 then
-				local sz = math.random(24, 40)
-				local py = FLOOR_TOP - sz * (0.62 + math.random() * 0.08)
+	-- Cloud carpet: many small OPAQUE puffs packed densely so they overlap into a
+	-- soft continuous bumpy surface (opaque overlap does not flicker). Heavy fog
+	-- blends them into mist, which is what makes the reference look dreamy.
+	local step = 9
+	for gx = -11, 11 do
+		for gz = -11, 11 do
+			local px = center.X + gx * step + math.random(-4, 4)
+			local pz = center.Z + gz * step + math.random(-4, 4)
+			local d2 = (px - center.X) ^ 2 + (pz - center.Z) ^ 2
+			if d2 <= 100 * 100 and not nearClear(px, pz, 11) then
+				local sz = math.random(10, 20)
+				local topH = 2 + math.random() * 5
+				local py = FLOOR_TOP + topH - sz / 2
 				newBall(folder, Vector3.new(px, py, pz), sz, CLOUD_COLOR, Enum.Material.SmoothPlastic, 0)
 			end
 		end
 	end
 
-	-- A few big soft puffs far out for silhouette depth (widely spaced, low opacity)
-	for i = 1, 6 do
-		local a = math.rad(i * 60 + 15)
-		newBall(folder, center + Vector3.new(math.cos(a) * 120, 8, math.sin(a) * 120), 40, Color3.fromRGB(205, 208, 230), Enum.Material.SmoothPlastic, 0.4)
+	-- Rolling cloud hills around the rim (bigger domes, softened by fog into silhouettes)
+	for i = 1, 22 do
+		local a = math.rad(i * (360 / 22) + math.random(-8, 8))
+		local dist = 70 + math.random() * 35
+		local sz = math.random(26, 40)
+		local topH = 6 + math.random() * 10
+		local px = center.X + math.cos(a) * dist
+		local pz = center.Z + math.sin(a) * dist
+		newBall(folder, Vector3.new(px, FLOOR_TOP + topH - sz / 2, pz), sz, CLOUD_COLOR, Enum.Material.SmoothPlastic, 0)
 	end
 
-	-- Warm sun glow peeking through the clouds (off to one side, mostly below the floor)
-	newBall(folder, center + Vector3.new(85, -18, 60), 48, Color3.fromRGB(244, 196, 134), Enum.Material.Neon, 0.45)
+	-- Warm sun glow peeking through the clouds (very soft, mostly below the floor)
+	newBall(folder, center + Vector3.new(60, -16, 48), 44, Color3.fromRGB(246, 204, 146), Enum.Material.Neon, 0.6)
 
 	-- Stars: tiny neon dots in the sky dome
-	for i = 1, 70 do
+	for i = 1, 60 do
 		local ang = math.random() * math.pi * 2
-		local dist = 50 + math.random() * 150
-		local height = 40 + math.random() * 170
+		local dist = 50 + math.random() * 120
+		local height = 45 + math.random() * 150
 		local star = Instance.new("Part")
 		star.Shape = Enum.PartType.Ball
 		star.Anchored = true
@@ -279,31 +300,30 @@ local function buildLounge()
 	end
 
 	-- Cloud arch: clean semicircle of cream balls, feet resting on the floor
-	local archCenter = Vector3.new(center.X + 30, FLOOR_TOP, center.Z - 34)
-	local archRadius = 26
+	local archRadius = 24
 	local archN = 18
 	for i = 0, archN do
 		local a = math.rad(i * (180 / archN))
-		newBall(folder, archCenter + Vector3.new(math.cos(a) * archRadius, math.sin(a) * archRadius, 0), 6, Color3.fromRGB(246, 241, 228), Enum.Material.Neon, 0)
+		newBall(folder, archPos + Vector3.new(math.cos(a) * archRadius, math.sin(a) * archRadius, 0), 6, Color3.fromRGB(246, 241, 228), Enum.Material.Neon, 0)
 	end
 
-	-- Moon swing: glowing ball, two short ropes, crescent cloud seat (low, animated)
-	local swingCenter = Vector3.new(center.X - 32, FLOOR_TOP, center.Z - 6)
-	local pivotPos = swingCenter + Vector3.new(0, 15, 0)
+	-- Moon swing: glowing ball at top, two thin ropes, crescent cloud seat near the
+	-- ground. Pivot ~17 up, long ropes, so the seat sits at standing height (animated).
+	local pivotPos = swingPos + Vector3.new(0, 17, 0)
 	newBall(folder, pivotPos, 4, Color3.fromRGB(252, 248, 232), Enum.Material.Neon, 0)
-	local ropeLength = 9
+	local ropeLength = 13
 	local halfWidth = 3.5
-	local swingSpeed = 1.1
-	local swingMaxAngle = math.rad(20)
+	local swingSpeed = 1.0
+	local swingMaxAngle = math.rad(18)
 
 	local function newRope()
 		local r = Instance.new("Part")
 		r.Anchored = true
 		r.CanCollide = false
 		r.CastShadow = false
-		r.Size = Vector3.new(0.25, ropeLength, 0.25)
-		r.Material = Enum.Material.SmoothPlastic
-		r.Color = Color3.fromRGB(224, 220, 206)
+		r.Size = Vector3.new(0.22, ropeLength, 0.22)
+		r.Material = Enum.Material.Neon
+		r.Color = Color3.fromRGB(236, 232, 218)
 		r.Transparency = 0.1
 		r.Parent = folder
 		return r
@@ -315,10 +335,9 @@ local function buildLounge()
 	local crescent = {}
 	local crescentN = 9
 	for i = 1, crescentN do
-		crescent[i] = newBall(folder, pivotPos, 2, Color3.fromRGB(244, 240, 228), Enum.Material.Neon, 0)
+		crescent[i] = newBall(folder, pivotPos, 2, Color3.fromRGB(246, 242, 230), Enum.Material.Neon, 0)
 	end
 
-	-- Invisible seat in the middle of the crescent
 	local seat = Instance.new("Seat")
 	seat.Anchored = true
 	seat.CanCollide = false
@@ -330,7 +349,8 @@ local function buildLounge()
 	swingPrompt.ActionText = "Hop on"
 	swingPrompt.ObjectText = "Moon swing"
 	swingPrompt.HoldDuration = 0
-	swingPrompt.MaxActivationDistance = 12
+	swingPrompt.RequiresLineOfSight = false
+	swingPrompt.MaxActivationDistance = 14
 	swingPrompt.Parent = seat
 
 	local function updateSwing(t)
@@ -345,7 +365,7 @@ local function buildLounge()
 			local bot = seatMid + side * off
 			local mid = (top + bot) / 2
 			local len = (top - bot).Magnitude
-			rope.Size = Vector3.new(0.25, len, 0.25)
+			rope.Size = Vector3.new(0.22, len, 0.22)
 			rope.CFrame = CFrame.new(mid, top) * CFrame.Angles(math.rad(90), 0, 0)
 		end
 		for i = 1, crescentN do
@@ -358,19 +378,21 @@ local function buildLounge()
 	updateSwing(0)
 
 	-- Cloud lounge chairs: chaise-lounges built from cloud balls, with a reclining
-	-- seat and a gentle floating bob. Two of them, side by side.
+	-- seat and a gentle floating bob. Two of them, side by side, in their own clearing.
 	local chairs = {}
 	local function buildChair(basePos, faceYaw)
 		local parts = {}
-		local rot = CFrame.new(basePos) * CFrame.Angles(0, faceYaw, 0)
-		-- seat bed (3 balls in a row along local Z)
-		for _, dz in ipairs({ -3, 0, 3 }) do
-			parts[#parts + 1] = { ball = newBall(folder, Vector3.zero, 5, CLOUD_COLOR, Enum.Material.SmoothPlastic, 0), off = Vector3.new(0, 0, dz) }
+		local rot = CFrame.new(basePos + Vector3.new(0, 3, 0)) * CFrame.Angles(0, faceYaw, 0)
+		-- seat bed: 3 balls along local Z
+		for _, dz in ipairs({ -3.2, 0, 3.2 }) do
+			parts[#parts + 1] = { ball = newBall(folder, Vector3.zero, 5.5, CLOUD_COLOR, Enum.Material.SmoothPlastic, 0), off = Vector3.new(0, 0, dz) }
 		end
-		-- raised backrest (2 balls at the head end, lifted)
-		parts[#parts + 1] = { ball = newBall(folder, Vector3.zero, 4.5, CLOUD_COLOR, Enum.Material.SmoothPlastic, 0), off = Vector3.new(0, 2.2, 5) }
-		parts[#parts + 1] = { ball = newBall(folder, Vector3.zero, 4, CLOUD_COLOR, Enum.Material.SmoothPlastic, 0), off = Vector3.new(0, 3.4, 6.3) }
-		-- reclining seat: tilt back so the player lies toward the backrest
+		-- side armrests
+		parts[#parts + 1] = { ball = newBall(folder, Vector3.zero, 2.6, CLOUD_COLOR, Enum.Material.SmoothPlastic, 0), off = Vector3.new(3, 1.4, 0) }
+		parts[#parts + 1] = { ball = newBall(folder, Vector3.zero, 2.6, CLOUD_COLOR, Enum.Material.SmoothPlastic, 0), off = Vector3.new(-3, 1.4, 0) }
+		-- raised reclined backrest at the head end
+		parts[#parts + 1] = { ball = newBall(folder, Vector3.zero, 5, CLOUD_COLOR, Enum.Material.SmoothPlastic, 0), off = Vector3.new(0, 2.6, 5) }
+		parts[#parts + 1] = { ball = newBall(folder, Vector3.zero, 4.2, CLOUD_COLOR, Enum.Material.SmoothPlastic, 0), off = Vector3.new(0, 4.2, 6.4) }
 		local chairSeat = Instance.new("Seat")
 		chairSeat.Anchored = true
 		chairSeat.CanCollide = false
@@ -378,24 +400,25 @@ local function buildLounge()
 		chairSeat.Size = Vector3.new(5, 1, 9)
 		chairSeat.Transparency = 1
 		chairSeat.Parent = folder
-		local seatOff = CFrame.new(0, 3, 1) * CFrame.Angles(math.rad(-58), 0, 0)
+		local seatOff = CFrame.new(0, 2.6, 1) * CFrame.Angles(math.rad(-55), 0, 0)
 		local prompt = Instance.new("ProximityPrompt")
 		prompt.ActionText = "Lie down"
 		prompt.ObjectText = "Cloud lounger"
 		prompt.HoldDuration = 0
-		prompt.MaxActivationDistance = 12
+		prompt.RequiresLineOfSight = false
+		prompt.MaxActivationDistance = 14
 		prompt.Parent = chairSeat
 		table.insert(loungeConns, prompt.Triggered:Connect(function(plr)
 			if plr == LP then chairSeat:Sit(ctx.features.getHumanoid()) end
 		end))
 		table.insert(chairs, { rot = rot, parts = parts, seat = chairSeat, seatOff = seatOff, phase = math.random() * math.pi * 2 })
 	end
-	buildChair(Vector3.new(center.X + 20, FLOOR_TOP + 2.5, center.Z + 26), math.rad(200))
-	buildChair(Vector3.new(center.X + 33, FLOOR_TOP + 2.5, center.Z + 24), math.rad(200))
+	buildChair(chair1, math.rad(205))
+	buildChair(chair2, math.rad(205))
 
 	local function updateChairs(t)
 		for _, c in ipairs(chairs) do
-			local bob = math.sin(t * 0.9 + c.phase) * 0.6
+			local bob = math.sin(t * 0.9 + c.phase) * 0.5
 			local base = c.rot * CFrame.new(0, bob, 0)
 			for _, pr in ipairs(c.parts) do
 				pr.ball.CFrame = base * CFrame.new(pr.off)
@@ -416,7 +439,7 @@ local function buildLounge()
 		leaf.Material = Enum.Material.SmoothPlastic
 		leaf.Color = Color3.fromRGB(238, 224, 176)
 		leaf.Transparency = 0
-		leaf.Position = center + Vector3.new(math.random(-80, 80), math.random(15, 90), math.random(-80, 80))
+		leaf.Position = center + Vector3.new(math.random(-70, 70), math.random(15, 80), math.random(-70, 70))
 		leaf.Parent = folder
 		leaves[i] = {
 			part = leaf,
@@ -426,7 +449,7 @@ local function buildLounge()
 			spin = (math.random() - 0.5) * 2,
 			sway = 2 + math.random() * 5,
 			phase = math.random() * math.pi * 2,
-			top = center.Y + 90,
+			top = center.Y + 80,
 			bottom = FLOOR_TOP + 1,
 		}
 	end
@@ -448,14 +471,15 @@ local function buildLounge()
 		end
 	end))
 
-	-- Leave: a small glowing cloud bubble you walk up to and tap
-	local leaveBubble = newBall(folder, Vector3.new(center.X, FLOOR_TOP + 3, center.Z + 12), 4, Color3.fromRGB(250, 246, 232), Enum.Material.Neon, 0.1)
+	-- Leave: a small glowing cloud bubble you walk up to and tap (line-of-sight off
+	-- so the clouds never block the button)
+	local leaveBubble = newBall(folder, Vector3.new(center.X, FLOOR_TOP + 3, center.Z + 10), 4, Color3.fromRGB(250, 246, 232), Enum.Material.Neon, 0.1)
 	local leavePrompt = Instance.new("ProximityPrompt")
 	leavePrompt.ActionText = "Float back down"
 	leavePrompt.ObjectText = "Leave the lounge"
 	leavePrompt.HoldDuration = 0
 	leavePrompt.RequiresLineOfSight = false
-	leavePrompt.MaxActivationDistance = 14
+	leavePrompt.MaxActivationDistance = 16
 	leavePrompt.Parent = leaveBubble
 
 	table.insert(loungeConns, leavePrompt.Triggered:Connect(function(plr)
