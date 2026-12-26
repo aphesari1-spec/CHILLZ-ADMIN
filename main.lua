@@ -119,27 +119,13 @@ ctx.destroy = destroyAll
 if shared then
 	shared.CHILLZ_CTX = ctx
 end
-if getgenv then
-	getgenv().ModularAppDestroy = destroyAll
-end
+pcall(function() if type(getgenv) == "function" then getgenv().ModularAppDestroy = destroyAll end end)
 do
-	local qot = queue_on_teleport or queueonteleport
+	local qot = nil
+	pcall(function() qot = queue_on_teleport or queueonteleport end)
 	if type(qot) == "function" then
 		local url = BASE_URL .. "main.lua" .. CACHE_BUSTER
-		qot([[
-do
-	local LOCK = "CHILLZ/.exec_lock"
-	local now = os.time()
-	local ok, raw = pcall(readfile, LOCK)
-	if ok and tonumber(raw) and (now - tonumber(raw)) < 10 then return end
-	pcall(function()
-		if not isfolder("CHILLZ") then makefolder("CHILLZ") end
-		writefile(LOCK, tostring(now))
-	end)
-end
-if not game:IsLoaded() then game.Loaded:Wait() end
-loadstring(game:HttpGet("]] .. url .. [["))()
-]])
+		qot(string.format("do\n\tlocal LOCK = 'CHILLZ/.exec_lock'\n\tlocal now = os.time()\n\tlocal ok, raw = pcall(readfile, LOCK)\n\tif ok and tonumber(raw) and (now - tonumber(raw)) < 10 then return end\n\tpcall(function()\n\t\tif not isfolder('CHILLZ') then makefolder('CHILLZ') end\n\t\twritefile(LOCK, tostring(now))\n\tend)\nend\nif not game:IsLoaded() then game.Loaded:Wait() end\nloadstring(game:HttpGet(%q))()", url))
 	end
 end
 
