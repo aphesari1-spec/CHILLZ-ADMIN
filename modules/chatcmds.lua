@@ -366,21 +366,24 @@ local function buildLounge()
 	glow(Vector3.new(3.119, 3.902, -14.672), Color3.fromRGB(255, 236, 205), 0.6, 13) -- arch glow
 
 	-- ===================== Moon swing (real Seat, animated, carries the sitter) =====================
-	-- An anchored Seat moved by CFrame each frame; the SeatWeld drags the sitter with it.
+	-- Authored geometry: two ropes separated along Z, pivot axis = Z, so it swings along X
+	-- and the bench (long axis Z) is sat facing X. An anchored Seat moved each frame carries
+	-- the sitter via its SeatWeld.
 	local seatMesh = parts["Schaukel_Sitz"]
 	local pivot = center + Vector3.new(-13.864, 11.237, 1.948)
-	local ropeLen = 9.3
-	local swingMax = math.rad(28)
+	local ropeLen = 9.1
+	local swingMax = math.rad(30)
 	local swingSpeed = 1.2
 	local swingAmp = 0
-	local ropeHalf = 1.8
+	-- rope top offsets from the pivot (x, _, z), taken from the scene's rope curves
+	local ropeOff = { Vector3.new(0.27, 0, 1.57), Vector3.new(-0.18, 0, -1.6) }
 
 	local swingSeat = Instance.new("Seat")
 	swingSeat.Name = "SwingSeat"
 	swingSeat.Anchored = true
 	swingSeat.CanCollide = false
 	swingSeat.CastShadow = false
-	swingSeat.Size = Vector3.new(3, 0.5, 2)
+	swingSeat.Size = Vector3.new(2, 0.5, 3)
 	swingSeat.Transparency = 1
 	swingSeat.Parent = folder
 
@@ -400,14 +403,17 @@ local function buildLounge()
 		swingAmp = swingAmp + (target - swingAmp) * math.clamp(dt * 2, 0, 1)
 		if swingAmp < 0.002 then swingAmp = 0 end
 		local ang = math.sin(t * swingSpeed) * swingMax * swingAmp
-		local seatPos = pivot + Vector3.new(0, -ropeLen * math.cos(ang), -ropeLen * math.sin(ang))
-		local seatCF = CFrame.new(seatPos) * CFrame.Angles(ang, 0, 0)
+		local s, c = math.sin(ang), math.cos(ang)
+		-- seat centre swings about the pivot's Z axis (travel along X)
+		local seatPos = pivot + Vector3.new(ropeLen * s, -ropeLen * c, 0)
+		local seatCF = CFrame.new(seatPos) * CFrame.Angles(0, 0, ang)
 		if seatMesh then seatMesh.CFrame = seatCF end
-		swingSeat.CFrame = seatCF * CFrame.new(0, 1.2, 0)
+		-- sit on the crescent, facing +X (the swing's travel, toward the island centre)
+		swingSeat.CFrame = seatCF * CFrame.new(0, 0.9, 0) * CFrame.Angles(0, math.rad(-90), 0)
 		for i, rope in ipairs({ ropeL, ropeR }) do
-			local sx = (i == 1) and -ropeHalf or ropeHalf
-			local top = pivot + Vector3.new(sx, 0, 0)
-			local bot = seatPos + Vector3.new(sx, 0, 0)
+			local off = ropeOff[i]
+			local top = pivot + off
+			local bot = pivot + Vector3.new(off.X * c + ropeLen * s, off.X * s - ropeLen * c, off.Z)
 			rope.Size = Vector3.new(0.18, (top - bot).Magnitude, 0.18)
 			rope.CFrame = CFrame.new((top + bot) / 2, top) * CFrame.Angles(math.rad(90), 0, 0)
 		end
@@ -426,9 +432,18 @@ local function buildLounge()
 		table.insert(loungeConns, pr.Triggered:Connect(function(plr) if plr == LP then onTrigger() end end))
 	end
 
-	addPrompt(Vector3.new(-13.864, 3.5, 1.948), "Hop on", "Moon swing", function()
+	-- Force the player into a seat. Some games disable the Seated state, which
+	-- silently blocks sitting, so re-enable it first.
+	local function sitPlayer(seatPart)
 		local hum = ctx.features.getHumanoid()
-		if hum then pcall(function() swingSeat:Sit(hum) end) end
+		if not hum then return end
+		pcall(function() hum:SetStateEnabled(Enum.HumanoidStateType.Seated, true) end)
+		hum.Sit = false
+		pcall(function() seatPart:Sit(hum) end)
+	end
+
+	addPrompt(Vector3.new(-13.864, 3.5, 1.948), "Hop on", "Moon swing", function()
+		sitPlayer(swingSeat)
 	end)
 
 	-- Cloud chairs: a real Seat at each one, so the player sits normally.
@@ -449,8 +464,7 @@ local function buildLounge()
 		seat.CFrame = CFrame.new(seatCenter, Vector3.new(center.X, seatCenter.Y, center.Z))
 		seat.Parent = folder
 		addPrompt(e.p + Vector3.new(0, 1.5, 0), "Sit", "Cloud chair", function()
-			local hum = ctx.features.getHumanoid()
-			if hum then pcall(function() seat:Sit(hum) end) end
+			sitPlayer(seat)
 		end)
 	end
 	addChair("Wolkenstuhl_1")
