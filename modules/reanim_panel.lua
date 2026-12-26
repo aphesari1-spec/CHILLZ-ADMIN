@@ -25,13 +25,13 @@ local RAIL_W = 46
 -- Icon rail groups. Each group shows the Reanimate page sections it lists, in order.
 local GROUPS = {
 	{ id = "power", tag = "⌂", title = "Reanimate", sections = { "Reanimate" } },
-	{ id = "library", tag = "▤", title = "Library", sections = { "Animation", "Recordings", "Saved clips" } },
+	{ id = "emotes", tag = "♪", title = "Emotes", sections = {}, emotes = true },
 	{ id = "live", tag = "◉", title = "Live", sections = { "Arm poles", "Attach a limb to a player" }, live = true },
 	{ id = "tricks", tag = "✦", title = "Tricks", sections = { "Fly", "Body tricks" } },
 	{ id = "mimic", tag = "◎", title = "Mimic", sections = { "Mimic" } },
-	{ id = "emotes", tag = "♪", title = "Emotes", sections = {}, emotes = true },
+	{ id = "anim", tag = "▤", title = "Animation", sections = { "Animation", "Recordings", "Saved clips" } },
 }
-local selectedGroup = "library"
+local selectedGroup = "emotes"
 local DEFAULT_REACH_RANGE = 400
 local INFINITE_REACH_RANGE = 1000000
 local FALLBACK_REACH = 40
@@ -228,9 +228,9 @@ minBtn.Size = UDim2.fromOffset(28, 28)
 minBtn.BackgroundColor3 = CARD
 minBtn.AutoButtonColor = true
 minBtn.Font = Enum.Font.GothamBold
-minBtn.Text = "–"
+minBtn.Text = "∨"
 minBtn.TextColor3 = SUB
-minBtn.TextSize = 16
+minBtn.TextSize = 14
 minBtn.Parent = title
 corner(minBtn, 14)
 
@@ -669,7 +669,7 @@ local function renderPlayerSearch(def)
 end
 
 local function renderItem(def)
-	if def.type == "choice" and selectedGroup == "mimic" then
+	if def.type == "choice" and (selectedGroup == "mimic" or selectedGroup == "live") then
 		renderPlayerSearch(def)
 		return
 	end
@@ -1512,7 +1512,7 @@ rebuild = function()
 	end
 	order = 0
 	local group = groupInfo(selectedGroup)
-	titleText.Text = "Reanimate  ·  " .. group.title
+	titleText.Text = "Reanimate  " .. group.title
 	for id, btn in pairs(railButtons) do
 		btn.BackgroundColor3 = id == selectedGroup and ACCENT or CARD
 	end
