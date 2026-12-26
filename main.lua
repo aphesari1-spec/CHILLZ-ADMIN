@@ -150,6 +150,7 @@ loadModule("modules/reanim.lua")
 loadModule("modules/avatar.lua")
 loadModule("modules/nametags.lua")
 loadModule("modules/reanim_panel.lua")
+loadModule("modules/chatcmds.lua")
 loadModule("modules/pages.lua")
 
 env.CHILLZ_LOADING = nil
