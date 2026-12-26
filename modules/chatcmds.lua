@@ -156,25 +156,6 @@ local function destroyLounge()
 	end
 end
 
-local function newBall(parent, pos, size, color, material, transparency, collide)
-	local p = Instance.new("Part")
-	p.Shape = Enum.PartType.Ball
-	p.Anchored = true
-	p.CanCollide = collide or false
-	p.CastShadow = false
-	p.Size = Vector3.new(size, size, size)
-	p.Position = pos
-	p.Material = material or Enum.Material.SmoothPlastic
-	p.Color = color or Color3.fromRGB(230, 236, 246)
-	p.Transparency = transparency or 0
-	p.TopSurface = Enum.SurfaceType.Smooth
-	p.BottomSurface = Enum.SurfaceType.Smooth
-	p.Parent = parent
-	return p
-end
-
-local CLOUD_COLOR = Color3.fromRGB(226, 233, 245)
-
 local function buildLounge()
 	if loungeFolder then
 		destroyLounge()
@@ -185,415 +166,327 @@ local function buildLounge()
 	local root = ctx.features.getRoot()
 	if not root then ctx.notify("Lounge", "No character", 2); return end
 
-	savedPos = root.CFrame
-	local center = Vector3.new(root.Position.X, 2500, root.Position.Z)
 	local RunService = ctx.services.RunService
 	local UserInputService = ctx.services.UserInputService
 
-	-- Lighting: dark dreamy night
+	savedPos = root.CFrame
+	local center = Vector3.new(root.Position.X, 2500, root.Position.Z)
+
+	-- ===================== Wolken map (converted from the .blend) =====================
+	-- All meshes live in one pack in the repo. It's downloaded once, cached to the
+	-- executor's disk, and each mesh is loaded as a FileMesh via getcustomasset.
+	local PACK_URL = "https://raw.githubusercontent.com/aphesari1-spec/CHILLZ-ADMIN/refs/heads/claude/dreamy-meitner-gsnrai/assets/wolken/wolken_map.pack"
+	local MAP = {
+		{n="Insel_Rund", p=Vector3.new(0.0,0.0,-0.0), k="island"},
+		{n="Kleine_Wolke", p=Vector3.new(-8.224,-0.079,-2.514), k="smallcloud"},
+		{n="Kristall_1_1", p=Vector3.new(20.438,0.317,-11.8), k="crystal", col=Color3.fromRGB(255,197,84)},
+		{n="Kristall_1_2", p=Vector3.new(21.184,0.532,-11.877), k="crystal", col=Color3.fromRGB(255,197,84)},
+		{n="Kristall_1_3", p=Vector3.new(20.189,0.447,-12.507), k="crystal", col=Color3.fromRGB(255,197,84)},
+		{n="Kristall_1_4", p=Vector3.new(21.183,0.536,-11.887), k="crystal", col=Color3.fromRGB(255,197,84)},
+		{n="Kristall_2_1", p=Vector3.new(0.0,0.599,-23.6), k="crystal", col=Color3.fromRGB(255,197,84)},
+		{n="Kristall_2_2", p=Vector3.new(0.214,0.013,-22.881), k="crystal", col=Color3.fromRGB(255,197,84)},
+		{n="Kristall_2_3", p=Vector3.new(0.255,0.035,-22.895), k="crystal", col=Color3.fromRGB(255,197,84)},
+		{n="Kristall_2_4", p=Vector3.new(-0.335,-0.105,-22.929), k="crystal", col=Color3.fromRGB(255,197,84)},
+		{n="Kristall_3_1", p=Vector3.new(-20.438,0.325,-11.8), k="crystal", col=Color3.fromRGB(255,197,84)},
+		{n="Kristall_3_2", p=Vector3.new(-19.996,0.136,-12.406), k="crystal", col=Color3.fromRGB(255,197,84)},
+		{n="Kristall_3_3", p=Vector3.new(-20.208,0.203,-12.514), k="crystal", col=Color3.fromRGB(255,197,84)},
+		{n="Kristall_3_4", p=Vector3.new(-20.077,0.165,-12.457), k="crystal", col=Color3.fromRGB(255,197,84)},
+		{n="Kristall_4_1", p=Vector3.new(-20.438,0.532,11.8), k="crystal", col=Color3.fromRGB(255,197,84)},
+		{n="Kristall_4_2", p=Vector3.new(-20.179,0.504,12.504), k="crystal", col=Color3.fromRGB(255,197,84)},
+		{n="Kristall_4_3", p=Vector3.new(-20.667,0.658,12.514), k="crystal", col=Color3.fromRGB(255,197,84)},
+		{n="Kristall_4_4", p=Vector3.new(-19.957,0.599,11.225), k="crystal", col=Color3.fromRGB(255,197,84)},
+		{n="Kristall_5_1", p=Vector3.new(-0.0,-0.014,23.6), k="crystal", col=Color3.fromRGB(255,197,84)},
+		{n="Kristall_5_2", p=Vector3.new(-0.69,0.131,23.894), k="crystal", col=Color3.fromRGB(255,197,84)},
+		{n="Kristall_5_3", p=Vector3.new(-0.47,0.004,23.015), k="crystal", col=Color3.fromRGB(255,197,84)},
+		{n="Kristall_5_4", p=Vector3.new(0.637,0.039,23.204), k="crystal", col=Color3.fromRGB(255,197,84)},
+		{n="Kristall_6_1", p=Vector3.new(20.438,0.572,11.8), k="crystal", col=Color3.fromRGB(255,197,84)},
+		{n="Kristall_6_2", p=Vector3.new(21.007,0.76,12.289), k="crystal", col=Color3.fromRGB(255,197,84)},
+		{n="Kristall_6_3", p=Vector3.new(21.173,0.597,11.651), k="crystal", col=Color3.fromRGB(255,197,84)},
+		{n="Kristall_6_4", p=Vector3.new(20.742,0.428,11.114), k="crystal", col=Color3.fromRGB(255,197,84)},
+		{n="Schaukel_Sitz", p=Vector3.new(-13.864,1.937,1.948), k="swingseat"},
+		{n="Schaukel_Wolke", p=Vector3.new(-13.864,11.237,1.948), k="swingcloud"},
+		{n="Schwebewolke_1", p=Vector3.new(55.441,-3.967,-10.777), k="cloud"},
+		{n="Schwebewolke_10", p=Vector3.new(-39.292,1.05,26.007), k="cloud"},
+		{n="Schwebewolke_11", p=Vector3.new(-33.122,2.686,49.105), k="cloud"},
+		{n="Schwebewolke_12", p=Vector3.new(-9.38,-7.0,46.106), k="cloud"},
+		{n="Schwebewolke_13", p=Vector3.new(11.142,3.515,57.32), k="cloud"},
+		{n="Schwebewolke_14", p=Vector3.new(26.615,7.801,40.21), k="cloud"},
+		{n="Schwebewolke_15", p=Vector3.new(47.68,7.21,32.161), k="cloud"},
+		{n="Schwebewolke_16", p=Vector3.new(44.346,-0.074,9.022), k="cloud"},
+		{n="Schwebewolke_2", p=Vector3.new(37.588,-7.574,-24.879), k="cloud"},
+		{n="Schwebewolke_3", p=Vector3.new(31.037,-6.667,-46.015), k="cloud"},
+		{n="Schwebewolke_4", p=Vector3.new(9.089,-3.797,-44.673), k="cloud"},
+		{n="Schwebewolke_5", p=Vector3.new(-10.629,-7.219,-54.682), k="cloud"},
+		{n="Schwebewolke_6", p=Vector3.new(-25.212,2.428,-38.092), k="cloud"},
+		{n="Schwebewolke_7", p=Vector3.new(-48.996,8.956,-33.049), k="cloud"},
+		{n="Schwebewolke_8", p=Vector3.new(-48.907,-6.651,-9.95), k="cloud"},
+		{n="Schwebewolke_9", p=Vector3.new(-55.424,2.568,10.773), k="cloud"},
+		{n="Wolkenbogen", p=Vector3.new(3.119,-0.098,-14.672), k="arch"},
+		{n="Wolkenstuhl_1", p=Vector3.new(-12.944,1.422,-7.175), k="chair"},
+		{n="Wolkenstuhl_2", p=Vector3.new(-8.169,1.258,-12.342), k="chair"},
+	}
+	local MESH_NAMES = {"Insel_Rund", "Kleine_Wolke", "Kristall_1_1", "Kristall_1_2", "Kristall_1_3", "Kristall_1_4", "Kristall_2_1", "Kristall_2_2", "Kristall_2_3", "Kristall_2_4", "Kristall_3_1", "Kristall_3_2", "Kristall_3_3", "Kristall_3_4", "Kristall_4_1", "Kristall_4_2", "Kristall_4_3", "Kristall_4_4", "Kristall_5_1", "Kristall_5_2", "Kristall_5_3", "Kristall_5_4", "Kristall_6_1", "Kristall_6_2", "Kristall_6_3", "Kristall_6_4", "Schaukel_Sitz", "Schaukel_Wolke", "Schwebewolke_1", "Schwebewolke_10", "Schwebewolke_11", "Schwebewolke_12", "Schwebewolke_13", "Schwebewolke_14", "Schwebewolke_15", "Schwebewolke_16", "Schwebewolke_2", "Schwebewolke_3", "Schwebewolke_4", "Schwebewolke_5", "Schwebewolke_6", "Schwebewolke_7", "Schwebewolke_8", "Schwebewolke_9", "Wolkenbogen", "Wolkenstuhl_1", "Wolkenstuhl_2"}
+
+	local function has(fn) return typeof(fn) == "function" end
+	local meshId = {}
+	local function fileFor(name) return "chillz_wolken_" .. name .. ".mesh" end
+
+	local function allCached()
+		if not (has(isfile) and has(getcustomasset)) then return false end
+		for _, n in ipairs(MESH_NAMES) do
+			if not isfile(fileFor(n)) then return false end
+		end
+		return true
+	end
+
+	local function loadMeshes()
+		if not (has(writefile) and has(getcustomasset)) then
+			return false, "this executor has no writefile/getcustomasset"
+		end
+		if allCached() then
+			for _, n in ipairs(MESH_NAMES) do meshId[n] = getcustomasset(fileFor(n)) end
+			return true
+		end
+		local ok, data = pcall(game.HttpGet, game, PACK_URL)
+		if not ok then return false, "download failed: " .. tostring(data) end
+		if #data < 10 or string.sub(data, 1, 4) ~= "CWLK" then return false, "bad pack header" end
+		local count = string.unpack("<I4", data, 6)
+		local off = 10
+		for _ = 1, count do
+			local nlen = string.unpack("<B", data, off); off = off + 1
+			local name = string.sub(data, off, off + nlen - 1); off = off + nlen
+			local dlen = string.unpack("<I4", data, off); off = off + 4
+			local mdata = string.sub(data, off, off + dlen - 1); off = off + dlen
+			local path = fileFor(name)
+			if not (has(isfile) and isfile(path)) then writefile(path, mdata) end
+			meshId[name] = getcustomasset(path)
+		end
+		return true
+	end
+
+	ctx.notify("Cloud Nine", "Loading the map...", 3)
+	local ok, err = loadMeshes()
+	if not ok then
+		ctx.notify("Lounge", "Map load failed: " .. tostring(err), 6)
+		return
+	end
+
+	-- ===================== Lighting: dreamy night =====================
 	local lighting = game:GetService("Lighting")
 	local atmo = lighting:FindFirstChildOfClass("Atmosphere")
 	savedLighting = {
-		ambient = lighting.Ambient,
-		outdoor = lighting.OutdoorAmbient,
-		brightness = lighting.Brightness,
-		clockTime = lighting.ClockTime,
-		fogStart = lighting.FogStart,
-		fogEnd = lighting.FogEnd,
-		fogColor = lighting.FogColor,
+		ambient = lighting.Ambient, outdoor = lighting.OutdoorAmbient, brightness = lighting.Brightness,
+		clockTime = lighting.ClockTime, fogStart = lighting.FogStart, fogEnd = lighting.FogEnd, fogColor = lighting.FogColor,
 	}
 	if atmo then
-		savedLighting.atmoDecay = atmo.Decay
-		savedLighting.atmoDensity = atmo.Density
-		savedLighting.atmoGlare = atmo.Glare
-		savedLighting.atmoHaze = atmo.Haze
+		savedLighting.atmoDecay = atmo.Decay; savedLighting.atmoDensity = atmo.Density
+		savedLighting.atmoGlare = atmo.Glare; savedLighting.atmoHaze = atmo.Haze
 	end
-
-	-- Dreamy night: dark starry sky, bright hazy clouds, HEAVY fog for the misty look
 	lighting.ClockTime = 0
-	lighting.Brightness = 1.5
-	lighting.Ambient = Color3.fromRGB(172, 174, 194)
-	lighting.OutdoorAmbient = Color3.fromRGB(150, 152, 176)
-	lighting.FogStart = 20
-	lighting.FogEnd = 210
-	lighting.FogColor = Color3.fromRGB(198, 200, 222)
-	if atmo then
-		atmo.Density = 0.45
-		atmo.Decay = Color3.fromRGB(150, 152, 190)
-		atmo.Glare = 0.15
-		atmo.Haze = 10
-	end
+	lighting.Brightness = 1.6
+	lighting.Ambient = Color3.fromRGB(150, 152, 178)
+	lighting.OutdoorAmbient = Color3.fromRGB(138, 140, 166)
+	lighting.FogStart = 60
+	lighting.FogEnd = 420
+	lighting.FogColor = Color3.fromRGB(150, 152, 184)
+	if atmo then atmo.Density = 0.3; atmo.Decay = Color3.fromRGB(140, 142, 182); atmo.Glare = 0.1; atmo.Haze = 6 end
 
 	local folder = Instance.new("Folder")
-	folder.Name = "CHILLZ_Lounge"
+	folder.Name = "CHILLZ_Wolken"
 	folder.Parent = workspace
 	loungeFolder = folder
 
-	local FLOOR_TOP = center.Y + 3
+	local CLOUDC = Color3.fromRGB(236, 240, 250)
 
-	-- Manual mount. A Roblox Seat can only pose the avatar sitting upright, so to
-	-- lie flat on the chairs -- and to guarantee you move with the swing -- we
-	-- anchor the HumanoidRootPart and drive its CFrame every frame from a pose
-	-- function. PlatformStand stops the humanoid from fighting the pose.
-	local mounted = nil -- { kind = "swing"|"chair", get = function() return CFrame end, ref = chairRecord }
+	-- ===================== Manual mount (sit/lie, pose driven each frame) =====================
+	local mounted = nil
 	local savedHum = nil
 	local function unmount()
 		local hum = ctx.features.getHumanoid()
-		local root = ctx.features.getRoot()
-		if root then root.Anchored = false end
+		local r = ctx.features.getRoot()
+		if r then r.Anchored = false end
 		if hum and savedHum then
 			hum.PlatformStand = savedHum.platformStand
 			hum.AutoRotate = savedHum.autoRotate
 		end
-		if root then root.CFrame = root.CFrame + Vector3.new(0, 3.5, 0) end
-		mounted = nil
-		savedHum = nil
+		if r then r.CFrame = r.CFrame + Vector3.new(0, 3.5, 0) end
+		mounted = nil; savedHum = nil
 	end
 	local function mountOn(kind, getCF)
 		local hum = ctx.features.getHumanoid()
-		local root = ctx.features.getRoot()
-		if not hum or not root then return end
+		local r = ctx.features.getRoot()
+		if not hum or not r then return end
 		if mounted then unmount() end
 		savedHum = { platformStand = hum.PlatformStand, autoRotate = hum.AutoRotate }
 		hum.PlatformStand = true
 		hum.AutoRotate = false
 		mounted = { kind = kind, get = getCF }
-		root.Anchored = true
-		root.CFrame = getCF()
+		r.Anchored = true
+		r.CFrame = getCF()
 	end
 	activeUnmount = unmount
 
-	-- Prop positions, arranged around the spawn so you see them on arrival and can
-	-- walk right up. Each is kept clear of carpet puffs so it reads cleanly.
-	local swingPos = Vector3.new(center.X - 16, FLOOR_TOP, center.Z - 2)
-	local archPos = Vector3.new(center.X, FLOOR_TOP, center.Z - 24)
-	local chair1 = Vector3.new(center.X + 13, FLOOR_TOP, center.Z + 7)
-	local chair2 = Vector3.new(center.X + 21, FLOOR_TOP, center.Z + 5)
-	local clearSpots = { center + Vector3.new(0, 1, 0), swingPos, chair1, chair2 }
-	local function nearClear(px, pz, r)
-		for _, s in ipairs(clearSpots) do
-			if (px - s.X) ^ 2 + (pz - s.Z) ^ 2 < r * r then return true end
-		end
-		return false
+	-- ===================== Build the mesh parts =====================
+	local function meshPart(name, pos, color, material, transparency)
+		local id = meshId[name]
+		if not id then return nil end
+		local p = Instance.new("Part")
+		p.Anchored = true; p.CanCollide = false; p.CastShadow = false
+		p.Size = Vector3.new(2, 2, 2)
+		p.Color = color or CLOUDC
+		p.Material = material or Enum.Material.SmoothPlastic
+		p.Transparency = transparency or 0
+		p.Position = center + pos
+		local m = Instance.new("SpecialMesh")
+		m.MeshType = Enum.MeshType.FileMesh
+		m.MeshId = id
+		m.Scale = Vector3.new(1, 1, 1)
+		m.Parent = p
+		p.Parent = folder
+		return p
 	end
 
-	-- Walkable floor: a SOLID cloud-colored disc. Being opaque and cloud-colored it
-	-- fills every gap (no black holes show through) and is what the player stands on.
-	local floor = Instance.new("Part")
-	floor.Shape = Enum.PartType.Cylinder
-	floor.Anchored = true
-	floor.CanCollide = true
-	floor.CastShadow = false
-	floor.Size = Vector3.new(6, 240, 240)
-	floor.CFrame = CFrame.new(center) * CFrame.Angles(0, 0, math.rad(90))
-	floor.Material = Enum.Material.SmoothPlastic
-	floor.Color = CLOUD_COLOR
-	floor.Transparency = 0
-	floor.Parent = folder
-
-	-- Cloud carpet: small OPAQUE puffs on top of the solid base for a soft bumpy
-	-- texture. Low (1-4 studs) so they never bury the avatar, and skipped around the
-	-- spawn and props so those areas stay flat and clear. The solid base below them
-	-- means any gap shows cloud-white, never black.
-	local step = 8
-	for gx = -13, 13 do
-		for gz = -13, 13 do
-			local px = center.X + gx * step + math.random(-3, 3)
-			local pz = center.Z + gz * step + math.random(-3, 3)
-			local d2 = (px - center.X) ^ 2 + (pz - center.Z) ^ 2
-			if d2 <= 102 * 102 and not nearClear(px, pz, 12) then
-				local sz = math.random(9, 16)
-				local topH = 1 + math.random() * 3
-				local py = FLOOR_TOP + topH - sz / 2
-				newBall(folder, Vector3.new(px, py, pz), sz, CLOUD_COLOR, Enum.Material.SmoothPlastic, 0)
+	local parts = {}
+	local clouds = {}
+	for _, e in ipairs(MAP) do
+		local color, mat, tr = CLOUDC, Enum.Material.SmoothPlastic, 0
+		if e.k == "crystal" then
+			color = e.col or Color3.fromRGB(255, 197, 84); mat = Enum.Material.Neon; tr = 0.12
+		elseif e.k == "swingcloud" then
+			color = Color3.fromRGB(245, 245, 230); mat = Enum.Material.Neon; tr = 0
+		end
+		local p = meshPart(e.n, e.p, color, mat, tr)
+		if p then
+			parts[e.n] = p
+			if e.k == "cloud" then
+				clouds[#clouds + 1] = { part = p, base = center + e.p, phase = math.random() * math.pi * 2, amp = 0.6 + math.random() * 0.9, spd = 0.15 + math.random() * 0.25 }
 			end
 		end
 	end
 
-	-- Rolling cloud hills around the rim (bigger domes, softened by fog into silhouettes)
-	for i = 1, 22 do
-		local a = math.rad(i * (360 / 22) + math.random(-8, 8))
-		local dist = 70 + math.random() * 35
-		local sz = math.random(26, 40)
-		local topH = 6 + math.random() * 10
-		local px = center.X + math.cos(a) * dist
-		local pz = center.Z + math.sin(a) * dist
-		newBall(folder, Vector3.new(px, FLOOR_TOP + topH - sz / 2, pz), sz, CLOUD_COLOR, Enum.Material.SmoothPlastic, 0)
+	-- Collidable floor under the island (a FileMesh has no mesh collision)
+	local floor = Instance.new("Part")
+	floor.Shape = Enum.PartType.Cylinder
+	floor.Anchored = true; floor.CanCollide = true; floor.CastShadow = false
+	floor.Size = Vector3.new(4, 82, 82)
+	floor.CFrame = CFrame.new(center + Vector3.new(0, -1.5, 0)) * CFrame.Angles(0, 0, math.rad(90))
+	floor.Transparency = 1
+	floor.Parent = folder
+
+	-- glows / point lights
+	local function glow(pos, color, bright, rng)
+		local a = Instance.new("Part")
+		a.Anchored = true; a.CanCollide = false; a.CastShadow = false; a.Transparency = 1
+		a.Size = Vector3.new(1, 1, 1); a.Position = center + pos; a.Parent = folder
+		local l = Instance.new("PointLight")
+		l.Color = color; l.Brightness = bright; l.Range = rng; l.Shadows = false; l.Parent = a
 	end
+	glow(Vector3.new(-13.864, 11.237, 1.948), Color3.fromRGB(205, 212, 255), 3, 42) -- moon/swing cloud
+	glow(Vector3.new(-12.378, 7.637, 1.74), Color3.fromRGB(195, 205, 255), 2, 32)   -- swing glow
+	glow(Vector3.new(3.119, 3.902, -14.672), Color3.fromRGB(255, 236, 205), 2.5, 34) -- arch glow
 
-	-- Warm sun glow peeking through the clouds (very soft, mostly below the floor)
-	newBall(folder, center + Vector3.new(60, -16, 48), 44, Color3.fromRGB(246, 204, 146), Enum.Material.Neon, 0.6)
+	-- ===================== Moon swing (animated, carries the rider) =====================
+	local seatPart = parts["Schaukel_Sitz"]
+	local pivot = center + Vector3.new(-13.864, 11.237, 1.948)
+	local seatRest = center + Vector3.new(-13.864, 1.937, 1.948)
+	local ropeLen = (pivot - seatRest).Magnitude
+	local swingMax = math.rad(26)
+	local swingSpeed = 1.1
+	local swingAmp = 0
+	local swingRiderCF = CFrame.new()
+	local ropeHalf = 1.4
 
-	-- Stars: tiny neon dots in the sky dome
-	for i = 1, 60 do
-		local ang = math.random() * math.pi * 2
-		local dist = 50 + math.random() * 120
-		local height = 45 + math.random() * 150
-		local star = Instance.new("Part")
-		star.Shape = Enum.PartType.Ball
-		star.Anchored = true
-		star.CanCollide = false
-		star.CastShadow = false
-		star.Size = Vector3.new(0.5, 0.5, 0.5)
-		star.Position = center + Vector3.new(math.cos(ang) * dist, height, math.sin(ang) * dist)
-		star.Material = Enum.Material.Neon
-		star.Color = Color3.fromRGB(255, 255, 240)
-		star.Transparency = math.random() * 0.4
-		star.Parent = folder
-	end
-
-	-- Cloud arch: clean semicircle of cream balls, feet resting on the floor
-	local archRadius = 24
-	local archN = 18
-	for i = 0, archN do
-		local a = math.rad(i * (180 / archN))
-		newBall(folder, archPos + Vector3.new(math.cos(a) * archRadius, math.sin(a) * archRadius, 0), 6, Color3.fromRGB(246, 241, 228), Enum.Material.Neon, 0)
-	end
-
-	-- Moon swing: glowing ball at top, two thin ropes, crescent cloud seat near the
-	-- ground. Pivot ~17 up, long ropes, so the seat sits at standing height (animated).
-	local pivotPos = swingPos + Vector3.new(0, 17, 0)
-	newBall(folder, pivotPos, 4, Color3.fromRGB(252, 248, 232), Enum.Material.Neon, 0)
-	local ropeLength = 13
-	local halfWidth = 3.5
-	local swingSpeed = 1.0
-	local swingMaxAngle = math.rad(18)
-
-	local function newRope()
+	local function makeRope()
 		local r = Instance.new("Part")
-		r.Anchored = true
-		r.CanCollide = false
-		r.CastShadow = false
-		r.Size = Vector3.new(0.22, ropeLength, 0.22)
-		r.Material = Enum.Material.Neon
+		r.Anchored = true; r.CanCollide = false; r.CastShadow = false
+		r.Size = Vector3.new(0.2, ropeLen, 0.2)
 		r.Color = Color3.fromRGB(236, 232, 218)
-		r.Transparency = 0.1
+		r.Material = Enum.Material.SmoothPlastic
 		r.Parent = folder
 		return r
 	end
-	local leftRope = newRope()
-	local rightRope = newRope()
+	local ropeL, ropeR = makeRope(), makeRope()
 
-	-- Crescent seat: row of small balls curving up at the ends (hammock shape)
-	local crescent = {}
-	local crescentN = 9
-	for i = 1, crescentN do
-		crescent[i] = newBall(folder, pivotPos, 2, Color3.fromRGB(246, 242, 230), Enum.Material.Neon, 0)
-	end
-
-	-- Plain part (not a Seat): the rider is posed manually, and a Seat would
-	-- auto-sit anyone who brushes it and fight the manual pose.
-	local seat = Instance.new("Part")
-	seat.Anchored = true
-	seat.CanCollide = false
-	seat.CastShadow = false
-	seat.Size = Vector3.new(4, 1, 3)
-	seat.Transparency = 1
-	seat.Parent = folder
-
-	-- Prompt lives on a STATIONARY anchor at the base (the seat itself swings, which
-	-- makes its button hard to tap)
-	local swingAnchor = Instance.new("Part")
-	swingAnchor.Anchored = true
-	swingAnchor.CanCollide = false
-	swingAnchor.CastShadow = false
-	swingAnchor.Transparency = 1
-	swingAnchor.Size = Vector3.new(3, 5, 3)
-	swingAnchor.Position = swingPos + Vector3.new(0, 3, 0)
-	swingAnchor.Parent = folder
-	local swingPrompt = Instance.new("ProximityPrompt")
-	swingPrompt.ActionText = "Hop on"
-	swingPrompt.ObjectText = "Moon swing"
-	swingPrompt.HoldDuration = 0
-	swingPrompt.RequiresLineOfSight = false
-	swingPrompt.MaxActivationDistance = 16
-	swingPrompt.Parent = swingAnchor
-
-	local swingAmp = 0
-	local swingRiderCF = CFrame.new()
-	local function updateSwing(t, dt)
-		-- Only swing while you're actually riding it. Ease the amplitude so it
-		-- builds up when you hop on and settles hanging straight when you get off.
+	local function updateSwing(dt, t)
 		local target = (mounted ~= nil and mounted.kind == "swing") and 1 or 0
 		swingAmp = swingAmp + (target - swingAmp) * math.clamp(dt * 2, 0, 1)
 		if swingAmp < 0.002 then swingAmp = 0 end
-		local angle = math.sin(t * swingSpeed) * swingMaxAngle * swingAmp
-		local dir = Vector3.new(math.sin(angle), -math.cos(angle), 0)
-		local side = Vector3.new(0, 0, 1)
-		local seatMid = pivotPos + dir * ropeLength
-		seat.CFrame = CFrame.new(seatMid + Vector3.new(0, 1, 0)) * CFrame.Angles(0, 0, angle)
-		-- rider pose: sit on the crescent, lean with the swing, face the travel line
-		swingRiderCF = CFrame.new(seatMid + Vector3.new(0, 2.3, 0)) * CFrame.Angles(0, 0, angle) * CFrame.Angles(0, math.rad(90), 0)
-		for i, rope in ipairs({ leftRope, rightRope }) do
-			local off = (i == 1 and -halfWidth or halfWidth)
-			local top = pivotPos + side * off
-			local bot = seatMid + side * off
-			local mid = (top + bot) / 2
-			local len = (top - bot).Magnitude
-			rope.Size = Vector3.new(0.22, len, 0.22)
-			rope.CFrame = CFrame.new(mid, top) * CFrame.Angles(math.rad(90), 0, 0)
+		local ang = math.sin(t * swingSpeed) * swingMax * swingAmp
+		local seatPos = pivot + Vector3.new(0, -ropeLen * math.cos(ang), -ropeLen * math.sin(ang))
+		if seatPart then seatPart.CFrame = CFrame.new(seatPos) * CFrame.Angles(ang, 0, 0) end
+		for i, rope in ipairs({ ropeL, ropeR }) do
+			local sx = (i == 1) and -ropeHalf or ropeHalf
+			local top = pivot + Vector3.new(sx, 0, 0)
+			local bot = seatPos + Vector3.new(sx, 0, 0)
+			rope.Size = Vector3.new(0.2, (top - bot).Magnitude, 0.2)
+			rope.CFrame = CFrame.new((top + bot) / 2, top) * CFrame.Angles(math.rad(90), 0, 0)
 		end
-		for i = 1, crescentN do
-			local f = (i - 1) / (crescentN - 1)
-			local zPos = (f - 0.5) * 2 * halfWidth
-			local lift = ((f - 0.5) * 2) ^ 2 * 1.6
-			crescent[i].CFrame = CFrame.new(seatMid + side * zPos + Vector3.new(0, lift, 0))
-		end
+		swingRiderCF = CFrame.new(seatPos + Vector3.new(0, 1.7, 0)) * CFrame.Angles(ang, 0, 0)
 	end
 	updateSwing(0, 0)
 
-	-- Cloud lounge chairs: chaise-lounges built from cloud balls. You LIE FLAT on
-	-- your back on them (manual pose, not a Roblox Seat), and the pose follows the
-	-- chair's gentle float so you drift with the cloud. Two, in their own clearing.
-	local chairs = {}
-	-- Orientation that lays the avatar on its back: head along the chair's local +Z
-	-- (toward the raised backrest), face pointing up at the sky.
-	local lieLocalRot = CFrame.fromMatrix(Vector3.zero, Vector3.new(1, 0, 0), Vector3.new(0, 0, 1))
-	local function buildChair(basePos, faceYaw)
-		local parts = {}
-		local rot = CFrame.new(basePos + Vector3.new(0, 3, 0)) * CFrame.Angles(0, faceYaw, 0)
-		local rec = { rot = rot, parts = parts, phase = math.random() * math.pi * 2, lieCF = rot }
-		-- seat bed: 3 balls along local Z (the length you lie along)
-		for _, dz in ipairs({ -3.2, 0, 3.2 }) do
-			parts[#parts + 1] = { ball = newBall(folder, Vector3.zero, 5.5, CLOUD_COLOR, Enum.Material.SmoothPlastic, 0), off = Vector3.new(0, 0, dz) }
-		end
-		-- side armrests
-		parts[#parts + 1] = { ball = newBall(folder, Vector3.zero, 2.6, CLOUD_COLOR, Enum.Material.SmoothPlastic, 0), off = Vector3.new(3, 1.4, 0) }
-		parts[#parts + 1] = { ball = newBall(folder, Vector3.zero, 2.6, CLOUD_COLOR, Enum.Material.SmoothPlastic, 0), off = Vector3.new(-3, 1.4, 0) }
-		-- raised backrest / pillow at the head end (+Z)
-		parts[#parts + 1] = { ball = newBall(folder, Vector3.zero, 5, CLOUD_COLOR, Enum.Material.SmoothPlastic, 0), off = Vector3.new(0, 2.6, 5) }
-		parts[#parts + 1] = { ball = newBall(folder, Vector3.zero, 4.2, CLOUD_COLOR, Enum.Material.SmoothPlastic, 0), off = Vector3.new(0, 4.2, 6.4) }
-		-- prompt on a stationary anchor at the chair base
-		local anchor = Instance.new("Part")
-		anchor.Anchored = true
-		anchor.CanCollide = false
-		anchor.CastShadow = false
-		anchor.Transparency = 1
-		anchor.Size = Vector3.new(5, 4, 9)
-		anchor.Position = basePos + Vector3.new(0, 3, 0)
-		anchor.Parent = folder
-		local prompt = Instance.new("ProximityPrompt")
-		prompt.ActionText = "Lie down"
-		prompt.ObjectText = "Cloud lounger"
-		prompt.HoldDuration = 0
-		prompt.RequiresLineOfSight = false
-		prompt.MaxActivationDistance = 16
-		prompt.Parent = anchor
-		table.insert(loungeConns, prompt.Triggered:Connect(function(plr)
-			if plr ~= LP then return end
-			if mounted and mounted.ref == rec then
+	-- ===================== Prompts =====================
+	local function addPrompt(pos, action, object, onTrigger)
+		local a = Instance.new("Part")
+		a.Anchored = true; a.CanCollide = false; a.CastShadow = false; a.Transparency = 1
+		a.Size = Vector3.new(6, 6, 6); a.Position = center + pos; a.Parent = folder
+		local pr = Instance.new("ProximityPrompt")
+		pr.ActionText = action; pr.ObjectText = object
+		pr.HoldDuration = 0; pr.RequiresLineOfSight = false; pr.MaxActivationDistance = 18
+		pr.Parent = a
+		table.insert(loungeConns, pr.Triggered:Connect(function(plr) if plr == LP then onTrigger() end end))
+	end
+
+	addPrompt(Vector3.new(-13.864, 3.5, 1.948), "Hop on", "Moon swing", function()
+		if mounted and mounted.kind == "swing" then unmount() else mountOn("swing", function() return swingRiderCF end) end
+	end)
+
+	local function addChair(name)
+		local e
+		for _, x in ipairs(MAP) do if x.n == name then e = x; break end end
+		if not e then return end
+		local chairPos = center + e.p
+		-- lie flat on the back, head toward +X (toward the island centre), face up
+		local lieCF = CFrame.fromMatrix(chairPos + Vector3.new(0, 2.4, 0), Vector3.new(0, 0, -1), Vector3.new(1, 0, 0), Vector3.new(0, -1, 0))
+		addPrompt(e.p + Vector3.new(0, 1.5, 0), "Lie down", "Cloud lounger", function()
+			if mounted and mounted.ref == name then
 				unmount()
 			else
-				mountOn("chair", function() return rec.lieCF end)
-				if mounted then mounted.ref = rec end
+				mountOn("chair", function() return lieCF end)
+				if mounted then mounted.ref = name end
 			end
-		end))
-		table.insert(chairs, rec)
+		end)
 	end
-	buildChair(chair1, math.rad(205))
-	buildChair(chair2, math.rad(205))
+	addChair("Wolkenstuhl_1")
+	addChair("Wolkenstuhl_2")
 
-	local function updateChairs(t)
-		for _, c in ipairs(chairs) do
-			-- gentle floating bob; the lying pose tracks it so you bob with the cloud
-			local bob = math.sin(t * 0.9 + c.phase) * 0.5
-			local base = c.rot * CFrame.new(0, bob, 0)
-			for _, pr in ipairs(c.parts) do
-				pr.ball.CFrame = base * CFrame.new(pr.off)
-			end
-			c.lieCF = base * CFrame.new(0, 2.8, 0) * lieLocalRot
-		end
-	end
-	updateChairs(0)
+	addPrompt(Vector3.new(0, 2.5, 9), "Float back down", "Leave the lounge", function()
+		destroyLounge()
+		ctx.notify("Lounge", "Welcome back!", 2)
+	end)
 
-	-- Floating leaves: flat tan parallelograms that drift down and rotate
-	local leaves = {}
-	for i = 1, 10 do
-		local leaf = Instance.new("Part")
-		leaf.Anchored = true
-		leaf.CanCollide = false
-		leaf.CastShadow = false
-		leaf.Size = Vector3.new(2.2, 0.15, 3)
-		leaf.Material = Enum.Material.SmoothPlastic
-		leaf.Color = Color3.fromRGB(238, 224, 176)
-		leaf.Transparency = 0
-		leaf.Position = center + Vector3.new(math.random(-70, 70), math.random(15, 80), math.random(-70, 70))
-		leaf.Parent = folder
-		leaves[i] = {
-			part = leaf,
-			baseX = leaf.Position.X,
-			baseZ = leaf.Position.Z,
-			fall = 4 + math.random() * 4,
-			spin = (math.random() - 0.5) * 2,
-			sway = 2 + math.random() * 5,
-			phase = math.random() * math.pi * 2,
-			top = center.Y + 80,
-			bottom = FLOOR_TOP + 1,
-		}
-	end
-
-	-- Single Heartbeat drives swing + chairs + leaves
+	-- ===================== One Heartbeat: swing + cloud bob + rider pose =====================
 	table.insert(loungeConns, RunService.Heartbeat:Connect(function(dt)
 		local t = tick()
-		updateSwing(t, dt)
-		updateChairs(t)
-		for _, L in ipairs(leaves) do
-			local p = L.part
-			local y = p.Position.Y - L.fall * dt
-			if y < L.bottom then
-				y = L.top
-			end
-			local x = L.baseX + math.sin(t * 0.5 + L.phase) * L.sway
-			local z = L.baseZ + math.cos(t * 0.4 + L.phase) * L.sway
-			p.CFrame = CFrame.new(x, y, z) * CFrame.Angles(t * L.spin, t * L.spin * 0.7, L.phase)
+		updateSwing(dt, t)
+		for _, c in ipairs(clouds) do
+			c.part.Position = c.base + Vector3.new(0, math.sin(t * c.spd + c.phase) * c.amp, 0)
 		end
-		-- Drive the mounted avatar's pose every frame so it sits/lies in place and
-		-- moves with whatever it's on (the swing arc, the chair's float).
 		if mounted then
-			local root = ctx.features.getRoot()
-			if root then
-				root.CFrame = mounted.get()
-			else
-				unmount()
-			end
+			local r = ctx.features.getRoot()
+			if r then r.CFrame = mounted.get() else unmount() end
 		end
 	end))
 
-	-- Press jump (space on PC, the jump button on mobile) to get up from a mount.
 	table.insert(loungeConns, UserInputService.JumpRequest:Connect(function()
 		if mounted then unmount() end
 	end))
 
-	-- Leave: a small glowing cloud bubble you walk up to and tap (line-of-sight off
-	-- so the clouds never block the button)
-	local leaveBubble = newBall(folder, Vector3.new(center.X, FLOOR_TOP + 3, center.Z + 10), 4, Color3.fromRGB(250, 246, 232), Enum.Material.Neon, 0.1)
-	local leavePrompt = Instance.new("ProximityPrompt")
-	leavePrompt.ActionText = "Float back down"
-	leavePrompt.ObjectText = "Leave the lounge"
-	leavePrompt.HoldDuration = 0
-	leavePrompt.RequiresLineOfSight = false
-	leavePrompt.MaxActivationDistance = 16
-	leavePrompt.Parent = leaveBubble
-
-	table.insert(loungeConns, leavePrompt.Triggered:Connect(function(plr)
-		if plr == LP then
-			destroyLounge()
-			ctx.notify("Lounge", "Welcome back!", 2)
-		end
-	end))
-	table.insert(loungeConns, swingPrompt.Triggered:Connect(function(plr)
-		if plr ~= LP then return end
-		if mounted and mounted.kind == "swing" then
-			unmount()
-		else
-			mountOn("swing", function() return swingRiderCF end)
-		end
-	end))
-
-	-- Teleport player onto the cloud floor (clear flat spot at the center)
-	root.CFrame = CFrame.new(center + Vector3.new(0, 5, 0))
-	ctx.notify("Cloud Nine", "Lie on a cloud chair or hop on the swing. Type !lounge again to leave.", 5)
+	-- land the player on the island
+	root.CFrame = CFrame.new(center + Vector3.new(0, 4, 0))
+	ctx.notify("Cloud Nine", "Lie on a cloud chair or hop on the swing. !lounge again to leave.", 5)
 end
+
 
 ctx.onCleanup(function()
 	if loungeFolder then destroyLounge() end
