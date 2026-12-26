@@ -8,16 +8,14 @@ local HttpService = game:GetService("HttpService")
 local LP = Players.LocalPlayer
 local BASE_URL = "https://raw.githubusercontent.com/aphesari1-spec/CHILLZ-ADMIN/refs/heads/claude/dreamy-meitner-gsnrai/"
 local CACHE_BUSTER = "" -- Optional during active dev, e.g. "?v=1"
-local _chillzEnv = nil
-pcall(function() if type(getgenv) == "function" then _chillzEnv = getgenv() end end)
-if rawget(_G, "_chillz_session") or (type(_chillzEnv) == "table" and rawget(_chillzEnv, "_chillz_session")) then
+local env = (getgenv and getgenv()) or shared or {}
+
+if env.CHILLZ_RUNNING == game.JobId then
 	pcall(function()
-		game:GetService("StarterGui"):SetCore("SendNotification", { Title = "CHILLZ ADMIN", Text = "Already running. Unload it first.", Duration = 3 })
+		game:GetService("StarterGui"):SetCore("SendNotification", { Title = "CHILLZ ADMIN", Text = "Already running. Unload it first.", Duration = 4 })
 	end)
 	return
 end
-_G._chillz_session = true
-if type(_chillzEnv) == "table" then _chillzEnv._chillz_session = true end
 
 local function fetchSource(relPath)
 	local url = BASE_URL .. relPath .. CACHE_BUSTER
@@ -110,8 +108,8 @@ local function destroyAll()
 		ctx.cleanups[i] = nil
 	end
 
-	_G._chillz_session = nil
-	if type(_chillzEnv) == "table" then _chillzEnv._chillz_session = nil end
+	env.CHILLZ_RUNNING = nil
+	env.CHILLZ_AUTO_REEXEC = false
 end
 
 -- Expose cleanup handle if desired
@@ -119,14 +117,16 @@ ctx.destroy = destroyAll
 if shared then
 	shared.CHILLZ_CTX = ctx
 end
-pcall(function() if type(getgenv) == "function" then getgenv().ModularAppDestroy = destroyAll end end)
-do
-	local qot = nil
-	pcall(function() qot = queue_on_teleport or queueonteleport end)
-	if type(qot) == "function" then
-		local url = BASE_URL .. "main.lua" .. CACHE_BUSTER
-		qot(string.format("do\n\tlocal LOCK = 'CHILLZ/.exec_lock'\n\tlocal now = os.time()\n\tlocal ok, raw = pcall(readfile, LOCK)\n\tif ok and tonumber(raw) and (now - tonumber(raw)) < 10 then return end\n\tpcall(function()\n\t\tif not isfolder('CHILLZ') then makefolder('CHILLZ') end\n\t\twritefile(LOCK, tostring(now))\n\tend)\nend\nif not game:IsLoaded() then game.Loaded:Wait() end\nloadstring(game:HttpGet(%q))()", url))
-	end
+if getgenv then
+	getgenv().ModularAppDestroy = destroyAll
+end
+env.CHILLZ_RUNNING = game.JobId
+env.CHILLZ_AUTO_REEXEC = true
+if queue_on_teleport then
+	queue_on_teleport(string.format(
+		'if getgenv and getgenv().CHILLZ_AUTO_REEXEC and getgenv().CHILLZ_RUNNING ~= game.JobId then loadstring(game:HttpGet(%q))() end',
+		BASE_URL .. "main.lua" .. CACHE_BUSTER
+	))
 end
 
 -- Load modules in dependency order
