@@ -1781,7 +1781,7 @@ rebuild = function()
 	end
 	order = 0
 	local group = groupInfo(selectedGroup)
-	titleText.Text = "Reanimate  " .. group.title
+	titleText.Text = group.id == "power" and "Reanimate" or ("Reanimate  " .. group.title)
 	for id, btn in pairs(railButtons) do
 		btn.BackgroundColor3 = id == selectedGroup and ACCENT or CARD
 	end

@@ -314,6 +314,11 @@ local require = env.require
         if typeof(model) ~= "Instance" then
             return ("bad argument #1 to 'clone_char' (Instance expected, got %s)"):format(typeof(model))
         end
+        for _, old in stalkie.services.workspace:GetChildren() do
+            if old.Name == "Reanimation" and old:IsA("Model") then
+                pcall(function() old:Destroy() end)
+            end
+        end
         model.Archivable = true
         local new_clone = model:Clone()
         model.Archivable = false
