@@ -468,28 +468,7 @@ local function hidePromptGuis()
 	scanBlockers()
 end
 
--- Roblox's full-screen invisible "Modal" button catches every tap while one of its prompts is
--- open. Its state is remembered here so it can be put back when the join ends.
-local modalSaved = {}
-
-function disableModals()
-	for _, d in ipairs(CoreGui:GetDescendants()) do
-		if d:IsA("GuiButton") and d.Name == "Modal" and (d.Active or d.Visible) and not modalSaved[d] then
-			modalSaved[d] = { Active = d.Active, Visible = d.Visible }
-			pcall(function()
-				d.Active = false
-				d.Visible = false
-			end)
-		end
-	end
-end
-
--- Some teleport-failure prompts (e.g. GameFull) are a full-screen Active Frame such as
--- "promptOverlay" that swallows every tap and the mobile joystick, with no "Teleport Failed"
--- text and no "Modal" button. Neutralise any full-screen, visible, Active GuiObject that is not
--- part of our own UI: clear Active so input passes through, and hide obvious dim/overlay frames.
 local OUR_GUI_NAME = "ModularUI_Gui"
-local overlaySaved = {}
 
 local function underOurGui(obj)
 	local cur = obj
@@ -501,6 +480,42 @@ local function underOurGui(obj)
 	end
 	return false
 end
+
+-- A GuiButton with .Modal = true sinks ALL input to every other GUI and the touch thumbstick,
+-- however small or invisible it is, so the screen looks clear yet nothing is tappable. Roblox's
+-- teleport prompt uses one. Clear .Modal (and Active/Visible for the classic "Modal" button) on
+-- every such button outside our own UI, saving state to restore when the join ends.
+local modalSaved = {}
+
+function disableModals()
+	local roots = { CoreGui, LP:FindFirstChild("PlayerGui") }
+	local foundName = nil
+	for _, root in ipairs(roots) do
+		if root then
+			for _, d in ipairs(root:GetDescendants()) do
+				if d:IsA("GuiButton") and (d.Modal or d.Name == "Modal") and not underOurGui(d) then
+					if modalSaved[d] == nil then
+						modalSaved[d] = { Active = d.Active, Visible = d.Visible, Modal = d.Modal }
+						foundName = d.Name .. (d.Modal and " (.Modal)" or "")
+					end
+					pcall(function() d.Modal = false end)
+					if d.Name == "Modal" then
+						pcall(function() d.Active = false; d.Visible = false end)
+					end
+				end
+			end
+		end
+	end
+	if foundName then
+		ctx.notify("Modal", "Cleared input-blocking button: " .. foundName, 3)
+	end
+end
+
+-- Some teleport-failure prompts (e.g. GameFull) are a full-screen Active Frame such as
+-- "promptOverlay" that swallows every tap and the mobile joystick. Neutralise any full-screen,
+-- visible, Active GuiObject outside our own UI: clear Active so input passes through, and hide
+-- obvious dim/overlay frames.
+local overlaySaved = {}
 
 function neutralizeOverlays()
 	local cam = workspace.CurrentCamera
@@ -548,6 +563,7 @@ local function restorePromptGuis()
 		pcall(function()
 			btn.Active = saved.Active
 			btn.Visible = saved.Visible
+			btn.Modal = saved.Modal
 		end)
 	end
 	modalSaved = {}
