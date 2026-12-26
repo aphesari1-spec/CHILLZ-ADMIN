@@ -395,7 +395,33 @@ end
 
 local disableModals, neutralizeOverlays -- forward declarations; real definitions below
 
+-- A failed teleport leaves the character controls (and the mobile thumbstick) disabled by Roblox's
+-- PlayerModule, so movement and taps stay dead even once no GUI is covering the screen. Re-enable
+-- them. Runs every pass while joining, since each retry disables them again.
+local function reEnableControls()
+	pcall(function()
+		local ps = LP:FindFirstChild("PlayerScripts")
+		local pm = ps and ps:FindFirstChild("PlayerModule")
+		if pm then
+			local playerModule = require(pm)
+			local controls = playerModule.GetControls and playerModule:GetControls()
+			if controls and controls.Enable then
+				controls:Enable()
+			end
+		end
+	end)
+	pcall(function()
+		local char = LP.Character
+		local hum = char and char:FindFirstChildOfClass("Humanoid")
+		if hum then
+			if hum.PlatformStand then hum.PlatformStand = false end
+			if not hum.AutoRotate then hum.AutoRotate = true end
+		end
+	end)
+end
+
 local function hidePromptGuis()
+	reEnableControls()
 	-- Always run while joining: these catch the input blockers that have no dismissable text box
 	-- (the "Modal" button and full-screen overlay frames such as promptOverlay / GameFull).
 	disableModals()
@@ -526,6 +552,7 @@ local function restorePromptGuis()
 	end
 	modalSaved = {}
 	restoreOverlays()
+	reEnableControls()
 end
 
 task.spawn(function()
