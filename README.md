@@ -48,3 +48,9 @@ python3 test/build_place.py --autotest # same, but runs the automated checks on 
 Open `test/CHILLZ-Test.rbxlx` in Studio and press Play (F5). The **Test Lab** bar (bottom left) previews phone sizes (portrait and landscape presets or a custom width and height). The place also has three test bots for the Players page, plus a wall, steps, a tower and a far platform for testing noclip, fly and click teleport.
 
 With `--autotest`, pass/fail lines prefixed `[CHILLZ-TEST]` appear in the Studio output. They check every page at every preset, the UI scale and panel size settings, the Click TP tool, and the View/Stop button.
+
+## Obfuscated build
+
+`dist/main.obf.lua` is `main.lua` run through Prometheus (Medium preset, Luau target). Edit `main.lua`, not the dist file.
+
+Based on Prometheus by Elias Oelschner, https://github.com/prometheus-lua/Prometheus
