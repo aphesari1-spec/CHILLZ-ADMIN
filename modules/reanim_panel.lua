@@ -1044,7 +1044,7 @@ end
 
 local function emoteMatches(emote)
 	if emoteFilter == "favorites" and not favoriteEmotes[emote.id] then return false end
-	if emoteFilter == "custom" and not emote.custom then return false end
+	if emoteFilter == "custom" and not emote.userAdded then return false end
 	local q = string.lower(emoteQuery)
 	if q == "" then return true end
 	return string.find(string.lower(emote.title .. " " .. (emote.caption or "")), q, 1, true) ~= nil
@@ -1329,91 +1329,146 @@ local function renderEmotes()
 		corner(importBtn, 8)
 
 		local importing = false
+
+		local hasFilePicker = pcall(function() return type(getfilefromuser) == "function" end)
+
 		ctx.bind(importBtn.Activated, function()
 			if importing then return end
 			importing = true
-			importBtn.Text = "Paste URL or file path..."
 
-			local inputBox = Instance.new("TextBox")
-			inputBox.PlaceholderText = "Paste URL or file path, then press Enter"
-			inputBox.Text = ""
-			inputBox.Size = UDim2.new(1, -28, 0, 32)
-			inputBox.Position = UDim2.new(0, 14, 0, 6)
-			inputBox.BackgroundColor3 = Color3.fromRGB(35, 35, 45)
-			inputBox.Font = Enum.Font.Gotham
-			inputBox.TextColor3 = WHITE
-			inputBox.TextSize = 12
-			inputBox.ClearTextOnFocus = false
-			inputBox.Parent = importRow
-			corner(inputBox, 8)
-			local pad = Instance.new("UIPadding")
-			pad.PaddingLeft = UDim.new(0, 8)
-			pad.PaddingRight = UDim.new(0, 8)
-			pad.Parent = inputBox
-			importBtn.Visible = false
-
-			inputBox.FocusLost:Connect(function(enterPressed)
-				local input = inputBox.Text
-				inputBox:Destroy()
-				importBtn.Visible = true
-				importing = false
-
-				if not enterPressed or input == "" then
+			if hasFilePicker then
+				importBtn.Text = "Choose a file..."
+				task.spawn(function()
+					local ok, result = pcall(getfilefromuser, ".lua")
+					importing = false
 					importBtn.Text = "+ Import Emote"
-					return
-				end
+					if not ok or not result then return end
 
-				importBtn.Text = "Loading..."
-				local source = nil
-				local name = nil
+					local source, name
+					if type(result) == "string" then
+						local rok, src = pcall(readfile, result)
+						if rok and src and src ~= "" then
+							source = src
+							name = string.match(result, "([^/\\]+)%.lua") or string.match(result, "([^/\\]+)$") or "imported"
+						else
+							ctx.notify("Emotes", "Could not read selected file", 4)
+							return
+						end
+					elseif type(result) == "table" then
+						source = result.Content or result.content or result.Data or result.data
+						name = result.Name or result.name or result.FileName or "imported"
+						name = string.match(name, "([^/\\%.]+)") or "imported"
+						if not source or source == "" then
+							ctx.notify("Emotes", "Selected file is empty", 4)
+							return
+						end
+					end
 
-				local isUrl = string.match(input, "^https?://")
-				if isUrl then
-					local ok, src = pcall(function() return game:HttpGet(input) end)
-					if ok and src and src ~= "" then
-						source = src
-						name = string.match(input, "/([^/]+)%.lua") or string.match(input, "/([^/]+)$") or "imported"
+					if not source then
+						ctx.notify("Emotes", "Could not read file", 4)
+						return
+					end
+
+					local fok, fn = pcall(loadstring, source)
+					if not fok or not fn then
+						ctx.notify("Emotes", "File is not valid Lua", 4)
+						return
+					end
+					local dok, data = pcall(fn)
+					if not dok or type(data) ~= "table" then
+						ctx.notify("Emotes", "File did not return a keyframe table", 4)
+						return
+					end
+
+					local entry = addUserEmote(name, source)
+					if entry then
+						ctx.notify("Emotes", "Added: " .. entry.title, 3)
+						rebuild()
 					else
-						ctx.notify("Emotes", "Failed to download from URL", 4)
+						ctx.notify("Emotes", "Failed to save emote", 4)
+					end
+				end)
+			else
+				importBtn.Text = "Paste URL or file path..."
+				local inputBox = Instance.new("TextBox")
+				inputBox.PlaceholderText = "Paste URL or file path, then press Enter"
+				inputBox.Text = ""
+				inputBox.Size = UDim2.new(1, -28, 0, 32)
+				inputBox.Position = UDim2.new(0, 14, 0, 6)
+				inputBox.BackgroundColor3 = Color3.fromRGB(35, 35, 45)
+				inputBox.Font = Enum.Font.Gotham
+				inputBox.TextColor3 = WHITE
+				inputBox.TextSize = 12
+				inputBox.ClearTextOnFocus = false
+				inputBox.Parent = importRow
+				corner(inputBox, 8)
+				local pad = Instance.new("UIPadding")
+				pad.PaddingLeft = UDim.new(0, 8)
+				pad.PaddingRight = UDim.new(0, 8)
+				pad.Parent = inputBox
+				importBtn.Visible = false
+
+				inputBox.FocusLost:Connect(function(enterPressed)
+					local input = inputBox.Text
+					inputBox:Destroy()
+					importBtn.Visible = true
+					importing = false
+
+					if not enterPressed or input == "" then
 						importBtn.Text = "+ Import Emote"
 						return
 					end
-				else
-					local ok, src = pcall(readfile, input)
-					if ok and src and src ~= "" then
-						source = src
-						name = string.match(input, "([^/\\]+)%.lua") or string.match(input, "([^/\\]+)$") or "imported"
+
+					importBtn.Text = "Loading..."
+					local source, name
+
+					if string.match(input, "^https?://") then
+						local ok, src = pcall(function() return game:HttpGet(input) end)
+						if ok and src and src ~= "" then
+							source = src
+							name = string.match(input, "/([^/]+)%.lua") or string.match(input, "/([^/]+)$") or "imported"
+						else
+							ctx.notify("Emotes", "Failed to download from URL", 4)
+							importBtn.Text = "+ Import Emote"
+							return
+						end
 					else
-						ctx.notify("Emotes", "Could not read file: " .. input, 4)
+						local ok, src = pcall(readfile, input)
+						if ok and src and src ~= "" then
+							source = src
+							name = string.match(input, "([^/\\]+)%.lua") or string.match(input, "([^/\\]+)$") or "imported"
+						else
+							ctx.notify("Emotes", "Could not read file: " .. input, 4)
+							importBtn.Text = "+ Import Emote"
+							return
+						end
+					end
+
+					local fok, fn = pcall(loadstring, source)
+					if not fok or not fn then
+						ctx.notify("Emotes", "File is not valid Lua", 4)
 						importBtn.Text = "+ Import Emote"
 						return
 					end
-				end
+					local dok, data = pcall(fn)
+					if not dok or type(data) ~= "table" then
+						ctx.notify("Emotes", "File did not return a keyframe table", 4)
+						importBtn.Text = "+ Import Emote"
+						return
+					end
 
-				local ok, fn = pcall(loadstring, source)
-				if not ok or not fn then
-					ctx.notify("Emotes", "File is not valid Lua", 4)
+					local entry = addUserEmote(name, source)
+					if entry then
+						ctx.notify("Emotes", "Added: " .. entry.title, 3)
+					else
+						ctx.notify("Emotes", "Failed to save emote", 4)
+					end
 					importBtn.Text = "+ Import Emote"
-					return
-				end
-				local ok2, data = pcall(fn)
-				if not ok2 or type(data) ~= "table" then
-					ctx.notify("Emotes", "File did not return a keyframe table", 4)
-					importBtn.Text = "+ Import Emote"
-					return
-				end
+					rebuild()
+				end)
 
-				local entry = addUserEmote(name, source)
-				if entry then
-					ctx.notify("Emotes", "Added: " .. entry.title, 3)
-				else
-					ctx.notify("Emotes", "Failed to save emote", 4)
-				end
-				importBtn.Text = "+ Import Emote"
-				rebuild()
-			end)
-
-			inputBox:CaptureFocus()
+				inputBox:CaptureFocus()
+			end
 		end)
 	end
 
