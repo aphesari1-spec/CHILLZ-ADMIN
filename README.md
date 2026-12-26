@@ -14,15 +14,13 @@ Call `getgenv().ModularAppDestroy()` to disconnect all connections and run every
 
 | File | Purpose |
 | --- | --- |
-| `src/main.lua` | Entry point source. Creates `ctx` (services, colors, config, connection/cleanup tracking), loads modules, exposes `ModularAppDestroy`. |
-| `src/modules/ui.lua` | Core GUI containers, styling helpers, notifications. |
-| `src/modules/config_theme.lua` | Saved settings (`ChillzAdmin/config.json`) and theme presets. |
-| `src/modules/features.lua` | Movement/world state (fly, noclip, infinite jump, click TP), player and server helpers. |
-| `src/modules/pages.lua` | Wires UI buttons and commands to the feature modules. |
-| `src/modules/vcb.lua` | Mic HUD, mute toggle and cleanup. |
-| `src/modules/reanim.lua` | Limb state, joint sync, playback/recording hooks. |
-
-Edit files in `src/`. The root `main.lua` and `dist/modules/*.lua` are generated from them and should not be edited by hand.
+| `main.lua` | Entry point. Creates `ctx` (services, colors, config, connection/cleanup tracking), loads modules, exposes `ModularAppDestroy`. |
+| `modules/ui.lua` | Core GUI containers, styling helpers, notifications. |
+| `modules/config_theme.lua` | Saved settings (`ChillzAdmin/config.json`) and theme presets. |
+| `modules/features.lua` | Movement/world state (fly, noclip, infinite jump, click TP), player and server helpers. |
+| `modules/pages.lua` | Wires UI buttons and commands to the feature modules. |
+| `modules/vcb.lua` | Mic HUD, mute toggle and cleanup. |
+| `modules/reanim.lua` | Limb state, joint sync, playback/recording hooks. |
 
 ## Module contract
 
@@ -36,7 +34,7 @@ Useful `ctx` members: `ctx.services`, `ctx.LP`, `ctx.cfg`, `ctx.C` (colors), `ct
 
 ## Development
 
-While iterating, set `CACHE_BUSTER` in `src/main.lua` (e.g. `"?v=2"`) and rebuild, so GitHub's raw CDN doesn't serve stale modules.
+While iterating, set `CACHE_BUSTER` in `main.lua` (e.g. `"?v=2"`) so GitHub's raw CDN doesn't serve stale modules.
 
 ## Test place
 
@@ -50,19 +48,3 @@ python3 test/build_place.py --autotest # same, but runs the automated checks on 
 Open `test/CHILLZ-Test.rbxlx` in Studio and press Play (F5). The **Test Lab** bar (bottom left) previews phone sizes (portrait and landscape presets or a custom width and height). The place also has three test bots for the Players page, plus a wall, steps, a tower and a far platform for testing noclip, fly and click teleport.
 
 With `--autotest`, pass/fail lines prefixed `[CHILLZ-TEST]` appear in the Studio output. They check every page at every preset, the UI scale and panel size settings, the Click TP tool, and the View/Stop button.
-
-## Obfuscated build
-
-The release is built from `src/` by Prometheus (Medium preset, Luau target): the root `main.lua` and every `dist/modules/*.lua`. Rebuild after any change to `src/`:
-
-```bash
-PROMETHEUS_DIR=/path/to/Prometheus tools/build_dist.sh   # needs Lua 5.1
-```
-
-Loader for the obfuscated build:
-
-```lua
-loadstring(game:HttpGet("https://raw.githubusercontent.com/aphesari1-spec/CHILLZ-ADMIN/refs/heads/claude/dreamy-meitner-gsnrai/main.lua"))()
-```
-
-Based on Prometheus by Elias Oelschner, https://github.com/prometheus-lua/Prometheus
