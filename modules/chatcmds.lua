@@ -138,6 +138,7 @@ local function destroyLounge()
 		lighting.FogStart = savedLighting.fogStart
 		lighting.FogEnd = savedLighting.fogEnd
 		lighting.FogColor = savedLighting.fogColor
+		lighting.ExposureCompensation = savedLighting.exposure or 0
 		local atmo = lighting:FindFirstChildOfClass("Atmosphere")
 		if atmo and savedLighting.atmoDecay then
 			atmo.Decay = savedLighting.atmoDecay
@@ -277,19 +278,21 @@ local function buildLounge()
 	savedLighting = {
 		ambient = lighting.Ambient, outdoor = lighting.OutdoorAmbient, brightness = lighting.Brightness,
 		clockTime = lighting.ClockTime, fogStart = lighting.FogStart, fogEnd = lighting.FogEnd, fogColor = lighting.FogColor,
+		exposure = lighting.ExposureCompensation,
 	}
 	if atmo then
 		savedLighting.atmoDecay = atmo.Decay; savedLighting.atmoDensity = atmo.Density
 		savedLighting.atmoGlare = atmo.Glare; savedLighting.atmoHaze = atmo.Haze
 	end
 	lighting.ClockTime = 0
-	lighting.Brightness = 1.6
-	lighting.Ambient = Color3.fromRGB(150, 152, 178)
-	lighting.OutdoorAmbient = Color3.fromRGB(138, 140, 166)
+	lighting.Brightness = 0.7
+	lighting.Ambient = Color3.fromRGB(64, 68, 92)
+	lighting.OutdoorAmbient = Color3.fromRGB(54, 58, 80)
+	lighting.ExposureCompensation = -0.7
 	lighting.FogStart = 60
 	lighting.FogEnd = 420
-	lighting.FogColor = Color3.fromRGB(150, 152, 184)
-	if atmo then atmo.Density = 0.3; atmo.Decay = Color3.fromRGB(140, 142, 182); atmo.Glare = 0.1; atmo.Haze = 6 end
+	lighting.FogColor = Color3.fromRGB(70, 74, 104)
+	if atmo then atmo.Density = 0.35; atmo.Decay = Color3.fromRGB(70, 74, 110); atmo.Glare = 0.05; atmo.Haze = 4 end
 
 	local folder = Instance.new("Folder")
 	folder.Name = "CHILLZ_Wolken"
