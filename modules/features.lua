@@ -393,9 +393,14 @@ local function scanBlockers()
 	end
 end
 
-local disableModals -- forward declaration; the real definition is below
+local disableModals, neutralizeOverlays -- forward declarations; real definitions below
 
 local function hidePromptGuis()
+	-- Always run while joining: these catch the input blockers that have no dismissable text box
+	-- (the "Modal" button and full-screen overlay frames such as promptOverlay / GameFull).
+	disableModals()
+	neutralizeOverlays()
+
 	local tops = {}
 	local roots = { CoreGui, LP:FindFirstChild("PlayerGui") }
 	for _, root in ipairs(roots) do
@@ -434,7 +439,6 @@ local function hidePromptGuis()
 		end)
 		hiddenGuis[top] = true
 	end
-	disableModals()
 	scanBlockers()
 end
 
@@ -454,6 +458,59 @@ function disableModals()
 	end
 end
 
+-- Some teleport-failure prompts (e.g. GameFull) are a full-screen Active Frame such as
+-- "promptOverlay" that swallows every tap and the mobile joystick, with no "Teleport Failed"
+-- text and no "Modal" button. Neutralise any full-screen, visible, Active GuiObject that is not
+-- part of our own UI: clear Active so input passes through, and hide obvious dim/overlay frames.
+local OUR_GUI_NAME = "ModularUI_Gui"
+local overlaySaved = {}
+
+local function underOurGui(obj)
+	local cur = obj
+	while cur do
+		if cur.Name == OUR_GUI_NAME then
+			return true
+		end
+		cur = cur.Parent
+	end
+	return false
+end
+
+function neutralizeOverlays()
+	local cam = workspace.CurrentCamera
+	local screen = (cam and cam.ViewportSize) or Vector2.new(1, 1)
+	local roots = { CoreGui, LP:FindFirstChild("PlayerGui") }
+	for _, root in ipairs(roots) do
+		if root then
+			for _, d in ipairs(root:GetDescendants()) do
+				if d:IsA("GuiObject") and d.Visible and d.Active
+					and d.AbsoluteSize.X >= screen.X * 0.85 and d.AbsoluteSize.Y >= screen.Y * 0.85
+					and not underOurGui(d) then
+					if overlaySaved[d] == nil then
+						overlaySaved[d] = { Active = d.Active, Visible = d.Visible }
+					end
+					pcall(function() d.Active = false end)
+					local n = string.lower(d.Name)
+					if string.find(n, "overlay") or string.find(n, "shade") or string.find(n, "dim")
+						or string.find(n, "background") or string.find(n, "blur") or string.find(n, "modal") then
+						pcall(function() d.Visible = false end)
+					end
+				end
+			end
+		end
+	end
+end
+
+local function restoreOverlays()
+	for obj, s in pairs(overlaySaved) do
+		pcall(function()
+			obj.Active = s.Active
+			obj.Visible = s.Visible
+		end)
+	end
+	overlaySaved = {}
+end
+
 local function restorePromptGuis()
 	for gui in pairs(hiddenGuis) do
 		pcall(function()
@@ -468,13 +525,14 @@ local function restorePromptGuis()
 		end)
 	end
 	modalSaved = {}
+	restoreOverlays()
 end
 
 task.spawn(function()
 	while promptRunning do
 		if join.active then
 			pcall(hidePromptGuis)
-		elseif next(hiddenGuis) ~= nil or next(modalSaved) ~= nil then
+		elseif next(hiddenGuis) ~= nil or next(modalSaved) ~= nil or next(overlaySaved) ~= nil then
 			pcall(restorePromptGuis)
 		end
 		task.wait(0.3)
