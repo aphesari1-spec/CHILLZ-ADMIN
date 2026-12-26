@@ -393,6 +393,8 @@ local function scanBlockers()
 	end
 end
 
+local disableModals -- forward declaration; the real definition is below
+
 local function hidePromptGuis()
 	local tops = {}
 	local roots = { CoreGui, LP:FindFirstChild("PlayerGui") }
@@ -440,7 +442,7 @@ end
 -- open. Its state is remembered here so it can be put back when the join ends.
 local modalSaved = {}
 
-local function disableModals()
+function disableModals()
 	for _, d in ipairs(CoreGui:GetDescendants()) do
 		if d:IsA("GuiButton") and d.Name == "Modal" and (d.Active or d.Visible) and not modalSaved[d] then
 			modalSaved[d] = { Active = d.Active, Visible = d.Visible }
@@ -471,13 +473,13 @@ end
 task.spawn(function()
 	while promptRunning do
 		if join.active then
-			hidePromptGuis()
+			pcall(hidePromptGuis)
 		elseif next(hiddenGuis) ~= nil or next(modalSaved) ~= nil then
-			restorePromptGuis()
+			pcall(restorePromptGuis)
 		end
 		task.wait(0.3)
 	end
-	restorePromptGuis()
+	pcall(restorePromptGuis)
 end)
 
 local POLL_DELAY = 0.75 -- seconds between server-list checks while waiting for a free slot
