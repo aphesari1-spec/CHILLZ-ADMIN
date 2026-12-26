@@ -223,14 +223,27 @@ local function buildLounge()
 	folder.Parent = workspace
 	loungeFolder = folder
 
-	local FLOOR_TOP = center.Y + 2
+	local FLOOR_TOP = center.Y + 3
 
-	-- Prop positions (kept clear of carpet puffs so they read cleanly)
-	local swingPos = Vector3.new(center.X - 28, FLOOR_TOP, center.Z - 4)
-	local archPos = Vector3.new(center.X + 28, FLOOR_TOP, center.Z - 28)
-	local chair1 = Vector3.new(center.X + 18, FLOOR_TOP, center.Z + 24)
-	local chair2 = Vector3.new(center.X + 31, FLOOR_TOP, center.Z + 22)
-	local clearSpots = { swingPos, chair1, chair2 }
+	-- Robust sit: snap the character onto the seat, then seat it (works on mobile
+	-- executors and with anchored, animated seats)
+	local function sitIn(targetSeat)
+		local hum = ctx.features.getHumanoid()
+		if not hum then return end
+		local hrp = hum.RootPart or (hum.Parent and hum.Parent:FindFirstChild("HumanoidRootPart"))
+		if hrp then
+			hrp.CFrame = targetSeat.CFrame + Vector3.new(0, 3, 0)
+		end
+		pcall(function() targetSeat:Sit(hum) end)
+	end
+
+	-- Prop positions, arranged around the spawn so you see them on arrival and can
+	-- walk right up. Each is kept clear of carpet puffs so it reads cleanly.
+	local swingPos = Vector3.new(center.X - 16, FLOOR_TOP, center.Z - 2)
+	local archPos = Vector3.new(center.X, FLOOR_TOP, center.Z - 24)
+	local chair1 = Vector3.new(center.X + 13, FLOOR_TOP, center.Z + 7)
+	local chair2 = Vector3.new(center.X + 21, FLOOR_TOP, center.Z + 5)
+	local clearSpots = { center + Vector3.new(0, 1, 0), swingPos, chair1, chair2 }
 	local function nearClear(px, pz, r)
 		for _, s in ipairs(clearSpots) do
 			if (px - s.X) ^ 2 + (pz - s.Z) ^ 2 < r * r then return true end
@@ -238,29 +251,33 @@ local function buildLounge()
 		return false
 	end
 
-	-- Walkable floor: invisible flat disc the player stands on
+	-- Walkable floor: a SOLID cloud-colored disc. Being opaque and cloud-colored it
+	-- fills every gap (no black holes show through) and is what the player stands on.
 	local floor = Instance.new("Part")
 	floor.Shape = Enum.PartType.Cylinder
 	floor.Anchored = true
 	floor.CanCollide = true
 	floor.CastShadow = false
-	floor.Size = Vector3.new(4, 230, 230)
+	floor.Size = Vector3.new(6, 240, 240)
 	floor.CFrame = CFrame.new(center) * CFrame.Angles(0, 0, math.rad(90))
-	floor.Transparency = 1
+	floor.Material = Enum.Material.SmoothPlastic
+	floor.Color = CLOUD_COLOR
+	floor.Transparency = 0
 	floor.Parent = folder
 
-	-- Cloud carpet: many small OPAQUE puffs packed densely so they overlap into a
-	-- soft continuous bumpy surface (opaque overlap does not flicker). Heavy fog
-	-- blends them into mist, which is what makes the reference look dreamy.
-	local step = 9
-	for gx = -11, 11 do
-		for gz = -11, 11 do
-			local px = center.X + gx * step + math.random(-4, 4)
-			local pz = center.Z + gz * step + math.random(-4, 4)
+	-- Cloud carpet: small OPAQUE puffs on top of the solid base for a soft bumpy
+	-- texture. Low (1-4 studs) so they never bury the avatar, and skipped around the
+	-- spawn and props so those areas stay flat and clear. The solid base below them
+	-- means any gap shows cloud-white, never black.
+	local step = 8
+	for gx = -13, 13 do
+		for gz = -13, 13 do
+			local px = center.X + gx * step + math.random(-3, 3)
+			local pz = center.Z + gz * step + math.random(-3, 3)
 			local d2 = (px - center.X) ^ 2 + (pz - center.Z) ^ 2
-			if d2 <= 100 * 100 and not nearClear(px, pz, 11) then
-				local sz = math.random(10, 20)
-				local topH = 2 + math.random() * 5
+			if d2 <= 102 * 102 and not nearClear(px, pz, 12) then
+				local sz = math.random(9, 16)
+				local topH = 1 + math.random() * 3
 				local py = FLOOR_TOP + topH - sz / 2
 				newBall(folder, Vector3.new(px, py, pz), sz, CLOUD_COLOR, Enum.Material.SmoothPlastic, 0)
 			end
@@ -345,13 +362,24 @@ local function buildLounge()
 	seat.Size = Vector3.new(4, 1, 3)
 	seat.Transparency = 1
 	seat.Parent = folder
+
+	-- Prompt lives on a STATIONARY anchor at the base (the seat itself swings, which
+	-- makes its button hard to tap)
+	local swingAnchor = Instance.new("Part")
+	swingAnchor.Anchored = true
+	swingAnchor.CanCollide = false
+	swingAnchor.CastShadow = false
+	swingAnchor.Transparency = 1
+	swingAnchor.Size = Vector3.new(3, 5, 3)
+	swingAnchor.Position = swingPos + Vector3.new(0, 3, 0)
+	swingAnchor.Parent = folder
 	local swingPrompt = Instance.new("ProximityPrompt")
 	swingPrompt.ActionText = "Hop on"
 	swingPrompt.ObjectText = "Moon swing"
 	swingPrompt.HoldDuration = 0
 	swingPrompt.RequiresLineOfSight = false
-	swingPrompt.MaxActivationDistance = 14
-	swingPrompt.Parent = seat
+	swingPrompt.MaxActivationDistance = 16
+	swingPrompt.Parent = swingAnchor
 
 	local function updateSwing(t)
 		local angle = math.sin(t * swingSpeed) * swingMaxAngle
@@ -401,15 +429,24 @@ local function buildLounge()
 		chairSeat.Transparency = 1
 		chairSeat.Parent = folder
 		local seatOff = CFrame.new(0, 2.6, 1) * CFrame.Angles(math.rad(-55), 0, 0)
+		-- prompt on a stationary anchor at the chair base
+		local anchor = Instance.new("Part")
+		anchor.Anchored = true
+		anchor.CanCollide = false
+		anchor.CastShadow = false
+		anchor.Transparency = 1
+		anchor.Size = Vector3.new(5, 4, 9)
+		anchor.Position = basePos + Vector3.new(0, 3, 0)
+		anchor.Parent = folder
 		local prompt = Instance.new("ProximityPrompt")
 		prompt.ActionText = "Lie down"
 		prompt.ObjectText = "Cloud lounger"
 		prompt.HoldDuration = 0
 		prompt.RequiresLineOfSight = false
-		prompt.MaxActivationDistance = 14
-		prompt.Parent = chairSeat
+		prompt.MaxActivationDistance = 16
+		prompt.Parent = anchor
 		table.insert(loungeConns, prompt.Triggered:Connect(function(plr)
-			if plr == LP then chairSeat:Sit(ctx.features.getHumanoid()) end
+			if plr == LP then sitIn(chairSeat) end
 		end))
 		table.insert(chairs, { rot = rot, parts = parts, seat = chairSeat, seatOff = seatOff, phase = math.random() * math.pi * 2 })
 	end
@@ -489,11 +526,11 @@ local function buildLounge()
 		end
 	end))
 	table.insert(loungeConns, swingPrompt.Triggered:Connect(function(plr)
-		if plr == LP then seat:Sit(ctx.features.getHumanoid()) end
+		if plr == LP then sitIn(seat) end
 	end))
 
-	-- Teleport player onto the cloud floor
-	root.CFrame = CFrame.new(center + Vector3.new(0, 4, 0))
+	-- Teleport player onto the cloud floor (clear flat spot at the center)
+	root.CFrame = CFrame.new(center + Vector3.new(0, 5, 0))
 	ctx.notify("Cloud Nine", "Lie on a cloud chair or hop on the swing. Type !lounge again to leave.", 5)
 end
 
