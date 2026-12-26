@@ -92,6 +92,12 @@ local function loadModule(relPath)
 	return mod
 end
 
+local AUTOEXEC_FLAG = "chillz_autoexec.txt"
+
+local function setAutoexec(on)
+	pcall(writefile, AUTOEXEC_FLAG, on and "1" or "0")
+end
+
 local function destroyAll()
 	for i = #ctx.conns, 1, -1 do
 		local conn = ctx.conns[i]
@@ -112,6 +118,7 @@ local function destroyAll()
 	env.CHILLZ_RUNNING = nil
 	env.CHILLZ_LOADING = nil
 	env.CHILLZ_AUTO_REEXEC = false
+	setAutoexec(false)
 end
 
 -- Expose cleanup handle if desired
@@ -124,10 +131,11 @@ if getgenv then
 end
 env.CHILLZ_RUNNING = game.JobId
 env.CHILLZ_AUTO_REEXEC = true
+setAutoexec(true)
 if queue_on_teleport then
 	queue_on_teleport(string.format(
-		'task.wait(5) local e = getgenv and getgenv() if e and e.CHILLZ_AUTO_REEXEC and e.CHILLZ_RUNNING ~= game.JobId and e.CHILLZ_LOADING ~= game.JobId then loadstring(game:HttpGet(%q))() end',
-		BASE_URL .. "main.lua" .. CACHE_BUSTER
+		'task.wait(5) local ok, flag = pcall(readfile, %q) if ok and flag == "1" then loadstring(game:HttpGet(%q))() end',
+		AUTOEXEC_FLAG, BASE_URL .. "main.lua" .. CACHE_BUSTER
 	))
 end
 
