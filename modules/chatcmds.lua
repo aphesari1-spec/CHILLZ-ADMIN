@@ -168,7 +168,6 @@ local function buildLounge()
 	if not root then ctx.notify("Lounge", "No character", 2); return end
 
 	local RunService = ctx.services.RunService
-	local UserInputService = ctx.services.UserInputService
 
 	savedPos = root.CFrame
 	local center = Vector3.new(root.Position.X, 2500, root.Position.Z)
@@ -301,33 +300,11 @@ local function buildLounge()
 
 	local CLOUDC = Color3.fromRGB(198, 208, 228)
 
-	-- ===================== Manual mount (sit/lie, pose driven each frame) =====================
-	local mounted = nil
-	local savedHum = nil
-	local function unmount()
+	-- Make sure the player is freed from any seat when they leave the lounge.
+	activeUnmount = function()
 		local hum = ctx.features.getHumanoid()
-		local r = ctx.features.getRoot()
-		if r then r.Anchored = false end
-		if hum and savedHum then
-			hum.PlatformStand = savedHum.platformStand
-			hum.AutoRotate = savedHum.autoRotate
-		end
-		if r then r.CFrame = r.CFrame + Vector3.new(0, 3.5, 0) end
-		mounted = nil; savedHum = nil
+		if hum then hum.Sit = false; hum.PlatformStand = false end
 	end
-	local function mountOn(kind, getCF)
-		local hum = ctx.features.getHumanoid()
-		local r = ctx.features.getRoot()
-		if not hum or not r then return end
-		if mounted then unmount() end
-		savedHum = { platformStand = hum.PlatformStand, autoRotate = hum.AutoRotate }
-		hum.PlatformStand = true
-		hum.AutoRotate = false
-		mounted = { kind = kind, get = getCF }
-		r.Anchored = true
-		r.CFrame = getCF()
-	end
-	activeUnmount = unmount
 
 	-- ===================== Build the mesh parts =====================
 	local function meshPart(name, pos, color, material, transparency)
@@ -388,21 +365,29 @@ local function buildLounge()
 	glow(Vector3.new(-12.378, 7.637, 1.74), Color3.fromRGB(195, 205, 255), 0.5, 13)   -- swing glow
 	glow(Vector3.new(3.119, 3.902, -14.672), Color3.fromRGB(255, 236, 205), 0.6, 13) -- arch glow
 
-	-- ===================== Moon swing (animated, carries the rider) =====================
-	local seatPart = parts["Schaukel_Sitz"]
+	-- ===================== Moon swing (real Seat, animated, carries the sitter) =====================
+	-- An anchored Seat moved by CFrame each frame; the SeatWeld drags the sitter with it.
+	local seatMesh = parts["Schaukel_Sitz"]
 	local pivot = center + Vector3.new(-13.864, 11.237, 1.948)
-	local seatRest = center + Vector3.new(-13.864, 1.937, 1.948)
-	local ropeLen = (pivot - seatRest).Magnitude
-	local swingMax = math.rad(26)
-	local swingSpeed = 1.1
+	local ropeLen = 9.3
+	local swingMax = math.rad(28)
+	local swingSpeed = 1.2
 	local swingAmp = 0
-	local swingRiderCF = CFrame.new()
-	local ropeHalf = 1.4
+	local ropeHalf = 1.8
+
+	local swingSeat = Instance.new("Seat")
+	swingSeat.Name = "SwingSeat"
+	swingSeat.Anchored = true
+	swingSeat.CanCollide = false
+	swingSeat.CastShadow = false
+	swingSeat.Size = Vector3.new(3, 0.5, 2)
+	swingSeat.Transparency = 1
+	swingSeat.Parent = folder
 
 	local function makeRope()
 		local r = Instance.new("Part")
 		r.Anchored = true; r.CanCollide = false; r.CastShadow = false
-		r.Size = Vector3.new(0.2, ropeLen, 0.2)
+		r.Size = Vector3.new(0.18, ropeLen, 0.18)
 		r.Color = Color3.fromRGB(236, 232, 218)
 		r.Material = Enum.Material.SmoothPlastic
 		r.Parent = folder
@@ -411,20 +396,21 @@ local function buildLounge()
 	local ropeL, ropeR = makeRope(), makeRope()
 
 	local function updateSwing(dt, t)
-		local target = (mounted ~= nil and mounted.kind == "swing") and 1 or 0
+		local target = (swingSeat.Occupant ~= nil) and 1 or 0
 		swingAmp = swingAmp + (target - swingAmp) * math.clamp(dt * 2, 0, 1)
 		if swingAmp < 0.002 then swingAmp = 0 end
 		local ang = math.sin(t * swingSpeed) * swingMax * swingAmp
 		local seatPos = pivot + Vector3.new(0, -ropeLen * math.cos(ang), -ropeLen * math.sin(ang))
-		if seatPart then seatPart.CFrame = CFrame.new(seatPos) * CFrame.Angles(ang, 0, 0) end
+		local seatCF = CFrame.new(seatPos) * CFrame.Angles(ang, 0, 0)
+		if seatMesh then seatMesh.CFrame = seatCF end
+		swingSeat.CFrame = seatCF * CFrame.new(0, 1.2, 0)
 		for i, rope in ipairs({ ropeL, ropeR }) do
 			local sx = (i == 1) and -ropeHalf or ropeHalf
 			local top = pivot + Vector3.new(sx, 0, 0)
 			local bot = seatPos + Vector3.new(sx, 0, 0)
-			rope.Size = Vector3.new(0.2, (top - bot).Magnitude, 0.2)
+			rope.Size = Vector3.new(0.18, (top - bot).Magnitude, 0.18)
 			rope.CFrame = CFrame.new((top + bot) / 2, top) * CFrame.Angles(math.rad(90), 0, 0)
 		end
-		swingRiderCF = CFrame.new(seatPos + Vector3.new(0, 1.7, 0)) * CFrame.Angles(ang, 0, 0)
 	end
 	updateSwing(0, 0)
 
@@ -441,23 +427,30 @@ local function buildLounge()
 	end
 
 	addPrompt(Vector3.new(-13.864, 3.5, 1.948), "Hop on", "Moon swing", function()
-		if mounted and mounted.kind == "swing" then unmount() else mountOn("swing", function() return swingRiderCF end) end
+		local hum = ctx.features.getHumanoid()
+		if hum then pcall(function() swingSeat:Sit(hum) end) end
 	end)
 
+	-- Cloud chairs: a real Seat at each one, so the player sits normally.
 	local function addChair(name)
 		local e
 		for _, x in ipairs(MAP) do if x.n == name then e = x; break end end
 		if not e then return end
 		local chairPos = center + e.p
-		-- lie flat on the back, head toward +X (toward the island centre), face up
-		local lieCF = CFrame.fromMatrix(chairPos + Vector3.new(0, 2.4, 0), Vector3.new(0, 0, -1), Vector3.new(1, 0, 0), Vector3.new(0, -1, 0))
-		addPrompt(e.p + Vector3.new(0, 1.5, 0), "Lie down", "Cloud lounger", function()
-			if mounted and mounted.ref == name then
-				unmount()
-			else
-				mountOn("chair", function() return lieCF end)
-				if mounted then mounted.ref = name end
-			end
+		local seatCenter = chairPos + Vector3.new(0, 1.3, 0)
+		local seat = Instance.new("Seat")
+		seat.Name = "ChairSeat"
+		seat.Anchored = true
+		seat.CanCollide = false
+		seat.CastShadow = false
+		seat.Size = Vector3.new(2.2, 0.5, 2.2)
+		seat.Transparency = 1
+		-- face the island centre
+		seat.CFrame = CFrame.new(seatCenter, Vector3.new(center.X, seatCenter.Y, center.Z))
+		seat.Parent = folder
+		addPrompt(e.p + Vector3.new(0, 1.5, 0), "Sit", "Cloud chair", function()
+			local hum = ctx.features.getHumanoid()
+			if hum then pcall(function() seat:Sit(hum) end) end
 		end)
 	end
 	addChair("Wolkenstuhl_1")
@@ -468,26 +461,18 @@ local function buildLounge()
 		ctx.notify("Lounge", "Welcome back!", 2)
 	end)
 
-	-- ===================== One Heartbeat: swing + cloud bob + rider pose =====================
+	-- ===================== One Heartbeat: swing + cloud bob =====================
 	table.insert(loungeConns, RunService.Heartbeat:Connect(function(dt)
 		local t = tick()
 		updateSwing(dt, t)
 		for _, c in ipairs(clouds) do
 			c.part.Position = c.base + Vector3.new(0, math.sin(t * c.spd + c.phase) * c.amp, 0)
 		end
-		if mounted then
-			local r = ctx.features.getRoot()
-			if r then r.CFrame = mounted.get() else unmount() end
-		end
-	end))
-
-	table.insert(loungeConns, UserInputService.JumpRequest:Connect(function()
-		if mounted then unmount() end
 	end))
 
 	-- land the player on the island
 	root.CFrame = CFrame.new(center + Vector3.new(0, 4, 0))
-	ctx.notify("Cloud Nine", "Lie on a cloud chair or hop on the swing. !lounge again to leave.", 5)
+	ctx.notify("Cloud Nine", "Sit on a cloud chair or hop on the swing. Jump to get up. !lounge to leave.", 5)
 end
 
 
