@@ -576,7 +576,6 @@ local function titleAndDesc(parent, name, desc, rightInset)
 	end
 end
 
--- Mimic: a search box instead of a long list. Type a name, then tap the player.
 local function renderPlayerSearch(def)
 	local holder = Instance.new("Frame")
 	holder.Size = UDim2.new(1, 0, 0, 0)
@@ -601,71 +600,104 @@ local function renderPlayerSearch(def)
 	label(holder, { Size = UDim2.new(1, 0, 0, 16), Text = def.name or "", Font = Enum.Font.GothamBold, TextColor3 = WHITE, TextSize = 13, LayoutOrder = 1 })
 	label(holder, { Size = UDim2.new(1, 0, 0, 14), Text = "Now: " .. tostring(resolve(def.get) or "None"), TextSize = 10, LayoutOrder = 2 })
 
+	local row = Instance.new("Frame")
+	row.Size = UDim2.new(1, 0, 0, 30)
+	row.BackgroundTransparency = 1
+	row.LayoutOrder = 3
+	row.Parent = holder
+
 	local box = Instance.new("TextBox")
-	box.Size = UDim2.new(1, 0, 0, 30)
+	box.Size = UDim2.new(1, -70, 0, 30)
 	box.BackgroundColor3 = PANEL
 	box.BorderSizePixel = 0
 	box.ClearTextOnFocus = false
 	box.Font = Enum.Font.Gotham
-	box.PlaceholderText = "Search players"
+	box.PlaceholderText = "Username or display name"
 	box.PlaceholderColor3 = Color3.fromRGB(110, 116, 128)
 	box.Text = ""
 	box.TextColor3 = WHITE
 	box.TextSize = 12
 	box.TextXAlignment = Enum.TextXAlignment.Left
-	box.LayoutOrder = 3
-	box.Parent = holder
+	box.Parent = row
 	corner(box, 8)
+	local boxPad = Instance.new("UIPadding")
+	boxPad.PaddingLeft = UDim.new(0, 8)
+	boxPad.PaddingRight = UDim.new(0, 8)
+	boxPad.Parent = box
 
-	local results = Instance.new("Frame")
-	results.Size = UDim2.new(1, 0, 0, 0)
-	results.AutomaticSize = Enum.AutomaticSize.Y
-	results.BackgroundTransparency = 1
-	results.LayoutOrder = 4
-	results.Parent = holder
-	local rl = Instance.new("UIListLayout")
-	rl.Padding = UDim.new(0, 4)
-	rl.SortOrder = Enum.SortOrder.LayoutOrder
-	rl.Parent = results
+	local goBtn = Instance.new("TextButton")
+	goBtn.AnchorPoint = Vector2.new(1, 0)
+	goBtn.Position = UDim2.new(1, 0, 0, 0)
+	goBtn.Size = UDim2.fromOffset(62, 30)
+	goBtn.BackgroundColor3 = ACCENT
+	goBtn.AutoButtonColor = true
+	goBtn.Font = Enum.Font.GothamBold
+	goBtn.Text = "Go"
+	goBtn.TextColor3 = WHITE
+	goBtn.TextSize = 12
+	goBtn.Parent = row
+	corner(goBtn, 8)
+
+	local statusLabel = label(holder, { Size = UDim2.new(1, 0, 0, 14), Text = "", TextSize = 10, LayoutOrder = 4 })
 
 	local options = resolve(def.options) or {}
-	local function fill()
-		for _, c in ipairs(results:GetChildren()) do
-			if c:IsA("TextButton") or c:IsA("TextLabel") then
-				c:Destroy()
-			end
+	local function findPlayer(query)
+		local q = string.lower(query)
+		if q == "" then return nil end
+		for _, opt in ipairs(options) do
+			if string.lower(tostring(opt)) == q then return opt end
 		end
-		local q = string.lower(box.Text)
-		local shown = 0
-		for i, opt in ipairs(options) do
-			local name = tostring(opt)
-			if q == "" or string.find(string.lower(name), q, 1, true) then
-				shown += 1
-				if shown > 8 then
-					break
+		for _, opt in ipairs(options) do
+			if string.find(string.lower(tostring(opt)), q, 1, true) then return opt end
+		end
+		local Players = game:GetService("Players")
+		for _, plr in ipairs(Players:GetPlayers()) do
+			if string.find(string.lower(plr.Name), q, 1, true) or string.find(string.lower(plr.DisplayName), q, 1, true) then
+				for _, opt in ipairs(options) do
+					if tostring(opt) == plr.Name or tostring(opt) == plr.DisplayName then return opt end
 				end
-				local b = Instance.new("TextButton")
-				b.Size = UDim2.new(1, 0, 0, 26)
-				b.BackgroundColor3 = OFF
-				b.Font = Enum.Font.GothamBold
-				b.Text = name
-				b.TextColor3 = WHITE
-				b.TextSize = 12
-				b.LayoutOrder = i
-				b.Parent = results
-				corner(b, 7)
-				b.MouseButton1Click:Connect(function()
-					def.set(opt)
-					rebuild()
-				end)
 			end
 		end
-		if shown == 0 then
-			label(results, { Size = UDim2.new(1, 0, 0, 16), Text = "No matches", LayoutOrder = 1 })
+		return nil
+	end
+
+	local function submit()
+		local query = box.Text
+		if query == "" then
+			def.set("None")
+			rebuild()
+			return
+		end
+		local match = findPlayer(query)
+		if match then
+			def.set(match)
+			rebuild()
+		else
+			statusLabel.Text = "No player found matching \"" .. query .. "\""
+			statusLabel.TextColor3 = Color3.fromRGB(255, 100, 100)
 		end
 	end
-	box:GetPropertyChangedSignal("Text"):Connect(fill)
-	fill()
+
+	box.FocusLost:Connect(function(enterPressed)
+		if enterPressed then submit() end
+	end)
+	ctx.bind(goBtn.Activated, submit)
+
+	local clearBtn = Instance.new("TextButton")
+	clearBtn.Size = UDim2.new(1, 0, 0, 26)
+	clearBtn.BackgroundColor3 = OFF
+	clearBtn.AutoButtonColor = true
+	clearBtn.Font = Enum.Font.Gotham
+	clearBtn.Text = "Clear"
+	clearBtn.TextColor3 = SUB
+	clearBtn.TextSize = 11
+	clearBtn.LayoutOrder = 5
+	clearBtn.Parent = holder
+	corner(clearBtn, 7)
+	ctx.bind(clearBtn.Activated, function()
+		def.set("None")
+		rebuild()
+	end)
 end
 
 local function renderItem(def)
