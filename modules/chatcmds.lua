@@ -256,28 +256,33 @@ local function buildLounge()
 	moon.Transparency = 0
 	moon.Parent = folder
 
-	-- Moon swing ropes
-	local seatPos = center + Vector3.new(0, 15, 0)
-	for _, xOff in ipairs({-3, 3}) do
-		local ropeTop = moon.Position + Vector3.new(xOff, -7, 0)
-		local ropeMid = (ropeTop + seatPos) / 2
-		local ropeLen = (ropeTop - seatPos).Magnitude
-		local rope = Instance.new("Part")
-		rope.Anchored = true
-		rope.CanCollide = false
-		rope.Size = Vector3.new(0.3, ropeLen, 0.3)
-		rope.CFrame = CFrame.new(ropeMid, ropeTop) * CFrame.Angles(math.rad(90), 0, 0)
-		rope.Material = Enum.Material.SmoothPlastic
-		rope.Color = Color3.fromRGB(220, 215, 200)
-		rope.Transparency = 0.1
-		rope.Parent = folder
-	end
+	-- Moon swing (animated pendulum)
+	local pivotPos = moon.Position + Vector3.new(0, -7, 0)
+	local ropeLength = 33
+	local swingSpeed = 1.2
+	local swingMaxAngle = math.rad(25)
 
-	-- Swing seat
+	local leftRope = Instance.new("Part")
+	leftRope.Anchored = true
+	leftRope.CanCollide = false
+	leftRope.Size = Vector3.new(0.3, ropeLength, 0.3)
+	leftRope.Material = Enum.Material.SmoothPlastic
+	leftRope.Color = Color3.fromRGB(220, 215, 200)
+	leftRope.Transparency = 0.1
+	leftRope.Parent = folder
+
+	local rightRope = Instance.new("Part")
+	rightRope.Anchored = true
+	rightRope.CanCollide = false
+	rightRope.Size = Vector3.new(0.3, ropeLength, 0.3)
+	rightRope.Material = Enum.Material.SmoothPlastic
+	rightRope.Color = Color3.fromRGB(220, 215, 200)
+	rightRope.Transparency = 0.1
+	rightRope.Parent = folder
+
 	local seat = Instance.new("Seat")
 	seat.Anchored = true
 	seat.Size = Vector3.new(4, 1, 2)
-	seat.Position = seatPos
 	seat.Material = Enum.Material.SmoothPlastic
 	seat.Color = Color3.fromRGB(240, 235, 220)
 	seat.Transparency = 0
@@ -291,15 +296,35 @@ local function buildLounge()
 	swingPrompt.MaxActivationDistance = 12
 	swingPrompt.Parent = seat
 
-	-- Cloud lounger
+	local function updateSwing(t)
+		local angle = math.sin(t * swingSpeed) * swingMaxAngle
+		local seatBottom = pivotPos + Vector3.new(math.sin(angle) * ropeLength, -math.cos(angle) * ropeLength, 0)
+		seat.CFrame = CFrame.new(seatBottom) * CFrame.Angles(0, 0, angle)
+		for i, rope in ipairs({leftRope, rightRope}) do
+			local xOff = i == 1 and -3 or 3
+			local top = pivotPos + Vector3.new(xOff, 0, 0)
+			local bot = seatBottom + Vector3.new(xOff, 0, 0)
+			local mid = (top + bot) / 2
+			local len = (top - bot).Magnitude
+			rope.Size = Vector3.new(0.3, len, 0.3)
+			rope.CFrame = CFrame.new(mid, top) * CFrame.Angles(math.rad(90), 0, 0)
+		end
+	end
+	updateSwing(0)
+
+	table.insert(loungeConns, ctx.services.RunService.Heartbeat:Connect(function()
+		updateSwing(tick())
+	end))
+
+	-- Cloud lounger (tilted seat for lying down)
 	local loungerPos = center + Vector3.new(25, -2, 15)
 	for _, off in ipairs({{0,0,0,10}, {8,0.5,0,8}, {-8,0.5,0,8}, {4,1,6,6}, {-4,1,-6,6}}) do
 		cloudPart(folder, loungerPos + Vector3.new(off[1], off[2], off[3]), off[4], 0.05)
 	end
 	local loungerSeat = Instance.new("Seat")
 	loungerSeat.Anchored = true
-	loungerSeat.Size = Vector3.new(6, 1, 6)
-	loungerSeat.Position = loungerPos + Vector3.new(0, 4, 0)
+	loungerSeat.Size = Vector3.new(6, 1, 8)
+	loungerSeat.CFrame = CFrame.new(loungerPos + Vector3.new(0, 5, 0)) * CFrame.Angles(math.rad(-70), 0, 0)
 	loungerSeat.Transparency = 1
 	loungerSeat.CanCollide = false
 	loungerSeat.Parent = folder
