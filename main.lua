@@ -20,7 +20,17 @@ env.CHILLZ_LOADING = game.JobId
 
 local function fetchSource(relPath)
 	local url = BASE_URL .. relPath .. CACHE_BUSTER
-	return game:HttpGet(url)
+	-- Retry transient HTTP failures (throttling, cold CDN) so one hiccup never aborts the load.
+	local lastErr
+	for attempt = 1, 4 do
+		local ok, res = pcall(game.HttpGet, game, url)
+		if ok and type(res) == "string" and #res > 0 then
+			return res
+		end
+		lastErr = res
+		task.wait(0.35 * attempt)
+	end
+	error("fetch failed for " .. relPath .. ": " .. tostring(lastErr))
 end
 
 local ctx = {
@@ -87,7 +97,15 @@ end
 ctx.loadFactory = loadFactory
 
 local function loadModule(relPath)
-	local mod = loadFactory(relPath)(ctx)
+	-- Isolate each module: a failure (fetch, compile or runtime) is logged but does not stop the
+	-- rest from loading, so one broken module can never take the whole UI (e.g. the sidebar) down.
+	local ok, mod = pcall(function()
+		return loadFactory(relPath)(ctx)
+	end)
+	if not ok then
+		warn("[CHILLZ] module failed to load: " .. relPath .. " -> " .. tostring(mod))
+		return nil
+	end
 	ctx.modules[relPath] = mod or true
 	return mod
 end
