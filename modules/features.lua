@@ -409,15 +409,15 @@ end
 -- property (set by every platform's control) and re-bind that watcher whenever the
 -- character changes -- reanim swaps player.Character to the clone, which fires
 -- CharacterAdded too.
-local function doInfJump(src)
+local function doInfJump()
 	if not S.infjump then return end
 	local hum = getHumanoid()
 	local root = getRoot()
 	if hum then
 		hum:ChangeState(Enum.HumanoidStateType.Jumping)
 	end
-	local power = 50
 	if root then
+		local power = 50
 		if hum then
 			if hum.UseJumpPower then
 				power = hum.JumpPower
@@ -431,23 +431,15 @@ local function doInfJump(src)
 		local vel = root.AssemblyLinearVelocity
 		root.AssemblyLinearVelocity = Vector3.new(vel.X, power, vel.Z)
 	end
-	-- DIAGNOSTIC (temporary): which path fired and on what body.
-	pcall(function()
-		warn(("[CHILLZ JUMP] src=%s char=%s root=%s velY=%s reanim=%s")
-			:format(tostring(src), LP.Character and LP.Character.Name or "nil",
-				root and root.Name or "nil",
-				root and tostring(root.AssemblyLinearVelocity.Y) or "nil",
-				tostring(_G._nv_reanimRunning ~= nil)))
-	end)
 end
 
 -- Path 1: JumpRequest (works when not reanimated).
-ctx.bind(UserInputService.JumpRequest, function() doInfJump("JumpRequest") end)
+ctx.bind(UserInputService.JumpRequest, doInfJump)
 
 -- Path 2: PC spacebar, independent of which character is controlled.
 ctx.bind(UserInputService.InputBegan, function(input, gpe)
 	if gpe or not S.infjump then return end
-	if input.KeyCode == Enum.KeyCode.Space then doInfJump("Space") end
+	if input.KeyCode == Enum.KeyCode.Space then doInfJump() end
 end)
 
 -- Path 3: the controlled Humanoid's Jump property. Every platform's control sets this
