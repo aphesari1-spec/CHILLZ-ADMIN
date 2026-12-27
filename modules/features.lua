@@ -550,39 +550,58 @@ end
 -- ======================== Antivoid ========================
 local antivoidOn = false
 local lastGroundCF = nil
-local VOID_Y = -150
+local AV_GROUND_CHECK = 12 -- studs below root that still count as standing on ground
+local AV_NO_GROUND = 2000 -- nothing within this far below means we are over the void
+local AV_FALL_LIMIT = 80 -- or dropping this far below the last safe spot = catch early
+
+local function avRaycastDown(from, dist, char)
+	local params = RaycastParams.new()
+	params.FilterType = Enum.RaycastFilterType.Exclude
+	params.IgnoreWater = true
+	if char then params.FilterDescendantsInstances = { char } end
+	return workspace:Raycast(from, Vector3.new(0, -dist, 0), params)
+end
 
 local function setAntivoid(v)
 	antivoidOn = v
 	if v then
 		local root = getRoot()
-		if root and root.Position.Y > VOID_Y then
-			lastGroundCF = root.CFrame
-		end
+		if root then lastGroundCF = root.CFrame end
 	else
 		lastGroundCF = nil
 	end
 end
 
 local function antivoidTick()
-	if not antivoidOn then return end
-	local root = getRoot()
-	if not root then return end
-	if root.Position.Y > VOID_Y then
-		local params = RaycastParams.new()
-		params.FilterType = Enum.RaycastFilterType.Exclude
-		local char = getChar()
-		if char then params.FilterDescendantsInstances = { char } end
-		local ray = workspace:Raycast(root.Position, Vector3.new(0, -500, 0), params)
-		if ray then
-			lastGroundCF = root.CFrame
-		end
-	elseif lastGroundCF then
-		root.CFrame = lastGroundCF
-		local hum = getHumanoid()
-		if hum then
-			hum:ChangeState(Enum.HumanoidStateType.Running)
-		end
+	if not antivoidOn or S.fly then return end
+	local root, hum = getRoot(), getHumanoid()
+	if not root or not hum then return end
+	local char = getChar()
+
+	-- Standing on solid ground and not falling -> remember this as the safe spot.
+	local grounded = avRaycastDown(root.Position, AV_GROUND_CHECK, char) ~= nil
+	local vy = 0
+	pcall(function() vy = root.AssemblyLinearVelocity.Y end)
+	local st = hum:GetState()
+	local falling = st == Enum.HumanoidStateType.Freefall
+		or st == Enum.HumanoidStateType.FallingDown
+		or vy < -2
+	if grounded and not falling then
+		lastGroundCF = root.CFrame
+		return
+	end
+
+	if not lastGroundCF then return end
+
+	-- Catch when there is nothing below for a long way (stepped over the void edge),
+	-- or when we have already dropped well below the safe spot (deep pit / kill zone).
+	-- Either fires high above the void, so we never touch it or take the fall.
+	local overVoid = avRaycastDown(root.Position, AV_NO_GROUND, char) == nil
+	local droppedFar = root.Position.Y < (lastGroundCF.Position.Y - AV_FALL_LIMIT)
+	if overVoid or droppedFar then
+		root.CFrame = lastGroundCF + Vector3.new(0, 3, 0)
+		pcall(function() root.AssemblyLinearVelocity = Vector3.zero end)
+		hum:ChangeState(Enum.HumanoidStateType.GettingUp)
 	end
 end
 
