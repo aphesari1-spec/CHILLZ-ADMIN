@@ -550,13 +550,8 @@ end
 -- ======================== Antivoid ========================
 local antivoidOn = false
 local lastGroundCF = nil
-local avPinUntil = 0 -- os.clock() until which we hold the root pinned at safe ground
-local avPinStart = 0 -- os.clock() when the current pin began (caps how long we extend it)
-local avAnchored = false -- true while WE have the root anchored to resist a carry drag
 local AV_GROUND_CHECK = 12 -- studs below root that still count as standing on ground
-local AV_DROP = 45 -- snap back once we fall this many studs below the last safe spot
-local AV_PIN = 0.4 -- seconds to hold the root pinned after a catch
-local AV_PIN_MAX = 3 -- never extend a single pin longer than this, so we can't freeze forever
+local AV_DROP = 50 -- teleport back once we fall this many studs below the last safe spot
 
 local function avRaycastDown(from, dist, char)
 	local params = RaycastParams.new()
@@ -566,116 +561,21 @@ local function avRaycastDown(from, dist, char)
 	return workspace:Raycast(from, Vector3.new(0, -dist, 0), params)
 end
 
--- The player that owns the character a part belongs to, or nil.
-local function playerOfPart(part)
-	local m = part and part:FindFirstAncestorWhichIsA("Model")
-	while m do
-		local pl = Players:GetPlayerFromCharacter(m)
-		if pl then return pl end
-		m = m:FindFirstAncestorWhichIsA("Model")
-	end
-	return nil
-end
-
--- The two parts a joint/constraint links, or nil.
-local function jointParts(d)
-	if d:IsA("Weld") or d:IsA("Motor6D") or d:IsA("WeldConstraint") then
-		return d.Part0, d.Part1
-	elseif d:IsA("AlignPosition") or d:IsA("AlignOrientation") then
-		local a0 = d.Attachment0 and d.Attachment0.Parent
-		local a1 = d.Attachment1 and d.Attachment1.Parent
-		return a0, a1
-	end
-	return nil, nil
-end
-
--- Destroy every joint that links us to another player, so we can get free of a
--- carrier even while they are alive (teleporting a welded part just snaps back).
-local function breakCarryJoints()
-	local n = 0
-	local function sweep(root)
-		if not root then return end
-		for _, d in ipairs(root:GetDescendants()) do
-			local p0, p1 = jointParts(d)
-			if p0 and p1 then
-				local o0, o1 = playerOfPart(p0), playerOfPart(p1)
-				if (o0 == LP and o1 and o1 ~= LP) or (o1 == LP and o0 and o0 ~= LP) then
-					pcall(function() d:Destroy() end)
-					n = n + 1
-				end
-			end
-		end
-	end
-	sweep(getChar())
-	for _, pl in ipairs(Players:GetPlayers()) do
-		if pl ~= LP and pl.Character then sweep(pl.Character) end
-	end
-	return n
-end
-
--- Anchor / unanchor the root. Anchoring makes the part immovable, so a weld we do
--- not own (a carrier's) or a server-side drag cannot pull it down into the void --
--- a plain CFrame teleport does not stick while something else owns our physics.
-local function avSetAnchor(root, on)
-	if on then
-		avAnchored = true
-		if root then pcall(function() root.Anchored = true end) end -- idempotent; re-applies if the root changed
-	else
-		if avAnchored then
-			avAnchored = false
-			if root then pcall(function() root.Anchored = false end) end
-		end
-	end
-end
-
 local function setAntivoid(v)
 	antivoidOn = v
 	if v then
 		local root = getRoot()
 		if root then lastGroundCF = root.CFrame end
 	else
-		avSetAnchor(getRoot(), false) -- never leave the player anchored/frozen
-		avPinUntil = 0
 		lastGroundCF = nil
 	end
 end
 
-local function teleportToSafe(root, hum)
-	root.CFrame = lastGroundCF + Vector3.new(0, 3, 0)
-	pcall(function() root.AssemblyLinearVelocity = Vector3.zero end)
-	hum:ChangeState(Enum.HumanoidStateType.GettingUp)
-end
-
 local function antivoidTick()
-	if not antivoidOn or S.fly then
-		avSetAnchor(getRoot(), false) -- don't leave the root anchored when we bail out
-		return
-	end
+	if not antivoidOn or S.fly then return end
 	local root, hum = getRoot(), getHumanoid()
 	if not root or not hum then return end
 	local char = getChar()
-
-	-- Pin window after a catch: hold the root fixed at safe ground and keep breaking any
-	-- re-grab, so a carrier (whose weld we don't own) or a server-side drag can't pull us
-	-- back down into the void. The root is anchored during this window, so the position
-	-- is authoritative even when we don't own the assembly. Extended while a carrier is
-	-- still grabbing, but never past AV_PIN_MAX so we can never freeze permanently.
-	if os.clock() < avPinUntil then
-		avSetAnchor(root, true) -- keep the current root anchored for the whole window
-		local broke = breakCarryJoints()
-		if lastGroundCF then
-			pcall(function()
-				root.CFrame = lastGroundCF + Vector3.new(0, 3, 0)
-				root.AssemblyLinearVelocity = Vector3.zero
-			end)
-		end
-		if broke > 0 and (os.clock() - avPinStart) < AV_PIN_MAX then
-			avPinUntil = os.clock() + AV_PIN
-		end
-		return
-	elseif avAnchored then
-		avSetAnchor(root, false) -- window over: let the player move again
-	end
 
 	-- Standing on solid ground and not falling -> remember this as the safe spot.
 	local grounded = avRaycastDown(root.Position, AV_GROUND_CHECK, char) ~= nil
@@ -692,21 +592,19 @@ local function antivoidTick()
 
 	if not lastGroundCF then return end
 
-	-- The engine kills a character once it passes FallenPartsDestroyHeight.
+	-- Primary (fixed height): catch once we have fallen AV_DROP studs below the last
+	-- safe spot -- you fall a little first and can step/jump off edges normally.
+	local droppedBelowSafe = root.Position.Y < (lastGroundCF.Position.Y - AV_DROP)
+	-- Backstop (guarantee): the engine kills a character once it passes
+	-- FallenPartsDestroyHeight, so always catch 50 studs above that floor. This means
+	-- you can never actually die to the void even if the primary trigger is late.
 	local floorY = -1e9
 	pcall(function() floorY = workspace.FallenPartsDestroyHeight + 50 end)
-
-	-- Dropped toward the void (carried or not): break any carrier weld, snap to safe
-	-- ground, then ANCHOR + pin the root so it physically cannot be dragged down into
-	-- the void. Keeping the root out of the void is what stops the game from killing /
-	-- server-respawning us -- a plain teleport failed because the carrier owned our root
-	-- and pulled it back down before ownership reverted.
-	if root.Position.Y < (lastGroundCF.Position.Y - AV_DROP) or root.Position.Y < floorY then
-		breakCarryJoints()
-		teleportToSafe(root, hum)
-		avSetAnchor(root, true)
-		avPinStart = os.clock()
-		avPinUntil = os.clock() + AV_PIN
+	local nearKillFloor = root.Position.Y < floorY
+	if droppedBelowSafe or nearKillFloor then
+		root.CFrame = lastGroundCF + Vector3.new(0, 3, 0)
+		pcall(function() root.AssemblyLinearVelocity = Vector3.zero end)
+		hum:ChangeState(Enum.HumanoidStateType.GettingUp)
 	end
 end
 
