@@ -1180,9 +1180,46 @@ local function screenOf(node)
 	return nil
 end
 
--- Spawn a SetCore prompt, locate THAT dialog by a unique title phrase, then fire
+-- Screen-space center of a GUI element, or nil.
+local function centerOf(btn)
+	local x, y
+	pcall(function()
+		local p, s = btn.AbsolutePosition, btn.AbsoluteSize
+		x = p.X + s.X / 2
+		y = p.Y + s.Y / 2
+	end)
+	return x, y
+end
+
+-- Simulate a real tap/click at the element via VirtualInputManager. Modern
+-- CoreGui buttons react to real input (InputBegan), not Activated, so replaying
+-- signal connections does nothing — only synthetic input triggers them.
+local function tapElement(btn)
+	local x, y = centerOf(btn)
+	if not x then return end
+	local VIM = game:GetService("VirtualInputManager")
+	-- touch (mobile)
+	pcall(function()
+		VIM:SendTouchEvent(1, Enum.UserInputState.Begin.Value, x, y)
+		task.wait(0.03)
+		VIM:SendTouchEvent(1, Enum.UserInputState.End.Value, x, y)
+	end)
+	-- mouse (fallback / PC), only if the element is still present
+	local present = true
+	pcall(function() present = btn.Parent ~= nil and btn.Visible ~= false end)
+	if present then
+		pcall(function()
+			VIM:SendMouseMoveEvent(x, y, game)
+			VIM:SendMouseButtonEvent(x, y, 0, true, game, 0)
+			task.wait(0.03)
+			VIM:SendMouseButtonEvent(x, y, 0, false, game, 0)
+		end)
+	end
+end
+
+-- Spawn a SetCore prompt, locate THAT dialog by a unique title phrase, then tap
 -- the confirm button inside it (scoped, so we never hit the chat Send button or
--- our own panel). Calls onFired() on success, onManual() otherwise.
+-- our own panel). Retries until the dialog closes. Calls onFired()/onManual().
 local function autoConfirmPrompt(tag, titleWords, buttonTexts, onFired, onManual)
 	task.spawn(function()
 		local roots = {}
@@ -1206,7 +1243,7 @@ local function autoConfirmPrompt(tag, titleWords, buttonTexts, onFired, onManual
 			end
 			return false
 		end
-		local sawDialog = false
+		local sawDialog, sawButton = false, false
 		local deadline = os.clock() + 6
 		while os.clock() < deadline do
 			for _, root in ipairs(roots) do
@@ -1220,22 +1257,30 @@ local function autoConfirmPrompt(tag, titleWords, buttonTexts, onFired, onManual
 							break
 						end
 					end
-					-- 2) fire the confirm button within that dialog only
+					-- 2) find + tap the confirm button within that dialog only
 					if dialog then
 						sawDialog = true
+						local btn
 						local dok, ddesc = pcall(function() return dialog:GetDescendants() end)
 						if dok and type(ddesc) == "table" then
 							for _, d in ipairs(ddesc) do
 								if isWantedButton(elemText(d)) then
-									local btn = clickableOf(d)
-									if btn then
-										local okf = fireButton(btn)
-										warn("[CHILLZ " .. tag .. "] auto-confirm: fired dialog button => " .. (okf and "OK" or "no fire tool"))
-										if okf and onFired then onFired() end
-										if not okf and onManual then onManual() end
-										return
-									end
+									btn = clickableOf(d)
+									if btn then break end
 								end
+							end
+						end
+						if btn then
+							sawButton = true
+							tapElement(btn)
+							fireButton(btn)
+							task.wait(0.2)
+							local gone = false
+							pcall(function() gone = (btn.Parent == nil) or (btn.Visible == false) end)
+							if gone then
+								warn("[CHILLZ " .. tag .. "] auto-confirm: confirmed (dialog closed)")
+								if onFired then onFired() end
+								return
 							end
 						end
 					end
@@ -1243,7 +1288,9 @@ local function autoConfirmPrompt(tag, titleWords, buttonTexts, onFired, onManual
 			end
 			task.wait(0.12)
 		end
-		warn("[CHILLZ " .. tag .. "] auto-confirm: " .. (sawDialog and "dialog found but button not fireable" or "dialog not found"))
+		local why = sawButton and "tapped button but dialog stayed open"
+			or (sawDialog and "dialog found but no confirm button" or "dialog not found")
+		warn("[CHILLZ " .. tag .. "] auto-confirm: " .. why)
 		if onManual then onManual() end
 	end)
 end
