@@ -1154,17 +1154,21 @@ local function unfriendPlayer(target)
 		return
 	end
 	warn("[CHILLZ UNFRIEND] unfriend " .. plr.Name .. " (id=" .. plr.UserId .. ")")
-	-- No SetCore for unfriend; use thread-identity elevation on RevokeFriendship.
-	local done, how = elevatedCall(function() plr:RevokeFriendship() end)
-	warn("[CHILLZ UNFRIEND] elevated target:RevokeFriendship() => " .. (done and ("OK (" .. how .. ")") or ("FAIL: " .. how)))
+	-- SetCore PromptUnfriend uses the same CoreGui path as PromptSendFriendRequest,
+	-- which Delta allows (the direct RevokeFriendship method is hard-blocked).
+	local done = pcall(function()
+		game:GetService("StarterGui"):SetCore("PromptUnfriend", plr)
+	end)
+	warn("[CHILLZ UNFRIEND] SetCore PromptUnfriend => " .. (done and "OK" or "FAIL"))
+	-- Fallback: thread-identity elevation on RevokeFriendship.
 	if not done then
-		local ok2, how2 = elevatedCall(function() ctx.LP:RevokeFriendship(plr) end)
-		warn("[CHILLZ UNFRIEND] elevated LP:RevokeFriendship(target) => " .. (ok2 and ("OK (" .. how2 .. ")") or ("FAIL: " .. how2)))
+		local ok2, how2 = elevatedCall(function() plr:RevokeFriendship() end)
+		warn("[CHILLZ UNFRIEND] elevated target:RevokeFriendship() => " .. (ok2 and ("OK (" .. how2 .. ")") or ("FAIL: " .. how2)))
 		done = ok2
 	end
 	friendCache[plr.UserId] = nil
 	if done then
-		ctx.notify("Unfriend", "Unfriended " .. plr.DisplayName, 2)
+		ctx.notify("Unfriend", "Unfriend prompt opened for " .. plr.DisplayName, 2)
 	else
 		ctx.notify("Unfriend", "Can't unfriend here — Delta blocks it. Use Roblox app", 4)
 	end
