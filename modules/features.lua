@@ -603,7 +603,7 @@ ctx.bind(RunService.Stepped, function()
 		end
 	end
 	antivoidTick()
-	updateEsp()
+	-- vis refresh is on its own Heartbeat timer
 end)
 
 -- ======================== Antivoid ========================
@@ -638,192 +638,301 @@ local function antivoidTick()
 	end
 end
 
--- ======================== ESP ========================
-local espOn = false
-local espFolder = nil
-local espConns = {}
-
-local ESP_COLORS = {
-	team = Color3.fromRGB(0, 255, 100),
-	enemy = Color3.fromRGB(255, 50, 50),
-	friend = Color3.fromRGB(50, 150, 255),
+-- ======================== ESP / Chams (unified) ========================
+local vis = {
+	mode = "off",
+	entries = {},
+	conns = {},
+	folder = nil,
 }
 
-local function getEspColor(plr)
+local VIS_FONT = Font.new("rbxasset://fonts/families/Montserrat.json", Enum.FontWeight.Bold)
+local VIS_FONT_MED = Font.new("rbxasset://fonts/families/Montserrat.json", Enum.FontWeight.Medium)
+
+local function visColor(plr)
 	if plr.Team and LP.Team and plr.Team == LP.Team then
-		return ESP_COLORS.team
+		return Color3.fromRGB(0, 200, 150)
 	end
-	if plr:IsFriendsWith(LP.UserId) then
-		return ESP_COLORS.friend
-	end
-	return ESP_COLORS.enemy
+	local ok, isFriend = pcall(function() return LP:IsFriendsWith(plr.UserId) end)
+	if ok and isFriend then return Color3.fromRGB(80, 160, 255) end
+	return Color3.fromRGB(255, 70, 70)
 end
 
-local function createEspForPlayer(plr)
-	if plr == LP then return end
-	if not espFolder then return end
-	local char = plr.Character
-	if not char then return end
-	local hrp = char:FindFirstChild("HumanoidRootPart")
-	local hum = char:FindFirstChildOfClass("Humanoid")
-	if not hrp or not hum then return end
+local function visRoot(char)
+	return char and (char:FindFirstChild("HumanoidRootPart") or char:FindFirstChild("UpperTorso") or char:FindFirstChild("Torso"))
+end
 
-	local existing = espFolder:FindFirstChild("esp_" .. plr.Name)
-	if existing then existing:Destroy() end
+local function visHead(char)
+	return char and (char:FindFirstChild("Head") or visRoot(char))
+end
 
-	local bill = Instance.new("BillboardGui")
-	bill.Name = "esp_" .. plr.Name
-	bill.Adornee = hrp
-	bill.Size = UDim2.new(0, 200, 0, 50)
-	bill.StudsOffset = Vector3.new(0, 3, 0)
-	bill.AlwaysOnTop = true
-	bill.Parent = espFolder
+local function visDestroyGui(entry, key)
+	if entry[key] then pcall(function() entry[key]:Destroy() end); entry[key] = nil end
+end
 
-	local color = getEspColor(plr)
+local function visDestroyEntry(p)
+	local entry = vis.entries[p]
+	if not entry then return end
+	visDestroyGui(entry, "hl")
+	visDestroyGui(entry, "bb")
+	vis.entries[p] = nil
+end
+
+local function visMakeLabel(entry, p, adornee)
+	if entry.bb then entry.bb.Adornee = adornee; return end
+	local bb = Instance.new("BillboardGui")
+	bb.Name = "CHILLZ_ESP_" .. tostring(p.UserId)
+	bb.AlwaysOnTop = true
+	bb.LightInfluence = 0
+	bb.Size = UDim2.fromOffset(280, 50)
+	bb.StudsOffsetWorldSpace = Vector3.new(0, 4.2, 0)
+	bb.Adornee = adornee
+	bb.Parent = vis.folder
+
+	local pill = Instance.new("Frame")
+	pill.Name = "Pill"
+	pill.AnchorPoint = Vector2.new(0.5, 1)
+	pill.Position = UDim2.new(0.5, 0, 1, -2)
+	pill.Size = UDim2.fromOffset(130, 44)
+	pill.BackgroundColor3 = Color3.new(1, 1, 1)
+	pill.BackgroundTransparency = 0.12
+	pill.BorderSizePixel = 0
+	pill.Parent = bb
+
+	local corner = Instance.new("UICorner")
+	corner.CornerRadius = UDim.new(1, 0)
+	corner.Parent = pill
+
+	local grad = Instance.new("UIGradient")
+	grad.Rotation = 90
+	grad.Color = ColorSequence.new(Color3.fromRGB(8, 8, 9), Color3.fromRGB(26, 26, 28))
+	grad.Parent = pill
+
+	local rim = Instance.new("UIStroke")
+	rim.Color = Color3.new(1, 1, 1)
+	rim.Thickness = 1
+	rim.Transparency = 0.86
+	rim.Parent = pill
+
+	local scale = Instance.new("UIScale")
+	scale.Parent = pill
+
+	local avatar = Instance.new("ImageLabel")
+	avatar.Name = "Avatar"
+	avatar.AnchorPoint = Vector2.new(0, 0.5)
+	avatar.Position = UDim2.new(0, 5, 0.5, 0)
+	avatar.Size = UDim2.fromOffset(30, 30)
+	avatar.BackgroundColor3 = Color3.fromRGB(40, 40, 44)
+	avatar.BorderSizePixel = 0
+	avatar.Image = "rbxthumb://type=AvatarHeadShot&id=" .. tostring(p.UserId) .. "&w=48&h=48"
+	avatar.Parent = pill
+
+	local avCorner = Instance.new("UICorner")
+	avCorner.CornerRadius = UDim.new(1, 0)
+	avCorner.Parent = avatar
+
+	local ring = Instance.new("UIStroke")
+	ring.Color = visColor(p)
+	ring.Thickness = 1.25
+	ring.Parent = avatar
 
 	local nameLabel = Instance.new("TextLabel")
 	nameLabel.Name = "Name"
-	nameLabel.Size = UDim2.new(1, 0, 0.5, 0)
 	nameLabel.BackgroundTransparency = 1
-	nameLabel.TextColor3 = color
-	nameLabel.TextStrokeTransparency = 0.3
-	nameLabel.TextStrokeColor3 = Color3.new(0, 0, 0)
-	nameLabel.Font = Enum.Font.GothamBold
-	nameLabel.TextSize = 14
-	nameLabel.Text = plr.DisplayName
-	nameLabel.Parent = bill
+	nameLabel.Position = UDim2.fromOffset(43, 5)
+	nameLabel.Size = UDim2.new(1, -55, 0, 16)
+	nameLabel.FontFace = VIS_FONT
+	nameLabel.TextSize = 13
+	nameLabel.TextColor3 = Color3.fromRGB(242, 242, 244)
+	nameLabel.TextXAlignment = Enum.TextXAlignment.Left
+	nameLabel.TextTruncate = Enum.TextTruncate.AtEnd
+	nameLabel.Parent = pill
 
-	local infoLabel = Instance.new("TextLabel")
-	infoLabel.Name = "Info"
-	infoLabel.Size = UDim2.new(1, 0, 0.5, 0)
-	infoLabel.Position = UDim2.new(0, 0, 0.5, 0)
-	infoLabel.BackgroundTransparency = 1
-	infoLabel.TextColor3 = color
-	infoLabel.TextStrokeTransparency = 0.3
-	infoLabel.TextStrokeColor3 = Color3.new(0, 0, 0)
-	infoLabel.Font = Enum.Font.Gotham
-	infoLabel.TextSize = 12
-	infoLabel.Text = ""
-	infoLabel.Parent = bill
+	local subLabel = Instance.new("TextLabel")
+	subLabel.Name = "Sub"
+	subLabel.BackgroundTransparency = 1
+	subLabel.Position = UDim2.fromOffset(43, 20)
+	subLabel.Size = UDim2.new(1, -55, 0, 13)
+	subLabel.FontFace = VIS_FONT_MED
+	subLabel.TextSize = 11
+	subLabel.TextColor3 = Color3.fromRGB(154, 154, 162)
+	subLabel.TextXAlignment = Enum.TextXAlignment.Left
+	subLabel.Parent = pill
 
-	-- Box highlight
-	local box = Instance.new("Highlight")
-	box.Name = "esphl_" .. plr.Name
-	box.FillTransparency = 1
-	box.OutlineColor = color
-	box.OutlineTransparency = 0.3
-	box.Adornee = char
-	box.Parent = espFolder
+	local track = Instance.new("Frame")
+	track.Name = "Health"
+	track.Position = UDim2.fromOffset(43, 35)
+	track.Size = UDim2.new(1, -57, 0, 2)
+	track.BackgroundColor3 = Color3.new(1, 1, 1)
+	track.BackgroundTransparency = 0.86
+	track.BorderSizePixel = 0
+	track.Parent = pill
+
+	local tCorner = Instance.new("UICorner")
+	tCorner.CornerRadius = UDim.new(1, 0)
+	tCorner.Parent = track
+
+	local fill = Instance.new("Frame")
+	fill.Size = UDim2.fromScale(1, 1)
+	fill.BackgroundColor3 = Color3.fromRGB(78, 229, 154)
+	fill.BorderSizePixel = 0
+	fill.Parent = track
+
+	local fCorner = Instance.new("UICorner")
+	fCorner.CornerRadius = UDim.new(1, 0)
+	fCorner.Parent = fill
+
+	entry.bb = bb
+	entry.pill = pill
+	entry.rim = rim
+	entry.scale = scale
+	entry.avatar = avatar
+	entry.ring = ring
+	entry.nameLabel = nameLabel
+	entry.subLabel = subLabel
+	entry.track = track
+	entry.fill = fill
 end
 
-local function updateEsp()
-	if not espOn or not espFolder then return end
-	local myRoot = getRoot()
-	if not myRoot then return end
-	for _, plr in ipairs(Players:GetPlayers()) do
-		if plr ~= LP then
-			local bill = espFolder:FindFirstChild("esp_" .. plr.Name)
-			local char = plr.Character
-			local hrp = char and char:FindFirstChild("HumanoidRootPart")
-			local hum = char and char:FindFirstChildOfClass("Humanoid")
-			if bill and hrp and hum then
-				local dist = math.floor((myRoot.Position - hrp.Position).Magnitude)
-				local hp = math.floor(hum.Health)
-				local maxHp = math.floor(hum.MaxHealth)
-				local info = bill:FindFirstChild("Info")
-				if info then
-					info.Text = string.format("[%d/%d HP] %dm", hp, maxHp, dist)
-				end
-			elseif not bill and char and hrp then
-				createEspForPlayer(plr)
-			end
+local function visPaintLabel(entry, p, char, dist, col)
+	local hum = char:FindFirstChildOfClass("Humanoid")
+	local hp = 1
+	if hum and hum.MaxHealth > 0 then hp = math.clamp(hum.Health / hum.MaxHealth, 0, 1) end
+	entry.nameLabel.Text = p.DisplayName
+	entry.subLabel.Text = dist > 0 and (dist .. " studs") or "nearby"
+	entry.ring.Color = col
+	entry.fill.Size = UDim2.fromScale(hp, 1)
+	entry.fill.BackgroundColor3 = hp > 0.6 and Color3.fromRGB(78, 229, 154) or hp > 0.3 and Color3.fromRGB(255, 170, 64) or Color3.fromRGB(255, 92, 92)
+	entry.scale.Scale = math.clamp(1 - (dist - 40) / 400, 0.62, 1)
+	local fade = math.clamp((dist - 80) / 500, 0, 0.45)
+	entry.pill.BackgroundTransparency = 0.12 + fade
+	entry.rim.Transparency = 0.86 + fade * 0.3
+	entry.nameLabel.TextTransparency = fade
+	entry.subLabel.TextTransparency = fade
+	entry.avatar.ImageTransparency = fade
+	entry.avatar.BackgroundTransparency = fade
+	entry.ring.Transparency = fade
+	entry.track.BackgroundTransparency = 0.86 + fade * 0.2
+	entry.fill.BackgroundTransparency = fade
+end
+
+local function visEnsure(p)
+	if p == LP then return end
+	local char = p.Character
+	local root = visRoot(char)
+	local head = visHead(char)
+	if not (char and root and head) then visDestroyEntry(p); return end
+
+	local entry = vis.entries[p]
+	if not entry then
+		entry = {}
+		vis.entries[p] = entry
+	end
+
+	local col = visColor(p)
+
+	if vis.mode ~= "off" then
+		if not entry.hl then
+			local hl = Instance.new("Highlight")
+			hl.Name = "CHILLZ_HL_" .. tostring(p.UserId)
+			hl.DepthMode = Enum.HighlightDepthMode.AlwaysOnTop
+			hl.Parent = vis.folder
+			entry.hl = hl
 		end
+		entry.hl.Adornee = char
+		if vis.mode == "chams" then
+			entry.hl.FillColor = col
+			entry.hl.OutlineColor = col:Lerp(Color3.new(1, 1, 1), 0.55)
+			entry.hl.FillTransparency = 0.68
+			entry.hl.OutlineTransparency = 0
+		else
+			entry.hl.FillColor = col
+			entry.hl.OutlineColor = col
+			entry.hl.FillTransparency = 0.92
+			entry.hl.OutlineTransparency = 0.3
+		end
+	else
+		visDestroyGui(entry, "hl")
+	end
+
+	if vis.mode == "esp" then
+		visMakeLabel(entry, p, head)
+		entry.bb.Adornee = head
+		local myRoot = getRoot()
+		local dist = myRoot and math.floor((myRoot.Position - root.Position).Magnitude + 0.5) or 0
+		pcall(visPaintLabel, entry, p, char, dist, col)
+	else
+		visDestroyGui(entry, "bb")
+	end
+end
+
+local function visRefresh()
+	local alive = {}
+	for _, p in ipairs(Players:GetPlayers()) do
+		if p ~= LP then
+			alive[p] = true
+			visEnsure(p)
+		end
+	end
+	for p in vis.entries do
+		if not alive[p] then visDestroyEntry(p) end
+	end
+end
+
+local function visStart()
+	if vis.conns.heartbeat then return end
+	vis.folder = Instance.new("Folder")
+	vis.folder.Name = "CHILLZ_VIS"
+	vis.folder.Parent = game:GetService("CoreGui")
+	vis.conns.added = Players.PlayerAdded:Connect(function(p)
+		p.CharacterAdded:Connect(function()
+			task.wait(0.5)
+			if vis.mode ~= "off" then pcall(visEnsure, p) end
+		end)
+	end)
+	vis.conns.removing = Players.PlayerRemoving:Connect(visDestroyEntry)
+	local acc = 0
+	vis.conns.heartbeat = RunService.Heartbeat:Connect(function(dt)
+		acc = acc + dt
+		if acc < 0.18 then return end
+		acc = 0
+		visRefresh()
+	end)
+	visRefresh()
+end
+
+local function visStop()
+	for _, c in pairs(vis.conns) do
+		if c and typeof(c) == "RBXScriptConnection" and c.Connected then c:Disconnect() end
+	end
+	vis.conns = {}
+	for p in vis.entries do visDestroyEntry(p) end
+	if vis.folder then vis.folder:Destroy(); vis.folder = nil end
+end
+
+local function visSetMode(mode)
+	vis.mode = mode
+	if mode ~= "off" then
+		visStart()
+		visRefresh()
+	else
+		visStop()
 	end
 end
 
 local function setEsp(v)
-	espOn = v
 	if v then
-		espFolder = Instance.new("Folder")
-		espFolder.Name = "CHILLZ_ESP"
-		espFolder.Parent = game:GetService("CoreGui")
-		for _, plr in ipairs(Players:GetPlayers()) do
-			pcall(createEspForPlayer, plr)
-		end
-		espConns[#espConns + 1] = Players.PlayerAdded:Connect(function(plr)
-			plr.CharacterAdded:Connect(function()
-				task.wait(0.5)
-				if espOn then pcall(createEspForPlayer, plr) end
-			end)
-		end)
-		espConns[#espConns + 1] = Players.PlayerRemoving:Connect(function(plr)
-			if espFolder then
-				local b = espFolder:FindFirstChild("esp_" .. plr.Name)
-				if b then b:Destroy() end
-				local h = espFolder:FindFirstChild("esphl_" .. plr.Name)
-				if h then h:Destroy() end
-			end
-		end)
+		visSetMode("esp")
 	else
-		for _, c in ipairs(espConns) do
-			if c and c.Connected then c:Disconnect() end
-		end
-		table.clear(espConns)
-		if espFolder then espFolder:Destroy() espFolder = nil end
+		if vis.mode == "esp" then visSetMode("off") end
 	end
 end
 
--- ======================== Chams ========================
-local chamsOn = false
-local chamsFolder = nil
-local chamsConns = {}
-
-local function createChamsForPlayer(plr)
-	if plr == LP then return end
-	if not chamsFolder then return end
-	local char = plr.Character
-	if not char then return end
-	local existing = chamsFolder:FindFirstChild("cham_" .. plr.Name)
-	if existing then existing:Destroy() end
-
-	local color = getEspColor(plr)
-	local hl = Instance.new("Highlight")
-	hl.Name = "cham_" .. plr.Name
-	hl.FillColor = color
-	hl.FillTransparency = 0.5
-	hl.OutlineColor = color
-	hl.OutlineTransparency = 0
-	hl.Adornee = char
-	hl.Parent = chamsFolder
-end
-
 local function setChams(v)
-	chamsOn = v
 	if v then
-		chamsFolder = Instance.new("Folder")
-		chamsFolder.Name = "CHILLZ_CHAMS"
-		chamsFolder.Parent = game:GetService("CoreGui")
-		for _, plr in ipairs(Players:GetPlayers()) do
-			pcall(createChamsForPlayer, plr)
-		end
-		chamsConns[#chamsConns + 1] = Players.PlayerAdded:Connect(function(plr)
-			plr.CharacterAdded:Connect(function()
-				task.wait(0.5)
-				if chamsOn then pcall(createChamsForPlayer, plr) end
-			end)
-		end)
-		chamsConns[#chamsConns + 1] = Players.PlayerRemoving:Connect(function(plr)
-			if chamsFolder then
-				local h = chamsFolder:FindFirstChild("cham_" .. plr.Name)
-				if h then h:Destroy() end
-			end
-		end)
+		visSetMode("chams")
 	else
-		for _, c in ipairs(chamsConns) do
-			if c and c.Connected then c:Disconnect() end
-		end
-		table.clear(chamsConns)
-		if chamsFolder then chamsFolder:Destroy() chamsFolder = nil end
+		if vis.mode == "chams" then visSetMode("off") end
 	end
 end
 
@@ -1076,9 +1185,9 @@ local Features = {
 	setAntivoid = setAntivoid,
 	antivoidOn = function() return antivoidOn end,
 	setEsp = setEsp,
-	espOn = function() return espOn end,
+	espOn = function() return vis.mode == "esp" end,
 	setChams = setChams,
-	chamsOn = function() return chamsOn end,
+	chamsOn = function() return vis.mode == "chams" end,
 	friendPlayer = friendPlayer,
 	unfriendPlayer = unfriendPlayer,
 	hidePlayer = hidePlayer,
