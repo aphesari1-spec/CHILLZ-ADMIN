@@ -314,13 +314,20 @@ local function dismissTeleportDialog()
 	local cx = pos.X + size.X / 2
 	local cy = pos.Y + size.Y / 2
 
+	local insetY = 0
+	pcall(function()
+		local _, inset = GuiService:GetGuiInset()
+		insetY = inset.Y
+	end)
+	local tx, ty = cx, cy + insetY
+
 	local VIM = nil
 	pcall(function() VIM = game:GetService("VirtualInputManager") end)
 	if VIM then
 		pcall(function()
-			VIM:SendMouseButtonEvent(cx, cy, 0, true, game, 1)
+			VIM:SendTouchEvent(tx, ty, 0, Enum.UserInputState.Begin)
 			task.wait()
-			VIM:SendMouseButtonEvent(cx, cy, 0, false, game, 1)
+			VIM:SendTouchEvent(tx, ty, 0, Enum.UserInputState.End)
 		end)
 		return
 	end
