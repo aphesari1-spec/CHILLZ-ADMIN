@@ -879,7 +879,14 @@ end
 
 function builders.player_card(def, sub, order, idx)
 	local COLLAPSED_H = 54
-	local EXPANDED_H = 120
+	local COLS = 3
+	local BTN_H = 44
+	local BTN_GAP = 6
+	local actionCount = def.actions and #def.actions or 0
+	local rows = math.ceil(actionCount / COLS)
+	local GRID_H = rows * BTN_H + math.max(0, rows - 1) * BTN_GAP
+	local EXPANDED_H = COLLAPSED_H + 8 + GRID_H + 8
+
 	local holder, row = makeRow(COLLAPSED_H, order, idx)
 	row.ClipsDescendants = true
 	local expanded = false
@@ -931,22 +938,27 @@ function builders.player_card(def, sub, order, idx)
 	UI.themed(chevron, { TextColor3 = "subtext" })
 
 	local actionsFrame = UI.new("Frame", {
-		Position = UDim2.new(0, 10, 0, COLLAPSED_H + 2),
-		Size = UDim2.new(1, -20, 0, 54),
+		Position = UDim2.new(0, 10, 0, COLLAPSED_H + 4),
+		Size = UDim2.new(1, -20, 0, GRID_H),
 		BackgroundTransparency = 1,
 		Visible = false,
 		ZIndex = 3,
 		Parent = row,
 	})
 
-	local BTN_SIZE = 50
-	local BTN_GAP = 6
 	local liveCardActions = {}
 
 	for i, act in ipairs(def.actions or {}) do
+		local col = (i - 1) % COLS
+		local gridRow = math.floor((i - 1) / COLS)
+		local xPos = col * (1 / COLS)
+		local xPad = col > 0 and BTN_GAP / 2 or 0
+		local xPadRight = col < COLS - 1 and BTN_GAP / 2 or 0
+		local yPos = gridRow * (BTN_H + BTN_GAP)
+
 		local btn = UI.new("TextButton", {
-			Position = UDim2.fromOffset((i - 1) * (BTN_SIZE + BTN_GAP), 0),
-			Size = UDim2.fromOffset(BTN_SIZE, BTN_SIZE),
+			Position = UDim2.new(xPos, xPad, 0, yPos),
+			Size = UDim2.new(1 / COLS, -(xPad + xPadRight), 0, BTN_H),
 			BackgroundColor3 = C.border,
 			BorderSizePixel = 0,
 			AutoButtonColor = false,
@@ -960,12 +972,12 @@ function builders.player_card(def, sub, order, idx)
 		local isActive = act.active and act.active() or false
 
 		local iconLbl = UI.new("TextLabel", {
-			Position = UDim2.new(0.5, 0, 0, 6),
-			Size = UDim2.fromOffset(BTN_SIZE, 18),
+			Position = UDim2.new(0.5, 0, 0, 4),
+			Size = UDim2.new(1, 0, 0, 18),
 			AnchorPoint = Vector2.new(0.5, 0),
 			BackgroundTransparency = 1,
 			Text = act.icon or "",
-			TextSize = 16,
+			TextSize = 15,
 			Font = Enum.Font.GothamBold,
 			TextColor3 = isActive and Color3.new(1, 1, 1) or C.text,
 			ZIndex = 5,
@@ -978,7 +990,7 @@ function builders.player_card(def, sub, order, idx)
 			AnchorPoint = Vector2.new(0.5, 0),
 			BackgroundTransparency = 1,
 			Text = lbl or "",
-			TextSize = 9,
+			TextSize = 10,
 			Font = Enum.Font.GothamBold,
 			TextColor3 = isActive and Color3.new(1, 1, 1) or C.subtext,
 			ZIndex = 5,
@@ -1010,7 +1022,7 @@ function builders.player_card(def, sub, order, idx)
 	onTap(headerBtn, function()
 		expanded = not expanded
 		actionsFrame.Visible = expanded
-		holder.Size = UDim2.new(1, 0, 0, expanded and EXPANDED_H or COLLAPSED_H)
+		tween(holder, QUICK, { Size = UDim2.new(1, 0, 0, expanded and EXPANDED_H or COLLAPSED_H) })
 		tween(chevron, QUICK, { Rotation = expanded and 90 or 0 })
 	end)
 end
