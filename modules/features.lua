@@ -1083,11 +1083,34 @@ local function isFriendsWith(plr)
 	return val
 end
 
--- Try an action, logging the result to console. Returns true on no error.
-local function tryFriendMethod(tag, label, fn)
+-- Run fn, raising the executor thread identity if the direct call is blocked
+-- by Delta's "current thread cannot call this function" restriction.
+-- Returns ok, detail. Undefined executor globals read as nil (safe in Luau).
+local function elevatedCall(fn)
 	local ok, err = pcall(fn)
-	warn("[CHILLZ " .. tag .. "] " .. label .. " => " .. (ok and "OK" or ("FAIL: " .. tostring(err))))
-	return ok
+	if ok then return true, "direct" end
+	local setid = setthreadidentity or setidentity or set_thread_identity
+	local getid = getthreadidentity or getidentity or get_thread_identity
+	if type(setid) == "function" then
+		local old
+		if type(getid) == "function" then
+			local gok, g = pcall(getid)
+			if gok then old = g end
+		end
+		for _, lvl in ipairs({ 2, 3, 4, 6, 7, 8 }) do
+			if pcall(setid, lvl) then
+				local cok, cerr = pcall(fn)
+				if cok then
+					if old ~= nil then pcall(setid, old) end
+					return true, "identity " .. lvl
+				end
+				err = cerr
+			end
+		end
+		if old ~= nil then pcall(setid, old) end
+		return false, "blocked at all identities (" .. tostring(err) .. ")"
+	end
+	return false, "no setthreadidentity (" .. tostring(err) .. ")"
 end
 
 local function friendPlayer(target)
@@ -1101,21 +1124,16 @@ local function friendPlayer(target)
 		return
 	end
 	warn("[CHILLZ FRIEND] friend " .. plr.Name .. " (id=" .. plr.UserId .. ")")
-	-- Correct Roblox API: call RequestFriendship() ON the target player, no args.
-	-- This fires the in-game friend-request popup on their screen.
-	local sent = tryFriendMethod("FRIEND", "target:RequestFriendship()", function()
-		plr:RequestFriendship()
+	-- SetCore prompt is the method that works on Delta (bypasses the thread block).
+	local sent = pcall(function()
+		game:GetService("StarterGui"):SetCore("PromptSendFriendRequest", plr)
 	end)
-	-- Fallback forms in case the target method is blocked in this context.
+	warn("[CHILLZ FRIEND] SetCore PromptSendFriendRequest => " .. (sent and "OK" or "FAIL"))
+	-- If SetCore is unavailable, fall back to the Player method with elevation.
 	if not sent then
-		sent = tryFriendMethod("FRIEND", "LP:RequestFriendship(target)", function()
-			ctx.LP:RequestFriendship(plr)
-		end)
-	end
-	if not sent then
-		sent = tryFriendMethod("FRIEND", "SetCore PromptSendFriendRequest", function()
-			game:GetService("StarterGui"):SetCore("PromptSendFriendRequest", plr)
-		end)
+		local ok, how = elevatedCall(function() plr:RequestFriendship() end)
+		warn("[CHILLZ FRIEND] elevated target:RequestFriendship() => " .. (ok and ("OK (" .. how .. ")") or ("FAIL: " .. how)))
+		sent = ok
 	end
 	friendCache[plr.UserId] = nil
 	if sent then
@@ -1136,20 +1154,19 @@ local function unfriendPlayer(target)
 		return
 	end
 	warn("[CHILLZ UNFRIEND] unfriend " .. plr.Name .. " (id=" .. plr.UserId .. ")")
-	-- Correct Roblox API: call RevokeFriendship() ON the target player, no args.
-	local done = tryFriendMethod("UNFRIEND", "target:RevokeFriendship()", function()
-		plr:RevokeFriendship()
-	end)
+	-- No SetCore for unfriend; use thread-identity elevation on RevokeFriendship.
+	local done, how = elevatedCall(function() plr:RevokeFriendship() end)
+	warn("[CHILLZ UNFRIEND] elevated target:RevokeFriendship() => " .. (done and ("OK (" .. how .. ")") or ("FAIL: " .. how)))
 	if not done then
-		done = tryFriendMethod("UNFRIEND", "LP:RevokeFriendship(target)", function()
-			ctx.LP:RevokeFriendship(plr)
-		end)
+		local ok2, how2 = elevatedCall(function() ctx.LP:RevokeFriendship(plr) end)
+		warn("[CHILLZ UNFRIEND] elevated LP:RevokeFriendship(target) => " .. (ok2 and ("OK (" .. how2 .. ")") or ("FAIL: " .. how2)))
+		done = ok2
 	end
 	friendCache[plr.UserId] = nil
 	if done then
 		ctx.notify("Unfriend", "Unfriended " .. plr.DisplayName, 2)
 	else
-		ctx.notify("Unfriend", "Failed — check console", 3)
+		ctx.notify("Unfriend", "Can't unfriend here — Delta blocks it. Use Roblox app", 4)
 	end
 end
 
