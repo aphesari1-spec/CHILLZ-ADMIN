@@ -406,11 +406,31 @@ end
 
 -- Infinite jump
 ctx.bind(UserInputService.JumpRequest, function()
-	if S.infjump then
-		local hum = getHumanoid()
+	if not S.infjump then return end
+	local hum = getHumanoid()
+	local root = getRoot()
+	if hum then
+		hum:ChangeState(Enum.HumanoidStateType.Jumping)
+	end
+	-- Reanimate swaps control to a clone whose Humanoid does not reliably apply the
+	-- jump impulse from ChangeState, so push the controlled root up directly too. We
+	-- use the real takeoff speed, so a normal character's jump height is unchanged and
+	-- inf jump works while reanimated. getRoot() already points at the clone's root
+	-- when reanim is on, because reanim sets player.Character to the clone.
+	if root then
+		local power = 50
 		if hum then
-			hum:ChangeState(Enum.HumanoidStateType.Jumping)
+			if hum.UseJumpPower then
+				power = hum.JumpPower
+			else
+				local ok, v = pcall(function()
+					return math.sqrt(2 * workspace.Gravity * hum.JumpHeight)
+				end)
+				if ok and v == v then power = v end -- v == v rejects NaN
+			end
 		end
+		local vel = root.AssemblyLinearVelocity
+		root.AssemblyLinearVelocity = Vector3.new(vel.X, power, vel.Z)
 	end
 end)
 
