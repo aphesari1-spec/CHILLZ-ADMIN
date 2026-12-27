@@ -1,6 +1,7 @@
 -- Shared minimized-tab stack. Any panel that minimizes creates a tab here; all tabs live in one
--- ScreenGui, stacked vertically under the main menu. The stack is draggable up/down (drag any tab
--- to move them all vertically; the X stays locked); a quick tap on a tab restores its panel.
+-- ScreenGui that sits BEHIND the main menu (lower DisplayOrder, in PlayerGui), just left of the
+-- navbar so it shows when the menu is closed and is covered when the menu opens. The stack is
+-- draggable up/down only (the X stays locked); a quick tap on a tab restores its panel.
 -- Newly minimized tabs append to the bottom; restoring one slides the rest up to close the gap.
 local ctx = ...
 assert(type(ctx) == "table", "modules/minitabs.lua expected context table")
@@ -19,13 +20,19 @@ local DRAG_THRESHOLD = 6 -- px of movement before a press counts as a drag, not 
 local EASE_OUT = TweenInfo.new(0.2, Enum.EasingStyle.Quint, Enum.EasingDirection.Out)
 local EASE_IN = TweenInfo.new(0.16, Enum.EasingStyle.Quint, Enum.EasingDirection.In)
 
+local PlayerGui = ctx.LP:FindFirstChildOfClass("PlayerGui") or ctx.LP:WaitForChild("PlayerGui")
+
 local gui = Instance.new("ScreenGui")
 gui.Name = "CHILLZ_MiniTabs"
 gui.ResetOnSpawn = false
 gui.IgnoreGuiInset = true
 gui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
-gui.DisplayOrder = 120
-gui.Parent = (gethui and gethui()) or game:GetService("CoreGui")
+-- Parent to PlayerGui with a DisplayOrder BELOW the main UI (ModularUI_Gui = 50) so the menu and its
+-- sliding panel always draw ON TOP of these tabs: the tab shows when the menu is closed and is
+-- covered when it opens. (A ScreenGui in gethui/CoreGui always draws above PlayerGui, i.e. over the
+-- menu -- which is the bug being fixed.)
+gui.DisplayOrder = 40
+gui.Parent = PlayerGui
 
 local order = {} -- handles currently shown, top-to-bottom
 -- Stack position as an offset from the top-right corner (anchor 1,0). Default sits directly under
@@ -41,8 +48,7 @@ local function getNav()
 	if navRef and navRef.Parent then
 		return navRef
 	end
-	local host = (gethui and gethui()) or game:GetService("CoreGui")
-	local root = host:FindFirstChild("ModularUI_Gui")
+	local root = PlayerGui:FindFirstChild("ModularUI_Gui")
 	if root then
 		navRef = root:FindFirstChild("NavBar", true)
 	end
@@ -57,11 +63,14 @@ local function applyDefault()
 	end
 	local nav = getNav()
 	if nav and nav.AbsoluteSize.Y > 1 then
-		stackX = (nav.AbsolutePosition.X + nav.AbsoluteSize.X) - vp.X
-		stackY = nav.AbsolutePosition.Y + nav.AbsoluteSize.Y + 10
+		-- Tab's right edge just left of the navbar, top aligned to the navbar top. This keeps it clear
+		-- of the always-visible navbar (so it shows when the menu is closed) and inside the sliding
+		-- panel's footprint (so the panel covers it when the menu opens).
+		stackX = nav.AbsolutePosition.X - 8 - vp.X
+		stackY = nav.AbsolutePosition.Y
 	else
-		stackX = -14
-		stackY = math.floor(vp.Y * 0.5) + 120
+		stackX = -70
+		stackY = math.floor(vp.Y * 0.32)
 	end
 end
 
