@@ -72,6 +72,23 @@ UI.registerPage({
 				keywords = "server reconnect rejoin",
 				run = function() ctx.features.rejoin() end,
 			},
+			{ type = "section", name = "Visuals" },
+			{
+				type = "button",
+				name = "ESP / Chams",
+				desc = "Open the ESP settings panel",
+				keywords = "esp chams wallhack names health distance highlight glow xray tracers hitbox",
+				run = function() ctx.espPanel.open() end,
+			},
+			{ type = "section", name = "Safety" },
+			{
+				type = "toggle",
+				name = "Anti-Void",
+				desc = "Teleports you back to solid ground if you fall into the void",
+				keywords = "antivoid void fall save",
+				get = function() return ctx.features.antivoidOn() end,
+				set = function(v) ctx.features.setAntivoid(v) end,
+			},
 		}
 	end,
 })
@@ -120,26 +137,81 @@ UI.registerPage({
 local playersTab = "All players"
 
 -- Same TP / View row as the All players list
+local hiddenPlayers = {}
+local hushedPlayers = {}
+
 local function playerRow(plr)
 	return {
-		type = "actions",
+		type = "player_card",
+		player = plr,
 		name = plr.DisplayName,
-		desc = "@" .. plr.Name,
-		keywords = "player teleport view spectate friend",
+		username = "@" .. plr.Name,
+		userId = plr.UserId,
+		keywords = "player teleport view spectate friend hide hush mute",
 		actions = {
-			{ text = "TP", run = function() ctx.features.gotoPlayer(plr) end },
 			{
-				text = function()
+				icon = "⊕",
+				label = "TP",
+				run = function() ctx.features.gotoPlayer(plr) end,
+			},
+			{
+				icon = "👁",
+				label = function()
 					return ctx.features.isViewing(plr) and "Stop" or "View"
 				end,
-				active = function()
-					return ctx.features.isViewing(plr)
-				end,
+				active = function() return ctx.features.isViewing(plr) end,
 				run = function()
 					if ctx.features.isViewing(plr) then
 						ctx.features.viewPlayer(nil)
 					else
 						ctx.features.viewPlayer(plr)
+					end
+				end,
+			},
+			{
+				icon = "★",
+				label = function()
+					local ok, friends = pcall(ctx.features.isFriendsWith, plr)
+					return (ok and friends) and "Unfriend" or "Friend"
+				end,
+				run = function()
+					local ok, friends = pcall(ctx.features.isFriendsWith, plr)
+					if ok and friends then
+						pcall(ctx.features.unfriendPlayer, plr)
+					else
+						pcall(ctx.features.friendPlayer, plr)
+					end
+				end,
+			},
+			{
+				icon = "⊘",
+				label = function()
+					return hiddenPlayers[plr.UserId] and "Unhide" or "Hide"
+				end,
+				active = function() return hiddenPlayers[plr.UserId] end,
+				run = function()
+					if hiddenPlayers[plr.UserId] then
+						pcall(ctx.features.unhidePlayer, plr)
+						hiddenPlayers[plr.UserId] = nil
+					else
+						pcall(ctx.features.hidePlayer, plr)
+						hiddenPlayers[plr.UserId] = true
+					end
+				end,
+			},
+			{
+				icon = "🔇",
+				label = function()
+					return hushedPlayers[plr.UserId] and "Unhush" or "Hush"
+				end,
+				active = function() return hushedPlayers[plr.UserId] end,
+				run = function()
+					if hushedPlayers[plr.UserId] then
+						pcall(ctx.features.unhushPlayer, plr)
+						hushedPlayers[plr.UserId] = nil
+					else
+						pcall(ctx.features.hushPlayer, plr)
+						hushedPlayers[plr.UserId] = true
 					end
 				end,
 			},
@@ -436,105 +508,46 @@ UI.registerPage({
 	end,
 })
 
+-- Avatar: wear another Roblox user's avatar as a local-only visual preview (your screen only,
+-- reversible, no account changes).
 UI.registerPage({
-	id = "reanim",
+	id = "avatar",
 	group = 4,
-	icon = "figure",
-	title = "Reanimate",
-	subtitle = "Record, replay and limb control",
+	icon = "person",
+	title = "Avatar",
+	subtitle = "Preview another avatar, locally",
 	items = function()
-		local R = ctx.reanim
-		local RE, LM, L, st = R.RE, R.LM, R.limbs, R.state
-
-		-- State changes in reanim can flip other rows (e.g. Stretch turns Limb mode on), so redraw after.
-		local function redraw()
-			task.defer(function()
-				if UI.currentPage() == "reanim" and not UI.isSearching() then UI.refresh() end
-			end)
-		end
-		local function flag(name, desc, key)
-			return {
-				type = "toggle",
-				name = name,
-				desc = desc,
-				keywords = "reanim animation",
-				get = function() return RE[key] end,
-				set = function(v)
-					RE[key] = v
-					if key == "recording" and not v then redraw() end -- show the saved clip length
-				end,
-			}
-		end
-		local function limbToggle(name, desc, get, set)
-			return {
-				type = "toggle",
-				name = name,
-				desc = desc,
-				keywords = "reanim limb",
-				get = get,
-				set = function(v) set(v) redraw() end,
-			}
-		end
-		local function lmOpt(name, desc, key)
-			return limbToggle(name, desc, function() return LM[key] end, function(v) L.setOption(key, v) end)
-		end
-		local function limbSel(name, key)
-			return limbToggle(name, "Include in stretch and pole", function() return LM.limbs[key] end, function(v) L.setLimb(key, v) end)
-		end
-
-		local clip = R.getRecording()
+		local current = ctx.avatarWear.current()
 		return {
-			{ type = "section", name = "Recording" },
-			flag("Active", "Sync joints every frame", "active"),
-			flag("Recording", "Capture your R15 movement (up to 2 min)", "recording"),
-			flag("Playing", clip and ("Loop saved clip (%.1fs)"):format(clip.duration) or "Record something first", "playing"),
-			sliderOf("Playback speed", "How fast the clip replays", {
-				min = 0.1, max = 3, step = 0.1, keywords = "reanim animation",
-				format = function(v) return ("%.1fx"):format(v) end,
-				get = function() return st.speed end,
-				set = function(v) R.setSpeed(v) end,
-			}),
-			{ type = "button", name = "Clear recording", desc = "Delete the saved clip", keywords = "reanim animation", run = function() R.clearRecording() UI.refresh() end },
-
-			{ type = "section", name = "Limb mode" },
-			limbToggle("Limb mode", "Master switch for limb control", function() return LM.on end, function(v) L.setLimbMode(v) end),
-			limbSel("Right arm", "ra"),
-			limbSel("Left arm", "la"),
-			limbSel("Right leg", "rl"),
-			limbSel("Left leg", "ll"),
-			limbToggle("Stretch to aim", "Limbs reach toward your aim (key X)", function() return LM.stretch end, function(v) L.setStretch(v) end),
-			limbToggle("Point without stretching", "Aim limbs at natural length", function() return LM.point end, function(v) L.setPoint(v) end),
-			limbToggle("Pole", "Stack the selected limbs into a pole", function() return LM.pole end, function(v) L.setPole(v) end),
-			{ type = "button", name = "Place pole in front of me", desc = "Move the pole base here", keywords = "reanim limb", run = function() L.placePoleHere() end },
-			{ type = "button", name = "Reset pole", desc = "Turn pole off and clear its base", keywords = "reanim limb", run = function() L.clearPole() UI.refresh() end },
-			limbToggle("Head follows aim", "Head turns toward your aim", function() return LM.headLook end, function(v) L.setHeadLook(v) end),
-			limbToggle("Fly with head", "Move the head freely (E/Q up and down)", function() return LM.headFly end, function(v) L.setHeadFly(v) end),
-
-			{ type = "section", name = "Aim" },
-			lmOpt("Follow finger", "Aim tracks your touch (mobile)", "follow"),
-			lmOpt("Click / tap to aim", "Aim locks where you click or tap", "clickAim"),
-			lmOpt("Infinite range", "No reach limit", "infinite"),
-			lmOpt("Ignore thumbstick area", "Joystick touches don't aim", "ignoreCtrl"),
-			lmOpt("Accept UI-blocked touches", "Touches on buttons can aim too", "acceptBlocked"),
-			sliderOf("Max reach", "Stretch distance in studs", {
-				min = 10, max = 150, step = 1, keywords = "reanim limb",
-				get = function() return LM.reach end,
-				set = function(v) L.setReach(v) end,
-			}),
-			sliderOf("Pole height", "Pole length in studs", {
-				min = 4, max = 40, step = 1, keywords = "reanim limb",
-				get = function() return LM.poleH end,
-				set = function(v) L.setPoleHeight(v) end,
-			}),
-			sliderOf("Head fly speed", "Studs per second", {
-				min = 5, max = 120, step = 1, keywords = "reanim limb",
-				get = function() return LM.flySpeed end,
-				set = function(v) L.setFlySpeed(v) end,
-			}),
-
-			{ type = "section", name = "Reset" },
-			{ type = "button", name = "Stop all", desc = "Turn everything off", keywords = "reanim", run = function() R.stopAll() UI.refresh() end },
-			{ type = "label", text = "Limbs: " .. table.concat(R.LIMBS, ", ") },
+			{ type = "section", name = "Wear an avatar" },
+			{ type = "label", text = "Visible only on your own screen. Nobody else sees it, and nothing is changed on your real account." },
+			{
+				type = "input",
+				name = "Username",
+				desc = current and ("Wearing @" .. current) or "Not wearing anyone",
+				keywords = "avatar wear outfit username",
+				placeholder = "Roblox username",
+				buttonText = "Wear",
+				get = function() return current or "" end,
+				set = function() end,
+				buttonRun = function(name)
+					local ok, err = ctx.avatarWear.set(name)
+					if not ok then ctx.notify("Avatar", tostring(err or "Could not wear that avatar."), 3) end
+					task.defer(function()
+						if UI.currentPage() == "avatar" and not UI.isSearching() then UI.refresh() end
+					end)
+				end,
+			},
+			{
+				type = "button",
+				name = "Stop wearing",
+				desc = "Go back to your own avatar",
+				keywords = "avatar stop reset",
+				run = function()
+					ctx.avatarWear.stop()
+					UI.refresh()
+				end,
+			},
 		}
 	end,
 })
@@ -650,7 +663,7 @@ UI.registerPage({
 
 -- Keep the player list live while it is on screen
 local function refreshPlayers()
-	if UI.currentPage() == "players" and not UI.isSearching() then
+	if UI.currentPage() == "players" and not UI.isSearching() and not UI.hasExpandedCards() then
 		UI.refresh()
 	end
 end
@@ -662,3 +675,4 @@ end)
 local Pages = {}
 ctx.pages = Pages
 return Pages
+

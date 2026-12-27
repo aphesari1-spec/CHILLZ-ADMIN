@@ -226,6 +226,7 @@ end
 -- Join with automatic retries. Keeps trying the same server until Roblox accepts the teleport,
 -- which is when a full server stops failing. The status bubble shows the retry count.
 local TeleportService = game:GetService("TeleportService")
+pcall(function() TeleportService.CustomizedTeleportUI = true end)
 local RETRY_DELAY = 1.5 -- seconds to wait after a failed attempt before the next one
 local ATTEMPT_WAIT = 25 -- longest wait for one attempt to report a failure; a slow success is not re-sent before this
 local join = {
@@ -264,221 +265,12 @@ ctx.bind(TeleportService.TeleportInitFailed, function(plr, result, message)
 	end
 end)
 
--- Roblox shows its own "Teleport Failed" box after a failed teleport, and that box keeps the screen
--- locked until its Ok button is pressed. While a join is retrying, the script finds that box in
--- CoreGui or PlayerGui, presses its Ok the way a tap would, waits a moment, then turns off the
--- container so the dim and the box go away. The container is turned back on when the join ends.
--- Each prompt sends a notification saying what was found and what was pressed.
-local CoreGui = game:GetService("CoreGui")
-local PROMPT_TEXTS = { "Teleport Failed", "Server is full" }
-local hiddenGuis = {}
-local promptRunning = true
-ctx.onCleanup(function()
-	promptRunning = false
-end)
+local GuiService = game:GetService("GuiService")
 
-local function isPromptText(obj)
-	if not (obj:IsA("TextLabel") or obj:IsA("TextButton")) then
-		return false
-	end
-	for _, t in ipairs(PROMPT_TEXTS) do
-		if string.find(obj.Text, t, 1, true) then
-			return true
-		end
-	end
-	return false
+local function isInputLocked()
+	local ok, val = pcall(function() return GuiService.MenuIsOpen end)
+	return ok and val == true
 end
-
--- The top-level object under the root that holds this element
-local function topOf(obj, root)
-	local cur = obj
-	while cur and cur.Parent ~= root do
-		cur = cur.Parent
-	end
-	return cur
-end
-
-local function buttonText(btn)
-	if btn:IsA("TextButton") and btn.Text ~= "" then
-		return btn.Text
-	end
-	for _, d in ipairs(btn:GetDescendants()) do
-		if d:IsA("TextLabel") and d.Text ~= "" then
-			return d.Text
-		end
-	end
-	return ""
-end
-
--- Fires the button's click the way a tap would. Returns the method used, or nil.
-local function clickButton(btn)
-	if firesignal then
-		local ok = pcall(firesignal, btn.MouseButton1Click)
-		if ok then
-			return "firesignal"
-		end
-	end
-	if getconnections then
-		local fired = false
-		for _, conn in ipairs(getconnections(btn.MouseButton1Click)) do
-			pcall(function()
-				conn:Fire()
-			end)
-			fired = true
-		end
-		if fired then
-			return "getconnections"
-		end
-	end
-	return nil
-end
-
--- Presses every Ok button inside the box. Returns how many were found and how many were pressed.
-local function pressOk(top)
-	local found, pressed, method = 0, 0, nil
-	for _, d in ipairs(top:GetDescendants()) do
-		if d:IsA("GuiButton") then
-			local t = buttonText(d)
-			if t == "Ok" or t == "OK" then
-				found += 1
-				local m = clickButton(d)
-				if m then
-					pressed += 1
-					method = m
-				end
-			end
-		end
-	end
-	return found, pressed, method
-end
-
--- Diagnostic: finds full-screen, visible, tappable frames and lighting effects that could still be
--- covering the screen. Errors are reported instead of silently stopping the scan.
-local function scanBlockers()
-	local ok, err = pcall(function()
-		local cam = workspace.CurrentCamera
-		local screen = cam and cam.ViewportSize or Vector2.new(1, 1)
-		local frames, effects = {}, {}
-		local roots = { CoreGui, LP:FindFirstChild("PlayerGui") }
-		for _, root in ipairs(roots) do
-			if root then
-				for _, d in ipairs(root:GetDescendants()) do
-					if d:IsA("GuiObject") and d.Visible and d.Active and d.AbsoluteSize.X >= screen.X * 0.9 and d.AbsoluteSize.Y >= screen.Y * 0.9 then
-						table.insert(frames, d.ClassName .. ":" .. d.Name)
-					end
-				end
-			end
-		end
-		local lighting = game:GetService("Lighting")
-		for _, parent in ipairs({ lighting, cam }) do
-			if parent then
-				for _, e in ipairs(parent:GetChildren()) do
-					if (e:IsA("BlurEffect") or e:IsA("ColorCorrectionEffect") or e:IsA("DepthOfFieldEffect")) and e.Enabled then
-						table.insert(effects, e.ClassName .. ":" .. e.Name)
-					end
-				end
-			end
-		end
-		local parts = {}
-		if #frames > 0 then
-			table.insert(parts, #frames .. " tappable frame(s): " .. table.concat(frames, ", ", 1, math.min(#frames, 3)))
-		end
-		if #effects > 0 then
-			table.insert(parts, #effects .. " effect(s): " .. table.concat(effects, ", ", 1, math.min(#effects, 3)))
-		end
-		ctx.notify("Blockers", #parts == 0 and "Nothing covering the screen." or table.concat(parts, " · "), 4)
-	end)
-	if not ok then
-		ctx.notify("Blockers", "scan error: " .. tostring(err), 4)
-	end
-end
-
-local function hidePromptGuis()
-	local tops = {}
-	local roots = { CoreGui, LP:FindFirstChild("PlayerGui") }
-	for _, root in ipairs(roots) do
-		for _, d in ipairs(root:GetDescendants()) do
-			if isPromptText(d) then
-				local top = topOf(d, root)
-				-- Never switch off Roblox's main UI, only the prompt container
-				if top and top:IsA("ScreenGui") and top.Name ~= "RobloxGui" and top.Enabled and not tops[top] then
-					tops[top] = true
-				end
-			end
-		end
-	end
-	if next(tops) == nil then
-		return
-	end
-
-	local totalFound, totalPressed, method = 0, 0, nil
-	for top in pairs(tops) do
-		local f, p, m = pressOk(top)
-		totalFound += f
-		totalPressed += p
-		method = method or m
-	end
-	ctx.notify(
-		"Teleport box",
-		string.format("Ok buttons found: %d · pressed: %d%s", totalFound, totalPressed, method and (" (" .. method .. ")") or ""),
-		3
-	)
-
-	-- Give Roblox a moment to handle the press before the container is turned off
-	task.wait(0.25)
-	for top in pairs(tops) do
-		pcall(function()
-			top.Enabled = false
-		end)
-		hiddenGuis[top] = true
-	end
-	disableModals()
-	scanBlockers()
-end
-
--- Roblox's full-screen invisible "Modal" button catches every tap while one of its prompts is
--- open. Its state is remembered here so it can be put back when the join ends.
-local modalSaved = {}
-
-local function disableModals()
-	for _, d in ipairs(CoreGui:GetDescendants()) do
-		if d:IsA("GuiButton") and d.Name == "Modal" and (d.Active or d.Visible) and not modalSaved[d] then
-			modalSaved[d] = { Active = d.Active, Visible = d.Visible }
-			pcall(function()
-				d.Active = false
-				d.Visible = false
-			end)
-		end
-	end
-end
-
-local function restorePromptGuis()
-	for gui in pairs(hiddenGuis) do
-		pcall(function()
-			gui.Enabled = true
-		end)
-	end
-	hiddenGuis = {}
-	for btn, saved in pairs(modalSaved) do
-		pcall(function()
-			btn.Active = saved.Active
-			btn.Visible = saved.Visible
-		end)
-	end
-	modalSaved = {}
-end
-
-task.spawn(function()
-	while promptRunning do
-		if join.active then
-			hidePromptGuis()
-		elseif next(hiddenGuis) ~= nil or next(modalSaved) ~= nil then
-			restorePromptGuis()
-		end
-		task.wait(0.3)
-	end
-	restorePromptGuis()
-end)
 
 local POLL_DELAY = 0.75 -- seconds between server-list checks while waiting for a free slot
 
@@ -536,31 +328,38 @@ local function joinServer(jobId)
 
 			if not server then
 				ctx.bubble.update(string.format("Checks: %d · %s, still waiting", join.checks, why))
-			elseif server.playing >= server.maxPlayers then
-				ctx.bubble.update(string.format("Checks: %d · full (%d/%d), waiting", join.checks, server.playing, server.maxPlayers))
+			elseif server.playing >= server.maxPlayers - 1 then
+				ctx.bubble.update(string.format("Checks: %d · near-full (%d/%d), waiting for 2+ slots", join.checks, server.playing, server.maxPlayers))
 			else
-				join.attempts += 1
-				join.failed = false
-				ctx.bubble.update(string.format("Tries: %d · slot open (%d/%d)", join.attempts, server.playing, server.maxPlayers))
+				-- Double-check: wait a moment and re-fetch to confirm the slot is real
+				task.wait(0.5)
+				if join.gen ~= gen then return end
+				local server2, _ = findServer(jobId)
+				if join.gen ~= gen then return end
 
-				local ok, err = pcall(TeleportService.TeleportToPlaceInstance, TeleportService, game.PlaceId, jobId, LP)
-				if not ok then
-					join.failed = true
-					join.lastReason = tostring(err)
-				end
+				if not server2 or server2.playing >= server2.maxPlayers - 1 then
+					ctx.bubble.update(string.format("Checks: %d · slot vanished on recheck, waiting", join.checks))
+				else
+					join.attempts += 1
+					join.failed = false
+					ctx.bubble.update(string.format("Tries: %d · confirmed open (%d/%d)", join.attempts, server2.playing, server2.maxPlayers))
 
-				-- Wait for this attempt to fail, or stop waiting after ATTEMPT_WAIT seconds
-				local deadline = os.clock() + ATTEMPT_WAIT
-				while join.gen == gen and not join.failed and os.clock() < deadline do
-					task.wait(0.25)
-				end
-				if join.gen ~= gen then
-					return
-				end
+					local ok, err = pcall(TeleportService.TeleportToPlaceInstance, TeleportService, game.PlaceId, jobId, LP)
+					if not ok then
+						join.failed = true
+						join.lastReason = tostring(err)
+					end
 
-				if join.failed then
-					ctx.bubble.update(string.format("Tries: %d · last: %s", join.attempts, join.lastReason or "failed"))
-					task.wait(RETRY_DELAY)
+					local deadline = os.clock() + ATTEMPT_WAIT
+					while join.gen == gen and not join.failed and os.clock() < deadline do
+						task.wait(0.25)
+					end
+					if join.gen ~= gen then return end
+
+					if join.failed then
+						ctx.bubble.update(string.format("Tries: %d · last: %s", join.attempts, join.lastReason or "failed"))
+						task.wait(RETRY_DELAY)
+					end
 				end
 			end
 
@@ -605,14 +404,61 @@ local function setFlyVertical(dir)
 	F.flyVertical = dir
 end
 
--- Infinite jump
-ctx.bind(UserInputService.JumpRequest, function()
-	if S.infjump then
-		local hum = getHumanoid()
-		if hum then
-			hum:ChangeState(Enum.HumanoidStateType.Jumping)
-		end
+-- Infinite jump. The mobile jump button does NOT fire UserInputService.JumpRequest for
+-- the reanimate clone, so we also drive the jump off the controlled Humanoid's own Jump
+-- property (set by every platform's control) and re-bind that watcher whenever the
+-- character changes -- reanim swaps player.Character to the clone, which fires
+-- CharacterAdded too.
+local function doInfJump()
+	if not S.infjump then return end
+	local hum = getHumanoid()
+	local root = getRoot()
+	if hum then
+		hum:ChangeState(Enum.HumanoidStateType.Jumping)
 	end
+	if root then
+		local power = 50
+		if hum then
+			if hum.UseJumpPower then
+				power = hum.JumpPower
+			else
+				local ok, v = pcall(function()
+					return math.sqrt(2 * workspace.Gravity * hum.JumpHeight)
+				end)
+				if ok and v == v then power = v end -- v == v rejects NaN
+			end
+		end
+		local vel = root.AssemblyLinearVelocity
+		root.AssemblyLinearVelocity = Vector3.new(vel.X, power, vel.Z)
+	end
+end
+
+-- Path 1: JumpRequest (works when not reanimated).
+ctx.bind(UserInputService.JumpRequest, doInfJump)
+
+-- Path 2: PC spacebar, independent of which character is controlled.
+ctx.bind(UserInputService.InputBegan, function(input, gpe)
+	if gpe or not S.infjump then return end
+	if input.KeyCode == Enum.KeyCode.Space then doInfJump() end
+end)
+
+-- Path 3: the controlled Humanoid's Jump property. Every platform's control sets this
+-- (PC space, mobile jump button), and it targets the reanim clone once player.Character
+-- is the clone. Re-bound on each new character (respawn and reanim swap).
+local jumpWatchConn
+local function bindJumpWatch(char)
+	if jumpWatchConn then jumpWatchConn:Disconnect(); jumpWatchConn = nil end
+	if not char then return end
+	local hum = char:FindFirstChildOfClass("Humanoid") or char:WaitForChild("Humanoid", 5)
+	if not hum then return end
+	jumpWatchConn = hum:GetPropertyChangedSignal("Jump"):Connect(function()
+		if hum.Jump then doInfJump("Jump") end
+	end)
+end
+bindJumpWatch(getChar())
+ctx.bind(LP.CharacterAdded, bindJumpWatch)
+ctx.onCleanup(function()
+	if jumpWatchConn then jumpWatchConn:Disconnect(); jumpWatchConn = nil end
 end)
 
 -- Click / tap teleport: gives the player a "Click TP" tool (works with touch: equip it, then tap).
@@ -748,6 +594,67 @@ if S.clicktp and isPC() then
 	startPcClick()
 end
 
+-- ======================== Antivoid ========================
+local antivoidOn = false
+local lastGroundCF = nil
+local AV_GROUND_CHECK = 12 -- studs below root that still count as standing on ground
+local AV_DROP = 50 -- teleport back once we fall this many studs below the last safe spot
+
+local function avRaycastDown(from, dist, char)
+	local params = RaycastParams.new()
+	params.FilterType = Enum.RaycastFilterType.Exclude
+	params.IgnoreWater = true
+	if char then params.FilterDescendantsInstances = { char } end
+	return workspace:Raycast(from, Vector3.new(0, -dist, 0), params)
+end
+
+local function setAntivoid(v)
+	antivoidOn = v
+	if v then
+		local root = getRoot()
+		if root then lastGroundCF = root.CFrame end
+	else
+		lastGroundCF = nil
+	end
+end
+
+local function antivoidTick()
+	if not antivoidOn or S.fly then return end
+	local root, hum = getRoot(), getHumanoid()
+	if not root or not hum then return end
+	local char = getChar()
+
+	-- Standing on solid ground and not falling -> remember this as the safe spot.
+	local grounded = avRaycastDown(root.Position, AV_GROUND_CHECK, char) ~= nil
+	local vy = 0
+	pcall(function() vy = root.AssemblyLinearVelocity.Y end)
+	local st = hum:GetState()
+	local falling = st == Enum.HumanoidStateType.Freefall
+		or st == Enum.HumanoidStateType.FallingDown
+		or vy < -2
+	if grounded and not falling then
+		lastGroundCF = root.CFrame
+		return
+	end
+
+	if not lastGroundCF then return end
+
+	-- Primary (fixed height): catch once we have fallen AV_DROP studs below the last
+	-- safe spot -- you fall a little first and can step/jump off edges normally.
+	local droppedBelowSafe = root.Position.Y < (lastGroundCF.Position.Y - AV_DROP)
+	-- Backstop (guarantee): the engine kills a character once it passes
+	-- FallenPartsDestroyHeight, so always catch 50 studs above that floor. This means
+	-- you can never actually die to the void even if the primary trigger is late.
+	local floorY = -1e9
+	pcall(function() floorY = workspace.FallenPartsDestroyHeight + 50 end)
+	local nearKillFloor = root.Position.Y < floorY
+	if droppedBelowSafe or nearKillFloor then
+		root.CFrame = lastGroundCF + Vector3.new(0, 3, 0)
+		pcall(function() root.AssemblyLinearVelocity = Vector3.zero end)
+		hum:ChangeState(Enum.HumanoidStateType.GettingUp)
+	end
+end
+
 -- Main loop for persistent humanoid / noclip state
 ctx.bind(RunService.Stepped, function()
 	local hum = getHumanoid()
@@ -803,7 +710,718 @@ ctx.bind(RunService.Stepped, function()
 			end
 		end
 	end
+	antivoidTick()
+	-- vis refresh is on its own Heartbeat timer
 end)
+
+-- ======================== ESP / Chams (unified) ========================
+local vis = {
+	mode = "off",
+	entries = {},
+	conns = {},
+	folder = nil,
+}
+
+local VIS_FONT = Font.new("rbxasset://fonts/families/Montserrat.json", Enum.FontWeight.Bold)
+local VIS_FONT_MED = Font.new("rbxasset://fonts/families/Montserrat.json", Enum.FontWeight.Medium)
+
+local function visColor(plr)
+	if plr.Team and LP.Team and plr.Team == LP.Team then
+		return Color3.fromRGB(0, 200, 150)
+	end
+	local ok, isFriend = pcall(function() return LP:IsFriendsWith(plr.UserId) end)
+	if ok and isFriend then return Color3.fromRGB(80, 160, 255) end
+	return Color3.fromRGB(255, 70, 70)
+end
+
+local function visRoot(char)
+	return char and (char:FindFirstChild("HumanoidRootPart") or char:FindFirstChild("UpperTorso") or char:FindFirstChild("Torso"))
+end
+
+local function visHead(char)
+	return char and (char:FindFirstChild("Head") or visRoot(char))
+end
+
+local function visDestroyGui(entry, key)
+	if entry[key] then pcall(function() entry[key]:Destroy() end); entry[key] = nil end
+end
+
+local function visDestroyEntry(p)
+	local entry = vis.entries[p]
+	if not entry then return end
+	visDestroyGui(entry, "hl")
+	visDestroyGui(entry, "bb")
+	vis.entries[p] = nil
+end
+
+local function visMakeLabel(entry, p, adornee)
+	if entry.bb then entry.bb.Adornee = adornee; return end
+	local bb = Instance.new("BillboardGui")
+	bb.Name = "CHILLZ_ESP_" .. tostring(p.UserId)
+	bb.AlwaysOnTop = true
+	bb.LightInfluence = 0
+	bb.Size = UDim2.fromOffset(280, 50)
+	bb.StudsOffsetWorldSpace = Vector3.new(0, 4.2, 0)
+	bb.Adornee = adornee
+	bb.Parent = vis.folder
+
+	local pill = Instance.new("Frame")
+	pill.Name = "Pill"
+	pill.AnchorPoint = Vector2.new(0.5, 1)
+	pill.Position = UDim2.new(0.5, 0, 1, -2)
+	pill.Size = UDim2.fromOffset(130, 44)
+	pill.BackgroundColor3 = Color3.new(1, 1, 1)
+	pill.BackgroundTransparency = 0.12
+	pill.BorderSizePixel = 0
+	pill.Parent = bb
+
+	local corner = Instance.new("UICorner")
+	corner.CornerRadius = UDim.new(1, 0)
+	corner.Parent = pill
+
+	local grad = Instance.new("UIGradient")
+	grad.Rotation = 90
+	grad.Color = ColorSequence.new(Color3.fromRGB(8, 8, 9), Color3.fromRGB(26, 26, 28))
+	grad.Parent = pill
+
+	local rim = Instance.new("UIStroke")
+	rim.Color = Color3.new(1, 1, 1)
+	rim.Thickness = 1
+	rim.Transparency = 0.86
+	rim.Parent = pill
+
+	local scale = Instance.new("UIScale")
+	scale.Parent = pill
+
+	local avatar = Instance.new("ImageLabel")
+	avatar.Name = "Avatar"
+	avatar.AnchorPoint = Vector2.new(0, 0.5)
+	avatar.Position = UDim2.new(0, 5, 0.5, 0)
+	avatar.Size = UDim2.fromOffset(30, 30)
+	avatar.BackgroundColor3 = Color3.fromRGB(40, 40, 44)
+	avatar.BorderSizePixel = 0
+	avatar.Image = "rbxthumb://type=AvatarHeadShot&id=" .. tostring(p.UserId) .. "&w=48&h=48"
+	avatar.Parent = pill
+
+	local avCorner = Instance.new("UICorner")
+	avCorner.CornerRadius = UDim.new(1, 0)
+	avCorner.Parent = avatar
+
+	local ring = Instance.new("UIStroke")
+	ring.Color = visColor(p)
+	ring.Thickness = 1.25
+	ring.Parent = avatar
+
+	local nameLabel = Instance.new("TextLabel")
+	nameLabel.Name = "Name"
+	nameLabel.BackgroundTransparency = 1
+	nameLabel.Position = UDim2.fromOffset(43, 5)
+	nameLabel.Size = UDim2.new(1, -55, 0, 16)
+	nameLabel.FontFace = VIS_FONT
+	nameLabel.TextSize = 13
+	nameLabel.TextColor3 = Color3.fromRGB(242, 242, 244)
+	nameLabel.TextXAlignment = Enum.TextXAlignment.Left
+	nameLabel.TextTruncate = Enum.TextTruncate.AtEnd
+	nameLabel.Parent = pill
+
+	local subLabel = Instance.new("TextLabel")
+	subLabel.Name = "Sub"
+	subLabel.BackgroundTransparency = 1
+	subLabel.Position = UDim2.fromOffset(43, 20)
+	subLabel.Size = UDim2.new(1, -55, 0, 13)
+	subLabel.FontFace = VIS_FONT_MED
+	subLabel.TextSize = 11
+	subLabel.TextColor3 = Color3.fromRGB(154, 154, 162)
+	subLabel.TextXAlignment = Enum.TextXAlignment.Left
+	subLabel.Parent = pill
+
+	local track = Instance.new("Frame")
+	track.Name = "Health"
+	track.Position = UDim2.fromOffset(43, 35)
+	track.Size = UDim2.new(1, -57, 0, 2)
+	track.BackgroundColor3 = Color3.new(1, 1, 1)
+	track.BackgroundTransparency = 0.86
+	track.BorderSizePixel = 0
+	track.Parent = pill
+
+	local tCorner = Instance.new("UICorner")
+	tCorner.CornerRadius = UDim.new(1, 0)
+	tCorner.Parent = track
+
+	local fill = Instance.new("Frame")
+	fill.Size = UDim2.fromScale(1, 1)
+	fill.BackgroundColor3 = Color3.fromRGB(78, 229, 154)
+	fill.BorderSizePixel = 0
+	fill.Parent = track
+
+	local fCorner = Instance.new("UICorner")
+	fCorner.CornerRadius = UDim.new(1, 0)
+	fCorner.Parent = fill
+
+	entry.bb = bb
+	entry.pill = pill
+	entry.rim = rim
+	entry.scale = scale
+	entry.avatar = avatar
+	entry.ring = ring
+	entry.nameLabel = nameLabel
+	entry.subLabel = subLabel
+	entry.track = track
+	entry.fill = fill
+end
+
+local function visPaintLabel(entry, p, char, dist, col)
+	local hum = char:FindFirstChildOfClass("Humanoid")
+	local hp = 1
+	if hum and hum.MaxHealth > 0 then hp = math.clamp(hum.Health / hum.MaxHealth, 0, 1) end
+	entry.nameLabel.Text = p.DisplayName
+	entry.subLabel.Text = dist > 0 and (dist .. " studs") or "nearby"
+	entry.ring.Color = col
+	entry.fill.Size = UDim2.fromScale(hp, 1)
+	entry.fill.BackgroundColor3 = hp > 0.6 and Color3.fromRGB(78, 229, 154) or hp > 0.3 and Color3.fromRGB(255, 170, 64) or Color3.fromRGB(255, 92, 92)
+	entry.scale.Scale = math.clamp(1 - (dist - 40) / 400, 0.62, 1)
+	local fade = math.clamp((dist - 80) / 500, 0, 0.45)
+	entry.pill.BackgroundTransparency = 0.12 + fade
+	entry.rim.Transparency = 0.86 + fade * 0.3
+	entry.nameLabel.TextTransparency = fade
+	entry.subLabel.TextTransparency = fade
+	entry.avatar.ImageTransparency = fade
+	entry.avatar.BackgroundTransparency = fade
+	entry.ring.Transparency = fade
+	entry.track.BackgroundTransparency = 0.86 + fade * 0.2
+	entry.fill.BackgroundTransparency = fade
+end
+
+local function visEnsure(p)
+	if p == LP then return end
+	local char = p.Character
+	local root = visRoot(char)
+	local head = visHead(char)
+	if not (char and root and head) then visDestroyEntry(p); return end
+
+	local entry = vis.entries[p]
+	if not entry then
+		entry = {}
+		vis.entries[p] = entry
+	end
+
+	local col = visColor(p)
+
+	if vis.mode ~= "off" then
+		if not entry.hl then
+			local hl = Instance.new("Highlight")
+			hl.Name = "CHILLZ_HL_" .. tostring(p.UserId)
+			hl.DepthMode = Enum.HighlightDepthMode.AlwaysOnTop
+			hl.Parent = vis.folder
+			entry.hl = hl
+		end
+		entry.hl.Adornee = char
+		if vis.mode == "chams" then
+			entry.hl.FillColor = col
+			entry.hl.OutlineColor = col:Lerp(Color3.new(1, 1, 1), 0.55)
+			entry.hl.FillTransparency = 0.68
+			entry.hl.OutlineTransparency = 0
+		else
+			entry.hl.FillColor = col
+			entry.hl.OutlineColor = col
+			entry.hl.FillTransparency = 0.92
+			entry.hl.OutlineTransparency = 0.3
+		end
+	else
+		visDestroyGui(entry, "hl")
+	end
+
+	if vis.mode == "esp" then
+		visMakeLabel(entry, p, head)
+		entry.bb.Adornee = head
+		local myRoot = getRoot()
+		local dist = myRoot and math.floor((myRoot.Position - root.Position).Magnitude + 0.5) or 0
+		pcall(visPaintLabel, entry, p, char, dist, col)
+	else
+		visDestroyGui(entry, "bb")
+	end
+end
+
+local function visRefresh()
+	local alive = {}
+	for _, p in ipairs(Players:GetPlayers()) do
+		if p ~= LP then
+			alive[p] = true
+			visEnsure(p)
+		end
+	end
+	for p in vis.entries do
+		if not alive[p] then visDestroyEntry(p) end
+	end
+end
+
+local function visStart()
+	if vis.conns.heartbeat then return end
+	vis.folder = Instance.new("Folder")
+	vis.folder.Name = "CHILLZ_VIS"
+	vis.folder.Parent = game:GetService("CoreGui")
+	vis.conns.added = Players.PlayerAdded:Connect(function(p)
+		p.CharacterAdded:Connect(function()
+			task.wait(0.5)
+			if vis.mode ~= "off" then pcall(visEnsure, p) end
+		end)
+	end)
+	vis.conns.removing = Players.PlayerRemoving:Connect(visDestroyEntry)
+	local acc = 0
+	vis.conns.heartbeat = RunService.Heartbeat:Connect(function(dt)
+		acc = acc + dt
+		if acc < 0.18 then return end
+		acc = 0
+		visRefresh()
+	end)
+	visRefresh()
+end
+
+local function visStop()
+	for _, c in pairs(vis.conns) do
+		if c and typeof(c) == "RBXScriptConnection" and c.Connected then c:Disconnect() end
+	end
+	vis.conns = {}
+	for p in vis.entries do visDestroyEntry(p) end
+	if vis.folder then vis.folder:Destroy(); vis.folder = nil end
+end
+
+local function visSetMode(mode)
+	vis.mode = mode
+	if mode ~= "off" then
+		visStart()
+		visRefresh()
+	else
+		visStop()
+	end
+end
+
+local function setEsp(v)
+	if v then
+		visSetMode("esp")
+	else
+		if vis.mode == "esp" then visSetMode("off") end
+	end
+end
+
+local function setChams(v)
+	if v then
+		visSetMode("chams")
+	else
+		if vis.mode == "chams" then visSetMode("off") end
+	end
+end
+
+-- Tracers: lines from bottom center of screen to each player
+local tracersOn = false
+local tracerLayer = nil
+
+local function visTracerLayer()
+	if tracerLayer and tracerLayer.Parent then return tracerLayer end
+	tracerLayer = Instance.new("ScreenGui")
+	tracerLayer.Name = "CHILLZ_Tracers"
+	tracerLayer.IgnoreGuiInset = true
+	tracerLayer.ResetOnSpawn = false
+	tracerLayer.DisplayOrder = 1
+	tracerLayer.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
+	tracerLayer.Parent = game:GetService("CoreGui")
+	return tracerLayer
+end
+
+local function drawTracers()
+	if not tracersOn then
+		if tracerLayer then tracerLayer:Destroy(); tracerLayer = nil end
+		return
+	end
+	local cam = workspace.CurrentCamera
+	local layer = visTracerLayer()
+	if not (cam and layer) then return end
+	local vp = cam.ViewportSize
+	local origin = Vector2.new(vp.X / 2, vp.Y - 6)
+	local used = {}
+	for p, entry in pairs(vis.entries) do
+		local char = p.Character
+		local root = visRoot(char)
+		if root then
+			local s2, onScreen = cam:WorldToViewportPoint(root.Position)
+			if onScreen and s2.Z > 0 then
+				local col = visColor(p)
+				local target = Vector2.new(s2.X, s2.Y)
+				local d = target - origin
+				local len = d.Magnitude
+				if len > 2 then
+					local line = entry.line
+					if not line or not line.Parent then
+						line = Instance.new("Frame")
+						line.Name = "Tracer"
+						line.AnchorPoint = Vector2.new(0.5, 0.5)
+						line.BorderSizePixel = 0
+						line.BackgroundTransparency = 0.3
+						line.Parent = layer
+						entry.line = line
+					end
+					local mid = origin + d / 2
+					line.Position = UDim2.fromOffset(mid.X, mid.Y)
+					line.Size = UDim2.fromOffset(len, 1.5)
+					line.Rotation = math.deg(math.atan2(d.Y, d.X))
+					line.BackgroundColor3 = col
+					line.Visible = true
+					used[p] = true
+				end
+			end
+		end
+	end
+	for p, entry in pairs(vis.entries) do
+		if not used[p] and entry.line then
+			entry.line.Visible = false
+		end
+	end
+end
+
+local tracerConn = nil
+local function setTracers(v)
+	tracersOn = v
+	if v then
+		if not tracerConn or not tracerConn.Connected then
+			tracerConn = RunService.Heartbeat:Connect(drawTracers)
+		end
+	else
+		if tracerConn and tracerConn.Connected then tracerConn:Disconnect() end
+		tracerConn = nil
+		if tracerLayer then tracerLayer:Destroy(); tracerLayer = nil end
+		for _, entry in pairs(vis.entries) do
+			if entry.line then entry.line:Destroy(); entry.line = nil end
+		end
+	end
+end
+
+-- Team colors option
+local useTeamColors = false
+local function setTeamColors(v)
+	useTeamColors = v
+	if vis.mode ~= "off" then visRefresh() end
+end
+
+-- Hitboxes: BoxHandleAdornment around each player
+local hitboxesOn = false
+local hitboxFolder = nil
+
+local function setHitboxes(v)
+	hitboxesOn = v
+	if v then
+		if not hitboxFolder then
+			hitboxFolder = Instance.new("Folder")
+			hitboxFolder.Name = "CHILLZ_Hitboxes"
+			hitboxFolder.Parent = game:GetService("CoreGui")
+		end
+		for _, p in ipairs(Players:GetPlayers()) do
+			if p ~= LP then
+				local char = p.Character
+				local root = visRoot(char)
+				if root then
+					local existing = hitboxFolder:FindFirstChild("hb_" .. p.Name)
+					if not existing then
+						local box = Instance.new("BoxHandleAdornment")
+						box.Name = "hb_" .. p.Name
+						box.Adornee = root
+						box.AlwaysOnTop = true
+						box.ZIndex = 1
+						box.Size = Vector3.new(4.5, 6.5, 3.2)
+						box.Transparency = 0.52
+						box.Color3 = visColor(p)
+						box.Parent = hitboxFolder
+					end
+				end
+			end
+		end
+	else
+		if hitboxFolder then hitboxFolder:Destroy(); hitboxFolder = nil end
+	end
+end
+
+-- ======================== Friend / Unfriend ========================
+local friendCache = {}
+
+local function isFriendsWith(plr)
+	if not plr or plr == ctx.LP then return false end
+	local cached = friendCache[plr.UserId]
+	if cached ~= nil and (os.clock() - cached.at) < 10 then return cached.val end
+	local ok, result = pcall(function() return ctx.LP:IsFriendsWith(plr.UserId) end)
+	local val = ok and result == true
+	friendCache[plr.UserId] = { val = val, at = os.clock() }
+	return val
+end
+
+local function friendPlayer(target)
+	local plr = asPlayer(target)
+	if not plr then
+		ctx.notify("Friend", "Player not found: " .. tostring(target), 2)
+		return
+	end
+	if plr == ctx.LP then
+		ctx.notify("Friend", "Can't friend yourself", 2)
+		return
+	end
+	friendCache[plr.UserId] = nil
+	local ok = pcall(function()
+		game:GetService("StarterGui"):SetCore("PromptSendFriendRequest", plr)
+	end)
+	if not ok then
+		ctx.notify("Friend", "Couldn't open friend prompt", 2)
+	end
+end
+
+local function unfriendPlayer(target)
+	local plr = asPlayer(target)
+	if not plr then
+		ctx.notify("Unfriend", "Player not found: " .. tostring(target), 2)
+		return
+	end
+	if plr == ctx.LP then
+		ctx.notify("Unfriend", "Can't unfriend yourself", 2)
+		return
+	end
+	friendCache[plr.UserId] = nil
+	local ok = pcall(function()
+		game:GetService("StarterGui"):SetCore("PromptUnfriend", plr)
+	end)
+	if not ok then
+		ctx.notify("Unfriend", "Couldn't open unfriend prompt", 2)
+	end
+end
+
+-- ======================== Hide / Unhide ========================
+local hiddenPlayers = {}
+
+-- ======================== Mute engine ========================
+local mutedUserIds = {}
+local muteHooked = false
+
+local function installMuteHook()
+	if muteHooked then return end
+	muteHooked = true
+	local TCS = game:GetService("TextChatService")
+	if TCS and TCS.OnIncomingMessage ~= nil then
+		local prev = TCS.OnIncomingMessage
+		TCS.OnIncomingMessage = function(msg)
+			local props = Instance.new("TextChatMessageProperties")
+			if msg.TextSource then
+				local uid = msg.TextSource.UserId
+				if mutedUserIds[uid] then
+					props.PrefixText = " "
+					props.Text = " "
+					return props
+				end
+			end
+			if prev then
+				local ok, r = pcall(prev, msg)
+				if ok and r then return r end
+			end
+			return props
+		end
+	end
+end
+
+local function killBubbles(char)
+	if not char then return end
+	for _, d in ipairs(char:GetDescendants()) do
+		if d:IsA("BillboardGui") and (d.Name == "BubbleChat" or d.Name == "ChatBubble" or d.Name == "TextBubble") then
+			d:Destroy()
+		end
+	end
+end
+
+local mutePropCache = {}
+
+local function findAudioDevice(plr)
+	local ok, dev = pcall(function() return plr:FindFirstChildWhichIsA("AudioDeviceInput") end)
+	if ok and dev then return dev end
+	local ok2, dev2 = pcall(function() return plr:FindFirstChildWhichIsA("AudioDeviceInput", true) end)
+	if ok2 and dev2 then return dev2 end
+	local char = plr.Character
+	if char then
+		local ok3, dev3 = pcall(function() return char:FindFirstChildWhichIsA("AudioDeviceInput", true) end)
+		if ok3 and dev3 then return dev3 end
+	end
+	return nil
+end
+
+local function deviceMute(dev, uid, on)
+	local cached = mutePropCache[uid]
+	local props = cached and {cached} or {"MutedByLocalUser", "Muted"}
+	for _, prop in ipairs(props) do
+		local ok, val = pcall(function() return dev[prop] end)
+		if ok and type(val) == "boolean" then
+			local wok = pcall(function() dev[prop] = on end)
+			if wok then
+				local rok, after = pcall(function() return dev[prop] end)
+				if rok and after == on then
+					mutePropCache[uid] = prop
+					return true
+				end
+			end
+		end
+	end
+	pcall(function() dev.Volume = on and 0 or 1 end)
+	return false
+end
+
+local function muteVoice(plr, mute)
+	local uid = plr.UserId
+	local dev = findAudioDevice(plr)
+	if dev then
+		deviceMute(dev, uid, mute)
+	end
+
+	pcall(function()
+		local VCI = game:GetService("VoiceChatInternal")
+		VCI:SubscribePause(uid, mute)
+	end)
+
+	pcall(function()
+		local VCS = game:GetService("VoiceChatService")
+		if mute then
+			VCS:MuteUser(uid)
+		else
+			VCS:UnmuteUser(uid)
+		end
+	end)
+
+	pcall(function()
+		local SG = game:GetService("StarterGui")
+		if mute then
+			SG:SetCore("MutePlayer", plr)
+		else
+			SG:SetCore("UnmutePlayer", plr)
+		end
+	end)
+end
+
+local function muteUser(uid)
+	mutedUserIds[uid] = true
+	pcall(installMuteHook)
+	local plr = Players:GetPlayerByUserId(uid)
+	if plr then muteVoice(plr, true) end
+end
+
+local function unmuteUser(uid)
+	mutedUserIds[uid] = nil
+	local plr = Players:GetPlayerByUserId(uid)
+	if plr then muteVoice(plr, false) end
+end
+
+-- ======================== Hide (invisible + mute) ========================
+
+local function hideChar(char)
+	if not char then return end
+	for _, part in ipairs(char:GetDescendants()) do
+		if part:IsA("BasePart") or part:IsA("Decal") or part:IsA("Texture") then
+			part.Transparency = 1
+		elseif part:IsA("ParticleEmitter") or part:IsA("Fire") or part:IsA("Smoke") or part:IsA("Sparkles") then
+			part.Enabled = false
+		elseif part:IsA("BillboardGui") then
+			part.Enabled = false
+		end
+	end
+end
+
+local function showChar(char)
+	if not char then return end
+	for _, part in ipairs(char:GetDescendants()) do
+		if part:IsA("BasePart") then
+			part.Transparency = part.Name == "HumanoidRootPart" and 1 or 0
+		elseif part:IsA("Decal") or part:IsA("Texture") then
+			part.Transparency = 0
+		elseif part:IsA("ParticleEmitter") or part:IsA("Fire") or part:IsA("Smoke") or part:IsA("Sparkles") then
+			part.Enabled = true
+		elseif part:IsA("BillboardGui") then
+			part.Enabled = true
+		end
+	end
+end
+
+local hideBound = {}
+
+local function hidePlayer(target)
+	local plr = asPlayer(target)
+	if not plr then
+		ctx.notify("Hide", "Player not found: " .. tostring(target), 2)
+		return
+	end
+	hiddenPlayers[plr.UserId] = true
+	pcall(hideChar, plr.Character)
+	pcall(killBubbles, plr.Character)
+	pcall(muteUser, plr.UserId)
+	pcall(muteVoice, plr, true)
+	if not hideBound[plr.UserId] then
+		hideBound[plr.UserId] = true
+		ctx.bind(plr.CharacterAdded, function(char)
+			if hiddenPlayers[plr.UserId] then
+				task.wait(0.5)
+				pcall(hideChar, char)
+				pcall(muteVoice, plr, true)
+			end
+		end)
+	end
+	ctx.notify("Hide", "Hidden & muted " .. plr.DisplayName, 2)
+end
+
+local function unhidePlayer(target)
+	local plr = asPlayer(target)
+	if not plr then
+		ctx.notify("Unhide", "Player not found: " .. tostring(target), 2)
+		return
+	end
+	hiddenPlayers[plr.UserId] = nil
+	pcall(showChar, plr.Character)
+	pcall(muteVoice, plr, false)
+	if not hushedPlayers[plr.UserId] then
+		pcall(unmuteUser, plr.UserId)
+	end
+	ctx.notify("Unhide", "Unhidden " .. plr.DisplayName, 2)
+end
+
+-- ======================== Hush (mute only) ========================
+local hushedPlayers = {}
+
+local hushBound = {}
+
+local function hushPlayer(target)
+	local plr = asPlayer(target)
+	if not plr then
+		ctx.notify("Hush", "Player not found: " .. tostring(target), 2)
+		return
+	end
+	hushedPlayers[plr.UserId] = true
+	pcall(muteUser, plr.UserId)
+	pcall(muteVoice, plr, true)
+	pcall(killBubbles, plr.Character)
+	if not hushBound[plr.UserId] then
+		hushBound[plr.UserId] = true
+		ctx.bind(plr.CharacterAdded, function()
+			if hushedPlayers[plr.UserId] then
+				task.wait(0.5)
+				pcall(muteVoice, plr, true)
+				pcall(killBubbles, plr.Character)
+			end
+		end)
+	end
+	ctx.notify("Hush", "Muted " .. plr.DisplayName, 2)
+end
+
+local function unhushPlayer(target)
+	local plr = asPlayer(target)
+	if not plr then
+		ctx.notify("Unhush", "Player not found: " .. tostring(target), 2)
+		return
+	end
+	hushedPlayers[plr.UserId] = nil
+	pcall(muteVoice, plr, false)
+	if not hiddenPlayers[plr.UserId] then
+		pcall(unmuteUser, plr.UserId)
+	end
+	ctx.notify("Unhush", "Unmuted " .. plr.DisplayName, 2)
+end
 
 -- Reset walk speed and jump power to Roblox defaults and save them
 local function resetMovement()
@@ -914,6 +1532,25 @@ local Features = {
 	fetchFriends = fetchFriends,
 	friendPresence = friendPresence,
 	joinFriend = joinFriend,
+	setAntivoid = setAntivoid,
+	antivoidOn = function() return antivoidOn end,
+	setEsp = setEsp,
+	espOn = function() return vis.mode == "esp" end,
+	setChams = setChams,
+	chamsOn = function() return vis.mode == "chams" end,
+	setTracers = setTracers,
+	tracersOn = function() return tracersOn end,
+	setTeamColors = setTeamColors,
+	teamColorsOn = function() return useTeamColors end,
+	setHitboxes = setHitboxes,
+	hitboxesOn = function() return hitboxesOn end,
+	friendPlayer = friendPlayer,
+	isFriendsWith = isFriendsWith,
+	unfriendPlayer = unfriendPlayer,
+	hidePlayer = hidePlayer,
+	unhidePlayer = unhidePlayer,
+	hushPlayer = hushPlayer,
+	unhushPlayer = unhushPlayer,
 }
 
 ctx.S = S

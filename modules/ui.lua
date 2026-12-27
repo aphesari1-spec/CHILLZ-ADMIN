@@ -877,6 +877,168 @@ local function paintAction(entry)
 	})
 end
 
+local expandedCards = {}
+
+function UI.hasExpandedCards()
+	return next(expandedCards) ~= nil
+end
+
+function builders.player_card(def, sub, order, idx)
+	local COLLAPSED_H = 54
+	local COLS = 3
+	local BTN_H = 44
+	local BTN_GAP = 6
+	local actionCount = def.actions and #def.actions or 0
+	local rows = math.ceil(actionCount / COLS)
+	local GRID_H = rows * BTN_H + math.max(0, rows - 1) * BTN_GAP
+	local EXPANDED_H = COLLAPSED_H + 8 + GRID_H + 8
+
+	local cardKey = def.userId
+	local wasExpanded = expandedCards[cardKey] or false
+	local holder, row = makeRow(wasExpanded and EXPANDED_H or COLLAPSED_H, order, idx)
+	row.ClipsDescendants = true
+	local expanded = wasExpanded
+
+	local headerBtn = UI.new("TextButton", {
+		Size = UDim2.new(1, 0, 0, COLLAPSED_H),
+		BackgroundTransparency = 1,
+		Text = "",
+		ZIndex = 2,
+		Parent = row,
+	})
+
+	local avatar = UI.new("ImageLabel", {
+		Position = UDim2.fromOffset(10, 10),
+		Size = UDim2.fromOffset(34, 34),
+		BackgroundColor3 = C.border,
+		BorderSizePixel = 0,
+		Image = "rbxthumb://type=AvatarHeadShot&id=" .. tostring(def.userId) .. "&w=48&h=48",
+		Parent = headerBtn,
+	})
+	UI.corner(avatar, 17)
+
+	local nameT = text(headerBtn, {
+		Position = UDim2.fromOffset(52, 8),
+		Size = UDim2.new(1, -64, 0, 18),
+		Text = def.name or "",
+		Font = Enum.Font.GothamBold,
+		TextSize = 14,
+		TextTruncate = Enum.TextTruncate.AtEnd,
+	})
+	UI.themed(nameT, { TextColor3 = "text" })
+
+	local userT = text(headerBtn, {
+		Position = UDim2.fromOffset(52, 28),
+		Size = UDim2.new(1, -64, 0, 14),
+		Text = def.username or "",
+		TextSize = 11,
+	})
+	UI.themed(userT, { TextColor3 = "subtext" })
+
+	local chevron = text(headerBtn, {
+		AnchorPoint = Vector2.new(1, 0.5),
+		Position = UDim2.new(1, -10, 0, 27),
+		Size = UDim2.fromOffset(16, 16),
+		Text = "›",
+		Font = Enum.Font.GothamBold,
+		TextSize = 18,
+	})
+	UI.themed(chevron, { TextColor3 = "subtext" })
+	if wasExpanded then
+		chevron.Rotation = 90
+	end
+
+	local actionsFrame = UI.new("Frame", {
+		Position = UDim2.new(0, 10, 0, COLLAPSED_H + 4),
+		Size = UDim2.new(1, -20, 0, GRID_H),
+		BackgroundTransparency = 1,
+		Visible = wasExpanded,
+		ZIndex = 3,
+		Parent = row,
+	})
+
+	local liveCardActions = {}
+
+	for i, act in ipairs(def.actions or {}) do
+		local col = (i - 1) % COLS
+		local gridRow = math.floor((i - 1) / COLS)
+		local xPos = col * (1 / COLS)
+		local xPad = col > 0 and BTN_GAP / 2 or 0
+		local xPadRight = col < COLS - 1 and BTN_GAP / 2 or 0
+		local yPos = gridRow * (BTN_H + BTN_GAP)
+
+		local btn = UI.new("TextButton", {
+			Position = UDim2.new(xPos, xPad, 0, yPos),
+			Size = UDim2.new(1 / COLS, -(xPad + xPadRight), 0, BTN_H),
+			BackgroundColor3 = C.border,
+			BorderSizePixel = 0,
+			AutoButtonColor = false,
+			Text = "",
+			ZIndex = 4,
+			Parent = actionsFrame,
+		})
+		UI.corner(btn, 10)
+
+		local lbl = type(act.label) == "function" and act.label() or act.label
+		local isActive = act.active and act.active() or false
+
+		local iconLbl = UI.new("TextLabel", {
+			Position = UDim2.new(0.5, 0, 0, 4),
+			Size = UDim2.new(1, 0, 0, 18),
+			AnchorPoint = Vector2.new(0.5, 0),
+			BackgroundTransparency = 1,
+			Text = act.icon or "",
+			TextSize = 15,
+			Font = Enum.Font.GothamBold,
+			TextColor3 = isActive and Color3.new(1, 1, 1) or C.text,
+			ZIndex = 5,
+			Parent = btn,
+		})
+
+		local txtLbl = UI.new("TextLabel", {
+			Position = UDim2.new(0.5, 0, 1, -16),
+			Size = UDim2.new(1, 0, 0, 14),
+			AnchorPoint = Vector2.new(0.5, 0),
+			BackgroundTransparency = 1,
+			Text = lbl or "",
+			TextSize = 10,
+			Font = Enum.Font.GothamBold,
+			TextColor3 = isActive and Color3.new(1, 1, 1) or C.subtext,
+			ZIndex = 5,
+			Parent = btn,
+		})
+
+		local entry = { btn = btn, act = act, iconLbl = iconLbl, txtLbl = txtLbl }
+		liveCardActions[#liveCardActions + 1] = entry
+
+		if isActive then
+			btn.BackgroundColor3 = C.accent
+		end
+
+		onTap(btn, function()
+			act.run()
+			for _, e in ipairs(liveCardActions) do
+				local newLabel = type(e.act.label) == "function" and e.act.label() or e.act.label
+				local newActive = e.act.active and e.act.active() or false
+				e.txtLbl.Text = newLabel or ""
+				tween(e.btn, QUICK, {
+					BackgroundColor3 = newActive and C.accent or C.border,
+				})
+				e.iconLbl.TextColor3 = newActive and Color3.new(1, 1, 1) or C.text
+				e.txtLbl.TextColor3 = newActive and Color3.new(1, 1, 1) or C.subtext
+			end
+		end)
+	end
+
+	onTap(headerBtn, function()
+		expanded = not expanded
+		expandedCards[cardKey] = expanded or nil
+		actionsFrame.Visible = expanded
+		tween(holder, QUICK, { Size = UDim2.new(1, 0, 0, expanded and EXPANDED_H or COLLAPSED_H) })
+		tween(chevron, QUICK, { Rotation = expanded and 90 or 0 })
+	end)
+end
+
 function builders.actions(def, sub, order, idx)
 	local holder, row = makeRow(54, order, idx)
 	local inset = #def.actions * 56 + 12
@@ -1133,7 +1295,7 @@ local function resolve(page)
 	return items or {}
 end
 
-local function clearList()
+local function clearList(preserveScroll)
 	table.clear(liveActions)
 	list.ScrollingEnabled = true
 	for _, child in ipairs(list:GetChildren()) do
@@ -1141,7 +1303,9 @@ local function clearList()
 			child:Destroy()
 		end
 	end
-	list.CanvasPosition = Vector2.new(0, 0)
+	if not preserveScroll then
+		list.CanvasPosition = Vector2.new(0, 0)
+	end
 end
 
 -- Row types a star can be pinned on (shown on the built-in Favorites page).
@@ -1176,8 +1340,9 @@ local function build(def, sub, order, idx, pageId)
 	return ok
 end
 
-function UI.refresh()
-	clearList()
+function UI.refresh(preserveScroll)
+	local savedScroll = preserveScroll and list.CanvasPosition or nil
+	clearList(preserveScroll)
 	local page = pageById[current]
 	local order = 0
 
@@ -1230,6 +1395,11 @@ function UI.refresh()
 		order += 1
 		n += 1
 		build(def, def.desc, order, n, page.id)
+	end
+	if savedScroll then
+		task.defer(function()
+			list.CanvasPosition = savedScroll
+		end)
 	end
 end
 

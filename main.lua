@@ -8,6 +8,15 @@ local HttpService = game:GetService("HttpService")
 local LP = Players.LocalPlayer
 local BASE_URL = "https://raw.githubusercontent.com/aphesari1-spec/CHILLZ-ADMIN/refs/heads/main/"
 local CACHE_BUSTER = "" -- Optional during active dev, e.g. "?v=1"
+local env = (getgenv and getgenv()) or shared or {}
+
+if env.CHILLZ_RUNNING == game.JobId or env.CHILLZ_LOADING == game.JobId then
+	pcall(function()
+		game:GetService("StarterGui"):SetCore("SendNotification", { Title = "CHILLZ ADMIN", Text = "Already running or loading. Unload it first.", Duration = 4 })
+	end)
+	return
+end
+env.CHILLZ_LOADING = game.JobId
 
 local function fetchSource(relPath)
 	local url = BASE_URL .. relPath .. CACHE_BUSTER
@@ -61,7 +70,7 @@ function ctx.notify(title, message, duration)
 end
 
 -- Fetches (or reuses, in the test harness) the chunk at a module-relative path as an uncalled
--- Returns the module's factory without running it, so a module can run it with its own env.
+-- factory function `function(env) ... end`, without running it. A few -- Reanimate system) load their own sub-files this way instead of through main.lua's module list.
 local factoryCache = {}
 local function loadFactory(relPath)
 	local cached = factoryCache[relPath]
@@ -83,6 +92,12 @@ local function loadModule(relPath)
 	return mod
 end
 
+local AUTOEXEC_FLAG = "chillz_autoexec.txt"
+
+local function setAutoexec(on)
+	pcall(writefile, AUTOEXEC_FLAG, on and "1" or "0")
+end
+
 local function destroyAll()
 	for i = #ctx.conns, 1, -1 do
 		local conn = ctx.conns[i]
@@ -99,6 +114,11 @@ local function destroyAll()
 		end
 		ctx.cleanups[i] = nil
 	end
+
+	env.CHILLZ_RUNNING = nil
+	env.CHILLZ_LOADING = nil
+	env.CHILLZ_AUTO_REEXEC = false
+	setAutoexec(false)
 end
 
 -- Expose cleanup handle if desired
@@ -109,6 +129,15 @@ end
 if getgenv then
 	getgenv().ModularAppDestroy = destroyAll
 end
+env.CHILLZ_RUNNING = game.JobId
+env.CHILLZ_AUTO_REEXEC = true
+setAutoexec(true)
+if queue_on_teleport then
+	queue_on_teleport(string.format(
+		'task.wait(5) local ok, flag = pcall(readfile, %q) if ok and flag == "1" then loadstring(game:HttpGet(%q))() end',
+		AUTOEXEC_FLAG, BASE_URL .. "main.lua" .. CACHE_BUSTER
+	))
+end
 
 -- Load modules in dependency order
 loadModule("modules/config_theme.lua")
@@ -117,9 +146,11 @@ loadModule("modules/bubble.lua")
 loadModule("modules/infbaseplate.lua")
 loadModule("modules/features.lua")
 loadModule("modules/vcb.lua")
-loadModule("modules/reanim.lua")
 loadModule("modules/avatar.lua")
 loadModule("modules/nametags.lua")
+loadModule("modules/esp_panel.lua")
+loadModule("modules/chatcmds.lua")
 loadModule("modules/pages.lua")
 
+env.CHILLZ_LOADING = nil
 ctx.notify("CHILLZ ADMIN", "Tap the bar on the right to open.", 3.5)
