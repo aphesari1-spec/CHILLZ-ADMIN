@@ -877,6 +877,132 @@ local function paintAction(entry)
 	})
 end
 
+function builders.player_card(def, sub, order, idx)
+	local COLLAPSED_H = 54
+	local EXPANDED_H = 120
+	local holder, row = makeRow(COLLAPSED_H, order, idx)
+	local expanded = false
+
+	local avatar = UI.new("ImageLabel", {
+		Position = UDim2.fromOffset(10, 10),
+		Size = UDim2.fromOffset(34, 34),
+		BackgroundColor3 = C.border,
+		BorderSizePixel = 0,
+		Image = "rbxthumb://type=AvatarHeadShot&id=" .. tostring(def.userId) .. "&w=48&h=48",
+		Parent = row,
+	})
+	UI.corner(avatar, 17)
+
+	local nameT = text(row, {
+		Position = UDim2.fromOffset(52, 8),
+		Size = UDim2.new(1, -64, 0, 18),
+		Text = def.name or "",
+		Font = Enum.Font.GothamBold,
+		TextSize = 14,
+		TextTruncate = Enum.TextTruncate.AtEnd,
+	})
+	UI.themed(nameT, { TextColor3 = "text" })
+
+	local userT = text(row, {
+		Position = UDim2.fromOffset(52, 28),
+		Size = UDim2.new(1, -64, 0, 14),
+		Text = def.username or "",
+		TextSize = 11,
+	})
+	UI.themed(userT, { TextColor3 = "subtext" })
+
+	local chevron = text(row, {
+		AnchorPoint = Vector2.new(1, 0.5),
+		Position = UDim2.new(1, -10, 0, 27),
+		Size = UDim2.fromOffset(16, 16),
+		Text = "›",
+		Font = Enum.Font.GothamBold,
+		TextSize = 18,
+	})
+	UI.themed(chevron, { TextColor3 = "subtext" })
+
+	local actionsFrame = UI.new("Frame", {
+		Position = UDim2.new(0, 10, 0, COLLAPSED_H + 2),
+		Size = UDim2.new(1, -20, 0, 54),
+		BackgroundTransparency = 1,
+		Visible = false,
+		Parent = row,
+	})
+
+	local btnCount = def.actions and #def.actions or 0
+	local BTN_SIZE = 50
+	local BTN_GAP = 6
+	local liveCardActions = {}
+
+	for i, act in ipairs(def.actions or {}) do
+		local btn = UI.new("TextButton", {
+			Position = UDim2.fromOffset((i - 1) * (BTN_SIZE + BTN_GAP), 0),
+			Size = UDim2.fromOffset(BTN_SIZE, BTN_SIZE),
+			BackgroundColor3 = C.border,
+			BorderSizePixel = 0,
+			AutoButtonColor = false,
+			Text = "",
+			Parent = actionsFrame,
+		})
+		UI.corner(btn, 10)
+
+		local lbl = type(act.label) == "function" and act.label() or act.label
+		local isActive = act.active and act.active() or false
+
+		local iconLbl = UI.new("TextLabel", {
+			Position = UDim2.new(0.5, 0, 0, 6),
+			Size = UDim2.fromOffset(BTN_SIZE, 18),
+			AnchorPoint = Vector2.new(0.5, 0),
+			BackgroundTransparency = 1,
+			Text = act.icon or "",
+			TextSize = 16,
+			Font = Enum.Font.GothamBold,
+			TextColor3 = isActive and Color3.new(1, 1, 1) or C.text,
+			Parent = btn,
+		})
+
+		local txtLbl = UI.new("TextLabel", {
+			Position = UDim2.new(0.5, 0, 1, -16),
+			Size = UDim2.new(1, 0, 0, 14),
+			AnchorPoint = Vector2.new(0.5, 0),
+			BackgroundTransparency = 1,
+			Text = lbl or "",
+			TextSize = 9,
+			Font = Enum.Font.GothamBold,
+			TextColor3 = isActive and Color3.new(1, 1, 1) or C.subtext,
+			Parent = btn,
+		})
+
+		local entry = { btn = btn, act = act, iconLbl = iconLbl, txtLbl = txtLbl }
+		liveCardActions[#liveCardActions + 1] = entry
+
+		if isActive then
+			btn.BackgroundColor3 = C.accent
+		end
+
+		onTap(btn, function()
+			act.run()
+			for _, e in ipairs(liveCardActions) do
+				local newLabel = type(e.act.label) == "function" and e.act.label() or e.act.label
+				local newActive = e.act.active and e.act.active() or false
+				e.txtLbl.Text = newLabel or ""
+				tween(e.btn, QUICK, {
+					BackgroundColor3 = newActive and C.accent or C.border,
+				})
+				e.iconLbl.TextColor3 = newActive and Color3.new(1, 1, 1) or C.text
+				e.txtLbl.TextColor3 = newActive and Color3.new(1, 1, 1) or C.subtext
+			end
+		end)
+	end
+
+	onTap(row, function()
+		expanded = not expanded
+		actionsFrame.Visible = expanded
+		holder.Size = UDim2.new(1, 0, 0, expanded and EXPANDED_H or COLLAPSED_H)
+		tween(chevron, QUICK, { Rotation = expanded and 90 or 0 })
+	end)
+end
+
 function builders.actions(def, sub, order, idx)
 	local holder, row = makeRow(54, order, idx)
 	local inset = #def.actions * 56 + 12

@@ -547,6 +547,45 @@ if S.clicktp and isPC() then
 	startPcClick()
 end
 
+-- ======================== Antivoid ========================
+local antivoidOn = false
+local lastGroundCF = nil
+local VOID_Y = -150
+
+local function setAntivoid(v)
+	antivoidOn = v
+	if v then
+		local root = getRoot()
+		if root and root.Position.Y > VOID_Y then
+			lastGroundCF = root.CFrame
+		end
+	else
+		lastGroundCF = nil
+	end
+end
+
+local function antivoidTick()
+	if not antivoidOn then return end
+	local root = getRoot()
+	if not root then return end
+	if root.Position.Y > VOID_Y then
+		local params = RaycastParams.new()
+		params.FilterType = Enum.RaycastFilterType.Exclude
+		local char = getChar()
+		if char then params.FilterDescendantsInstances = { char } end
+		local ray = workspace:Raycast(root.Position, Vector3.new(0, -500, 0), params)
+		if ray then
+			lastGroundCF = root.CFrame
+		end
+	elseif lastGroundCF then
+		root.CFrame = lastGroundCF
+		local hum = getHumanoid()
+		if hum then
+			hum:ChangeState(Enum.HumanoidStateType.Running)
+		end
+	end
+end
+
 -- Main loop for persistent humanoid / noclip state
 ctx.bind(RunService.Stepped, function()
 	local hum = getHumanoid()
@@ -605,38 +644,6 @@ ctx.bind(RunService.Stepped, function()
 	antivoidTick()
 	-- vis refresh is on its own Heartbeat timer
 end)
-
--- ======================== Antivoid ========================
-local antivoidOn = false
-local lastGroundCF = nil
-local VOID_Y = -150
-
-local function setAntivoid(v)
-	antivoidOn = v
-	if v then
-		local root = getRoot()
-		if root and root.Position.Y > VOID_Y then
-			lastGroundCF = root.CFrame
-		end
-	end
-end
-
--- Runs inside the Stepped loop
-local function antivoidTick()
-	if not antivoidOn then return end
-	local root = getRoot()
-	if not root then return end
-	if root.Position.Y > VOID_Y then
-		local ray = workspace:Raycast(root.Position, Vector3.new(0, -50, 0))
-		if ray then
-			lastGroundCF = root.CFrame
-		end
-	elseif lastGroundCF then
-		root.CFrame = lastGroundCF
-		local hum = getHumanoid()
-		if hum then hum.Health = hum.Health end
-	end
-end
 
 -- ======================== ESP / Chams (unified) ========================
 local vis = {

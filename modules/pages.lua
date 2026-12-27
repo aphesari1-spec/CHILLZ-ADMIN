@@ -144,21 +144,29 @@ UI.registerPage({
 local playersTab = "All players"
 
 -- Same TP / View row as the All players list
+local hiddenPlayers = {}
+local hushedPlayers = {}
+
 local function playerRow(plr)
 	return {
-		type = "actions",
+		type = "player_card",
+		player = plr,
 		name = plr.DisplayName,
-		desc = "@" .. plr.Name,
-		keywords = "player teleport view spectate friend",
+		username = "@" .. plr.Name,
+		userId = plr.UserId,
+		keywords = "player teleport view spectate friend hide hush mute",
 		actions = {
-			{ text = "TP", run = function() ctx.features.gotoPlayer(plr) end },
 			{
-				text = function()
+				icon = "⊕",
+				label = "TP",
+				run = function() ctx.features.gotoPlayer(plr) end,
+			},
+			{
+				icon = "👁",
+				label = function()
 					return ctx.features.isViewing(plr) and "Stop" or "View"
 				end,
-				active = function()
-					return ctx.features.isViewing(plr)
-				end,
+				active = function() return ctx.features.isViewing(plr) end,
 				run = function()
 					if ctx.features.isViewing(plr) then
 						ctx.features.viewPlayer(nil)
@@ -167,9 +175,43 @@ local function playerRow(plr)
 					end
 				end,
 			},
-			{ text = "Friend", run = function() ctx.features.friendPlayer(plr) end },
-			{ text = "Hide", run = function() ctx.features.hidePlayer(plr) end },
-			{ text = "Hush", run = function() ctx.features.hushPlayer(plr) end },
+			{
+				icon = "★",
+				label = "Friend",
+				run = function() ctx.features.friendPlayer(plr) end,
+			},
+			{
+				icon = "⊘",
+				label = function()
+					return hiddenPlayers[plr] and "Unhide" or "Hide"
+				end,
+				active = function() return hiddenPlayers[plr] end,
+				run = function()
+					if hiddenPlayers[plr] then
+						ctx.features.unhidePlayer(plr)
+						hiddenPlayers[plr] = nil
+					else
+						ctx.features.hidePlayer(plr)
+						hiddenPlayers[plr] = true
+					end
+				end,
+			},
+			{
+				icon = "🔇",
+				label = function()
+					return hushedPlayers[plr] and "Unhush" or "Hush"
+				end,
+				active = function() return hushedPlayers[plr] end,
+				run = function()
+					if hushedPlayers[plr] then
+						ctx.features.unhushPlayer(plr)
+						hushedPlayers[plr] = nil
+					else
+						ctx.features.hushPlayer(plr)
+						hushedPlayers[plr] = true
+					end
+				end,
+			},
 		},
 	}
 end
