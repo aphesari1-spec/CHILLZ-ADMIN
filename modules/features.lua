@@ -417,8 +417,8 @@ ctx.bind(UserInputService.JumpRequest, function()
 	-- use the real takeoff speed, so a normal character's jump height is unchanged and
 	-- inf jump works while reanimated. getRoot() already points at the clone's root
 	-- when reanim is on, because reanim sets player.Character to the clone.
+	local power = 50
 	if root then
-		local power = 50
 		if hum then
 			if hum.UseJumpPower then
 				power = hum.JumpPower
@@ -432,6 +432,17 @@ ctx.bind(UserInputService.JumpRequest, function()
 		local vel = root.AssemblyLinearVelocity
 		root.AssemblyLinearVelocity = Vector3.new(vel.X, power, vel.Z)
 	end
+	-- DIAGNOSTIC (temporary): shows what the jump actually targets.
+	pcall(function()
+		local charName = LP.Character and LP.Character.Name or "nil"
+		local anchored = root and root.Anchored
+		local after = root and root.AssemblyLinearVelocity.Y
+		local gov = hum and (hum.UseJumpPower and ("JumpPower=" .. tostring(hum.JumpPower))
+			or ("JumpHeight=" .. tostring(hum.JumpHeight))) or "no hum"
+		warn(("[CHILLZ JUMP] char=%s root=%s anchored=%s power=%s velY_after=%s %s reanim=%s")
+			:format(charName, root and root.Name or "nil", tostring(anchored),
+				tostring(power), tostring(after), gov, tostring(_G._nv_reanimRunning ~= nil)))
+	end)
 end)
 
 -- Click / tap teleport: gives the player a "Click TP" tool (works with touch: equip it, then tap).
