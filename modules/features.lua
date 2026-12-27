@@ -1158,47 +1158,51 @@ local function killBubbles(char)
 	end
 end
 
-local severedWires = {}
+local mutePropCache = {}
+
+local function findAudioDevice(plr)
+	local ok, dev = pcall(function() return plr:FindFirstChildWhichIsA("AudioDeviceInput") end)
+	if ok and dev then return dev end
+	local ok2, dev2 = pcall(function() return plr:FindFirstChildWhichIsA("AudioDeviceInput", true) end)
+	if ok2 and dev2 then return dev2 end
+	local char = plr.Character
+	if char then
+		local ok3, dev3 = pcall(function() return char:FindFirstChildWhichIsA("AudioDeviceInput", true) end)
+		if ok3 and dev3 then return dev3 end
+	end
+	return nil
+end
+
+local function deviceMute(dev, uid, on)
+	local cached = mutePropCache[uid]
+	local props = cached and {cached} or {"MutedByLocalUser", "Muted"}
+	for _, prop in ipairs(props) do
+		local ok, val = pcall(function() return dev[prop] end)
+		if ok and type(val) == "boolean" then
+			local wok = pcall(function() dev[prop] = on end)
+			if wok then
+				local rok, after = pcall(function() return dev[prop] end)
+				if rok and after == on then
+					mutePropCache[uid] = prop
+					return true
+				end
+			end
+		end
+	end
+	pcall(function() dev.Volume = on and 0 or 1 end)
+	return false
+end
 
 local function muteVoice(plr, mute)
 	local uid = plr.UserId
-
-	local char = plr and plr.Character
-	if char then
-		for _, d in ipairs(char:GetDescendants()) do
-			if d.ClassName == "AudioDeviceInput" then
-				d.Volume = mute and 0 or 1
-			end
-			if mute and d.ClassName == "Wire" then
-				pcall(function()
-					if d.SourceInstance and d.SourceInstance:IsA("AudioDeviceInput") then
-						severedWires[uid] = severedWires[uid] or {}
-						table.insert(severedWires[uid], { wire = d, src = d.SourceInstance, tgt = d.TargetInstance })
-						d.SourceInstance = nil
-					end
-				end)
-			end
-		end
-	end
-
-	if not mute and severedWires[uid] then
-		for _, info in ipairs(severedWires[uid]) do
-			pcall(function()
-				if info.wire and info.wire.Parent then
-					info.wire.SourceInstance = info.src
-				end
-			end)
-		end
-		severedWires[uid] = nil
+	local dev = findAudioDevice(plr)
+	if dev then
+		deviceMute(dev, uid, mute)
 	end
 
 	pcall(function()
-		local SG = game:GetService("StarterGui")
-		if mute then
-			SG:SetCore("MutePlayer", plr)
-		else
-			SG:SetCore("UnmutePlayer", plr)
-		end
+		local VCI = game:GetService("VoiceChatInternal")
+		VCI:SubscribePause(uid, mute)
 	end)
 
 	pcall(function()
@@ -1211,11 +1215,11 @@ local function muteVoice(plr, mute)
 	end)
 
 	pcall(function()
-		local VCI = game:GetService("VoiceChatInternal")
+		local SG = game:GetService("StarterGui")
 		if mute then
-			VCI:MuteUser(uid)
+			SG:SetCore("MutePlayer", plr)
 		else
-			VCI:UnmuteUser(uid)
+			SG:SetCore("UnmutePlayer", plr)
 		end
 	end)
 end
