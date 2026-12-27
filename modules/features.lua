@@ -16,6 +16,9 @@ local S = {
 	noclip = false,
 	infjump = false,
 	clicktp = false,
+	antislide = false,
+	antisit = false,
+	antiragdoll = false,
 }
 
 -- Infinite Yield style flight: the Humanoid is put in PlatformStand, a BodyVelocity carries the
@@ -138,6 +141,53 @@ local function getRoot()
 	local char = getChar()
 	return char and char:FindFirstChild("HumanoidRootPart")
 end
+
+-- ======================== Anti-slide / Anti-sit / Anti-ragdoll ========================
+-- Anti-slide: kill leftover horizontal velocity when you are grounded with no move input, so a
+-- high WalkSpeed or a reanimate clone does not keep sliding after you let go of the stick.
+local function setAntislide(v)
+	S.antislide = v
+	ctx.cfg.antislide = v
+	ctx.config.autosave()
+end
+
+-- Anti-sit: never stay seated. The per-frame loop also clears Sit; this pops you out at once.
+local function setAntisit(v)
+	S.antisit = v
+	ctx.cfg.antisit = v
+	ctx.config.autosave()
+	if v then
+		local hum = getHumanoid()
+		if hum and hum.Sit then hum.Sit = false end
+	end
+end
+
+-- Anti-ragdoll: disable the humanoid states a client-side ragdoll rides on, and keep PlatformStand
+-- off. A server-authoritative ragdoll cannot be fully blocked from the client.
+local ANTIRAGDOLL_STATES = { Enum.HumanoidStateType.Ragdoll, Enum.HumanoidStateType.FallingDown }
+local function applyAntiragdoll(hum, on)
+	if not hum then return end
+	for _, st in ipairs(ANTIRAGDOLL_STATES) do
+		pcall(function() hum:SetStateEnabled(st, not on) end)
+	end
+	if on then
+		pcall(function() hum.PlatformStand = false end)
+	end
+end
+
+local function setAntiragdoll(v)
+	S.antiragdoll = v
+	ctx.cfg.antiragdoll = v
+	ctx.config.autosave()
+	applyAntiragdoll(getHumanoid(), v)
+end
+
+-- A fresh Humanoid (respawn, or a reanimate character swap) resets its enabled states, so re-apply.
+ctx.bind(LP.CharacterAdded, function(char)
+	if not S.antiragdoll then return end
+	local hum = char:WaitForChild("Humanoid", 5)
+	if hum then applyAntiragdoll(hum, true) end
+end)
 
 local function findPlayer(query)
 	if not query or query == "" then
@@ -707,6 +757,26 @@ ctx.bind(RunService.Stepped, function()
 				if part:IsA("BasePart") then
 					part.CanCollide = false
 				end
+			end
+		end
+	end
+	if S.antisit and hum and hum.Sit then
+		hum.Sit = false
+	end
+	if S.antiragdoll and hum then
+		if hum.PlatformStand then hum.PlatformStand = false end
+		local st = hum:GetState()
+		if st == Enum.HumanoidStateType.Ragdoll or st == Enum.HumanoidStateType.FallingDown then
+			hum:ChangeState(Enum.HumanoidStateType.GettingUp)
+		end
+	end
+	if S.antislide and not S.fly and hum then
+		local root = getRoot()
+		if root and hum.MoveDirection.Magnitude < 0.05 then
+			local st = hum:GetState()
+			if st == Enum.HumanoidStateType.Running or st == Enum.HumanoidStateType.RunningNoPhysics then
+				local lv = root.AssemblyLinearVelocity
+				root.AssemblyLinearVelocity = Vector3.new(0, lv.Y, 0)
 			end
 		end
 	end
@@ -1534,6 +1604,12 @@ local Features = {
 	joinFriend = joinFriend,
 	setAntivoid = setAntivoid,
 	antivoidOn = function() return antivoidOn end,
+	setAntislide = setAntislide,
+	antislideOn = function() return S.antislide end,
+	setAntisit = setAntisit,
+	antisitOn = function() return S.antisit end,
+	setAntiragdoll = setAntiragdoll,
+	antiragdollOn = function() return S.antiragdoll end,
 	setEsp = setEsp,
 	espOn = function() return vis.mode == "esp" end,
 	setChams = setChams,

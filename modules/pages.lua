@@ -9,6 +9,16 @@ local cfg = ctx.cfg
 
 local TOGGLE_SETTERS = { fly = "setFly", noclip = "setNoclip", infjump = "setInfJump" }
 
+-- The chat-command prefix (Settings -> Chat commands). Strip spaces, keep it short, default to "!".
+local function applyPrefix(txt)
+	txt = (tostring(txt or ""):gsub("%s+", ""))
+	if txt == "" then txt = "!" end
+	if #txt > 5 then txt = string.sub(txt, 1, 5) end
+	cfg.prefix = txt
+	ctx.config.autosave()
+	ctx.notify("Prefix", "Commands now start with " .. txt, 2)
+end
+
 local function toggleOf(name, desc, key, extra)
 	return {
 		type = "toggle",
@@ -95,6 +105,30 @@ UI.registerPage({
 				keywords = "antivoid void fall save",
 				get = function() return ctx.features.antivoidOn() end,
 				set = function(v) ctx.features.setAntivoid(v) end,
+			},
+			{
+				type = "toggle",
+				name = "Anti-Slide",
+				desc = "Stops you sliding when you let go at speed or while reanimated",
+				keywords = "antislide slide momentum speed drift stop",
+				get = function() return ctx.S.antislide end,
+				set = function(v) ctx.features.setAntislide(v) end,
+			},
+			{
+				type = "toggle",
+				name = "Anti-Sit",
+				desc = "Stops you being seated in chairs and seats",
+				keywords = "antisit sit seat chair stand",
+				get = function() return ctx.S.antisit end,
+				set = function(v) ctx.features.setAntisit(v) end,
+			},
+			{
+				type = "toggle",
+				name = "Anti-Ragdoll",
+				desc = "Keeps you upright; blocks ragdoll and trip states",
+				keywords = "antiragdoll ragdoll trip fall limp stand",
+				get = function() return ctx.S.antiragdoll end,
+				set = function(v) ctx.features.setAntiragdoll(v) end,
 			},
 		}
 	end,
@@ -1029,6 +1063,18 @@ UI.registerPage({
 				get = function() return ctx.nametags.getSize() end,
 				set = function(v) ctx.nametags.setSize(v) end,
 			}),
+			{ type = "section", name = "Chat commands" },
+			{
+				type = "input",
+				name = "Command prefix",
+				desc = "The symbol before a chat command. Default is !",
+				keywords = "prefix command chat symbol trigger",
+				placeholder = "!",
+				buttonText = "Set",
+				get = function() return cfg.prefix or "!" end,
+				set = function(txt) applyPrefix(txt) end,
+				buttonRun = function(txt) applyPrefix(txt) UI.refresh() end,
+			},
 			{ type = "section", name = "Config" },
 			{ type = "label", text = "Settings save automatically a moment after you change them." },
 			{
