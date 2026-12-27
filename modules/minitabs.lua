@@ -1,22 +1,23 @@
 -- Shared minimized-tab stack. Any panel that minimizes creates a tab here; all tabs live in one
--- ScreenGui and are stacked vertically down the right edge, near the top. Newly minimized tabs go
--- to the bottom of the stack; when one is restored the tabs below it slide up to close the gap.
+-- ScreenGui, stacked vertically. The stack is draggable (drag any tab to move them all up/down or
+-- aside, so they never have to sit over the main menu); a quick tap on a tab restores its panel.
+-- Newly minimized tabs append to the bottom; restoring one slides the rest up to close the gap.
 local ctx = ...
 assert(type(ctx) == "table", "modules/minitabs.lua expected context table")
 
 local TweenService = ctx.services.TweenService or game:GetService("TweenService")
+local UIS = ctx.services.UserInputService or game:GetService("UserInputService")
 local C = ctx.C
 local WHITE = C.text
 
-local TAB_W = 124
-local TAB_H = 34
-local GAP = 8
-local BASE_Y = 64 -- first slot's Y, clear of the game's top bar
-local SHOWN_X = 14 -- px of the pill hanging past the right edge (most of it on screen)
-local OFF_X = TAB_W + 48 -- fully off-screen to the right
+local TAB_W = 92
+local TAB_H = 26
+local GAP = 6
+local OFF_X = TAB_W + 60 -- fully off-screen to the right
+local DRAG_THRESHOLD = 6 -- px of movement before a press counts as a drag, not a tap
 
-local EASE_OUT = TweenInfo.new(0.22, Enum.EasingStyle.Quint, Enum.EasingDirection.Out)
-local EASE_IN = TweenInfo.new(0.18, Enum.EasingStyle.Quint, Enum.EasingDirection.In)
+local EASE_OUT = TweenInfo.new(0.2, Enum.EasingStyle.Quint, Enum.EasingDirection.Out)
+local EASE_IN = TweenInfo.new(0.16, Enum.EasingStyle.Quint, Enum.EasingDirection.In)
 
 local gui = Instance.new("ScreenGui")
 gui.Name = "CHILLZ_MiniTabs"
@@ -27,14 +28,35 @@ gui.DisplayOrder = 120
 gui.Parent = (gethui and gethui()) or game:GetService("CoreGui")
 
 local order = {} -- handles currently shown, top-to-bottom
+-- Stack position as an offset from the top-right corner (anchor 1,0). Default sits just left of the
+-- main menu navbar (which is ~32px wide on the right edge) so the tabs don't cover it.
+local stackX = -56
+local stackY = 70
+local activeDrag = nil
 
-local function slotY(i)
-	return BASE_Y + (i - 1) * (TAB_H + GAP)
+local function clampStack()
+	local vp = gui.AbsoluteSize
+	if vp.X < 1 or vp.Y < 1 then
+		return
+	end
+	stackX = math.clamp(stackX, -(vp.X - 108), 14)
+	local n = math.max(#order, 1)
+	local stackH = n * TAB_H + (n - 1) * GAP
+	stackY = math.clamp(stackY, 4, math.max(4, vp.Y - stackH - 4))
 end
 
-local function reflow()
+local function slotPos(i)
+	return UDim2.new(1, stackX, 0, stackY + (i - 1) * (TAB_H + GAP))
+end
+
+local function reflow(animate)
+	clampStack()
 	for i, h in ipairs(order) do
-		TweenService:Create(h.button, EASE_OUT, { Position = UDim2.new(1, SHOWN_X, 0, slotY(i)) }):Play()
+		if animate == false then
+			h.button.Position = slotPos(i)
+		else
+			TweenService:Create(h.button, EASE_OUT, { Position = slotPos(i) }):Play()
+		end
 	end
 end
 
@@ -48,7 +70,7 @@ function M.create(def)
 	btn.Name = "MiniTab_" .. tostring(def.label or "")
 	btn.AnchorPoint = Vector2.new(1, 0)
 	btn.Size = UDim2.fromOffset(TAB_W, TAB_H)
-	btn.Position = UDim2.new(1, OFF_X, 0, BASE_Y)
+	btn.Position = UDim2.new(1, OFF_X, 0, stackY)
 	btn.BackgroundColor3 = C.bg
 	btn.AutoButtonColor = false
 	btn.BorderSizePixel = 0
@@ -56,7 +78,7 @@ function M.create(def)
 	btn.Visible = false
 	btn.Parent = gui
 	local bc = Instance.new("UICorner")
-	bc.CornerRadius = UDim.new(0, 16)
+	bc.CornerRadius = UDim.new(0, 13)
 	bc.Parent = btn
 	local stroke = Instance.new("UIStroke")
 	stroke.Color = C.border
@@ -65,16 +87,16 @@ function M.create(def)
 	stroke.Parent = btn
 
 	local iconHolder = Instance.new("Frame")
-	iconHolder.Position = UDim2.fromOffset(5, 5)
-	iconHolder.Size = UDim2.fromOffset(24, 24)
+	iconHolder.Position = UDim2.fromOffset(4, 4)
+	iconHolder.Size = UDim2.fromOffset(18, 18)
 	iconHolder.BackgroundColor3 = accent
 	iconHolder.BorderSizePixel = 0
 	iconHolder.Parent = btn
 	local ic2 = Instance.new("UICorner")
-	ic2.CornerRadius = UDim.new(0, 12)
+	ic2.CornerRadius = UDim.new(0, 9)
 	ic2.Parent = iconHolder
 	if def.iconName and ctx.ui and ctx.ui.newIcon then
-		local ic = ctx.ui.newIcon(def.iconName, 14, iconHolder)
+		local ic = ctx.ui.newIcon(def.iconName, 11, iconHolder)
 		if ic and ic.setColor then
 			ic.setColor(WHITE, false)
 		end
@@ -82,12 +104,12 @@ function M.create(def)
 
 	local label = Instance.new("TextLabel")
 	label.BackgroundTransparency = 1
-	label.Position = UDim2.fromOffset(35, 0)
-	label.Size = UDim2.new(1, -40, 1, 0)
+	label.Position = UDim2.fromOffset(27, 0)
+	label.Size = UDim2.new(1, -31, 1, 0)
 	label.Font = Enum.Font.GothamBold
 	label.Text = def.label or "Panel"
 	label.TextColor3 = WHITE
-	label.TextSize = 12
+	label.TextSize = 11
 	label.TextXAlignment = Enum.TextXAlignment.Left
 	label.TextTruncate = Enum.TextTruncate.AtEnd
 	label.Parent = btn
@@ -101,8 +123,9 @@ function M.create(def)
 		handle.shown = true
 		order[#order + 1] = handle
 		btn.Visible = true
-		btn.Position = UDim2.new(1, OFF_X, 0, slotY(#order))
-		reflow()
+		clampStack()
+		btn.Position = UDim2.new(1, OFF_X, 0, stackY + (#order - 1) * (TAB_H + GAP))
+		reflow(true)
 	end
 
 	function handle.hide()
@@ -123,7 +146,7 @@ function M.create(def)
 				btn.Visible = false
 			end
 		end)
-		reflow()
+		reflow(true)
 	end
 
 	function handle.destroy()
@@ -135,13 +158,44 @@ function M.create(def)
 		end)
 	end
 
-	btn.MouseButton1Click:Connect(function()
-		if handle.onRestore then
-			handle.onRestore()
+	-- Press = begin a potential drag of the whole stack; a small press that doesn't move is a tap.
+	btn.InputBegan:Connect(function(inp)
+		if inp.UserInputType == Enum.UserInputType.MouseButton1 or inp.UserInputType == Enum.UserInputType.Touch then
+			activeDrag = { start = inp.Position, sx = stackX, sy = stackY, moved = false, handle = handle }
 		end
 	end)
 
 	return handle
 end
+
+UIS.InputChanged:Connect(function(inp)
+	if not activeDrag then
+		return
+	end
+	if inp.UserInputType == Enum.UserInputType.MouseMovement or inp.UserInputType == Enum.UserInputType.Touch then
+		local d = inp.Position - activeDrag.start
+		if math.abs(d.X) > DRAG_THRESHOLD or math.abs(d.Y) > DRAG_THRESHOLD then
+			activeDrag.moved = true
+		end
+		stackX = activeDrag.sx + d.X
+		stackY = activeDrag.sy + d.Y
+		reflow(false)
+	end
+end)
+
+UIS.InputEnded:Connect(function(inp)
+	if not activeDrag then
+		return
+	end
+	if inp.UserInputType == Enum.UserInputType.MouseButton1 or inp.UserInputType == Enum.UserInputType.Touch then
+		local drag = activeDrag
+		activeDrag = nil
+		if not drag.moved and drag.handle.shown and drag.handle.onRestore then
+			drag.handle.onRestore()
+		else
+			reflow(true)
+		end
+	end
+end)
 
 ctx.miniTabs = M
