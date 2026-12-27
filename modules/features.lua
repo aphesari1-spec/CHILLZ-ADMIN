@@ -1129,6 +1129,12 @@ local function friendHttp(uid, endpoint)
 	return false, "http " .. tostring(code1)
 end
 
+local function tryFriendMethod(label, fn)
+	local ok, err = pcall(fn)
+	warn("[CHILLZ FRIEND] " .. label .. " => " .. (ok and "OK" or ("FAIL: " .. tostring(err))))
+	return ok
+end
+
 local function friendPlayer(target)
 	local plr = asPlayer(target)
 	if not plr then
@@ -1139,27 +1145,48 @@ local function friendPlayer(target)
 		ctx.notify("Friend", "Can't friend yourself", 2)
 		return
 	end
-	local ok1 = pcall(function() ctx.LP:RequestFriendship(plr) end)
-	if ok1 then
+	warn("[CHILLZ FRIEND] Trying to friend " .. plr.Name .. " (id=" .. plr.UserId .. ")")
+	if tryFriendMethod("direct RequestFriendship", function()
+		ctx.LP:RequestFriendship(plr)
+	end) then
 		friendCache[plr.UserId] = nil
 		ctx.notify("Friend", "Request sent to " .. plr.DisplayName, 2)
 		return
 	end
-	local ok2 = pcall(function()
+	if tryFriendMethod("SetCore PromptSendFriendRequest", function()
 		game:GetService("StarterGui"):SetCore("PromptSendFriendRequest", plr)
-	end)
-	if ok2 then
+	end) then
 		friendCache[plr.UserId] = nil
 		ctx.notify("Friend", "Request sent to " .. plr.DisplayName, 2)
 		return
 	end
-	local ok3, err3 = friendHttp(plr.UserId, "request-friendship")
-	if ok3 then
+	if tryFriendMethod("task.defer RequestFriendship", function()
+		local done, result, resultErr = false, false, ""
+		task.defer(function()
+			local ok2, err2 = pcall(function() ctx.LP:RequestFriendship(plr) end)
+			result = ok2
+			resultErr = tostring(err2)
+			done = true
+		end)
+		local t = 0
+		while not done and t < 3 do task.wait(0.1); t = t + 0.1 end
+		warn("[CHILLZ FRIEND]   task.defer inner => " .. (result and "OK" or ("FAIL: " .. resultErr)))
+		if not result then error(resultErr) end
+	end) then
 		friendCache[plr.UserId] = nil
 		ctx.notify("Friend", "Request sent to " .. plr.DisplayName, 2)
-	else
-		ctx.notify("Friend", "Failed: " .. tostring(err3), 2)
+		return
 	end
+	if tryFriendMethod("coroutine.wrap RequestFriendship", function()
+		local co = coroutine.wrap(function() ctx.LP:RequestFriendship(plr) end)
+		co()
+	end) then
+		friendCache[plr.UserId] = nil
+		ctx.notify("Friend", "Request sent to " .. plr.DisplayName, 2)
+		return
+	end
+	warn("[CHILLZ FRIEND] All methods failed")
+	ctx.notify("Friend", "Failed — check console", 3)
 end
 
 local function unfriendPlayer(target)
@@ -1172,19 +1199,41 @@ local function unfriendPlayer(target)
 		ctx.notify("Unfriend", "Can't unfriend yourself", 2)
 		return
 	end
-	local ok1 = pcall(function() ctx.LP:RevokeFriendship(plr) end)
-	if ok1 then
+	warn("[CHILLZ UNFRIEND] Trying to unfriend " .. plr.Name .. " (id=" .. plr.UserId .. ")")
+	if tryFriendMethod("direct RevokeFriendship", function()
+		ctx.LP:RevokeFriendship(plr)
+	end) then
 		friendCache[plr.UserId] = nil
 		ctx.notify("Unfriend", "Unfriended " .. plr.DisplayName, 2)
 		return
 	end
-	local ok2, err2 = friendHttp(plr.UserId, "unfriend")
-	if ok2 then
+	if tryFriendMethod("task.defer RevokeFriendship", function()
+		local done, result, resultErr = false, false, ""
+		task.defer(function()
+			local ok2, err2 = pcall(function() ctx.LP:RevokeFriendship(plr) end)
+			result = ok2
+			resultErr = tostring(err2)
+			done = true
+		end)
+		local t = 0
+		while not done and t < 3 do task.wait(0.1); t = t + 0.1 end
+		warn("[CHILLZ UNFRIEND]   task.defer inner => " .. (result and "OK" or ("FAIL: " .. resultErr)))
+		if not result then error(resultErr) end
+	end) then
 		friendCache[plr.UserId] = nil
 		ctx.notify("Unfriend", "Unfriended " .. plr.DisplayName, 2)
-	else
-		ctx.notify("Unfriend", "Failed: " .. tostring(err2), 2)
+		return
 	end
+	if tryFriendMethod("coroutine.wrap RevokeFriendship", function()
+		local co = coroutine.wrap(function() ctx.LP:RevokeFriendship(plr) end)
+		co()
+	end) then
+		friendCache[plr.UserId] = nil
+		ctx.notify("Unfriend", "Unfriended " .. plr.DisplayName, 2)
+		return
+	end
+	warn("[CHILLZ UNFRIEND] All methods failed")
+	ctx.notify("Unfriend", "Failed — check console", 3)
 end
 
 -- ======================== Hide / Unhide ========================
