@@ -1120,6 +1120,83 @@ end
 -- ======================== Hide / Unhide ========================
 local hiddenPlayers = {}
 
+-- ======================== Mute engine ========================
+local mutedUserIds = {}
+local muteHooked = false
+
+local function installMuteHook()
+	if muteHooked then return end
+	muteHooked = true
+	local TCS = game:GetService("TextChatService")
+	if TCS and TCS.OnIncomingMessage ~= nil then
+		local prev = TCS.OnIncomingMessage
+		TCS.OnIncomingMessage = function(msg)
+			local props = Instance.new("TextChatMessageProperties")
+			if msg.TextSource then
+				local uid = msg.TextSource.UserId
+				if mutedUserIds[uid] then
+					props.PrefixText = " "
+					props.Text = " "
+					return props
+				end
+			end
+			if prev then
+				local ok, r = pcall(prev, msg)
+				if ok and r then return r end
+			end
+			return props
+		end
+	end
+end
+
+local function killBubbles(char)
+	if not char then return end
+	for _, d in ipairs(char:GetDescendants()) do
+		if d:IsA("BillboardGui") and (d.Name == "BubbleChat" or d.Name == "ChatBubble" or d.Name == "TextBubble") then
+			d:Destroy()
+		end
+	end
+end
+
+local function muteUser(uid)
+	mutedUserIds[uid] = true
+	pcall(installMuteHook)
+end
+
+local function unmuteUser(uid)
+	mutedUserIds[uid] = nil
+end
+
+-- ======================== Hide (invisible + mute) ========================
+
+local function hideChar(char)
+	if not char then return end
+	for _, part in ipairs(char:GetDescendants()) do
+		if part:IsA("BasePart") or part:IsA("Decal") or part:IsA("Texture") then
+			part.Transparency = 1
+		elseif part:IsA("ParticleEmitter") or part:IsA("Fire") or part:IsA("Smoke") or part:IsA("Sparkles") then
+			part.Enabled = false
+		elseif part:IsA("BillboardGui") then
+			part.Enabled = false
+		end
+	end
+end
+
+local function showChar(char)
+	if not char then return end
+	for _, part in ipairs(char:GetDescendants()) do
+		if part:IsA("BasePart") then
+			part.Transparency = part.Name == "HumanoidRootPart" and 1 or 0
+		elseif part:IsA("Decal") or part:IsA("Texture") then
+			part.Transparency = 0
+		elseif part:IsA("ParticleEmitter") or part:IsA("Fire") or part:IsA("Smoke") or part:IsA("Sparkles") then
+			part.Enabled = true
+		elseif part:IsA("BillboardGui") then
+			part.Enabled = true
+		end
+	end
+end
+
 local function hidePlayer(target)
 	local plr = asPlayer(target)
 	if not plr then
@@ -1127,24 +1204,15 @@ local function hidePlayer(target)
 		return
 	end
 	hiddenPlayers[plr.UserId] = true
-	local char = plr.Character
-	if char then
-		for _, part in ipairs(char:GetDescendants()) do
-			if part:IsA("BasePart") or part:IsA("Decal") or part:IsA("Texture") then
-				part.Transparency = 1
-			end
+	hideChar(plr.Character)
+	killBubbles(plr.Character)
+	muteUser(plr.UserId)
+	ctx.bind(plr.CharacterAdded, function(char)
+		if hiddenPlayers[plr.UserId] then
+			task.wait(0.5)
+			hideChar(char)
 		end
-		local nametag = char:FindFirstChild("Head") and char.Head:FindFirstChildOfClass("BillboardGui")
-		if nametag then nametag.Enabled = false end
-	end
-	pcall(function()
-		local StarterGui = game:GetService("StarterGui")
-		StarterGui:SetCore("ChatMakeSystemMessage", {
-			Text = "[CHILLZ] Muted " .. plr.DisplayName,
-			Color = Color3.fromRGB(255, 100, 100),
-		})
 	end)
-	pcall(function() plr:SetExtraData("Muted", true) end)
 	ctx.notify("Hide", "Hidden & muted " .. plr.DisplayName, 2)
 end
 
@@ -1155,24 +1223,11 @@ local function unhidePlayer(target)
 		return
 	end
 	hiddenPlayers[plr.UserId] = nil
-	local char = plr.Character
-	if char then
-		for _, part in ipairs(char:GetDescendants()) do
-			if part:IsA("BasePart") then
-				if part.Name == "HumanoidRootPart" then
-					part.Transparency = 1
-				else
-					part.Transparency = 0
-				end
-			elseif part:IsA("Decal") or part:IsA("Texture") then
-				part.Transparency = 0
-			end
-		end
-		local nametag = char:FindFirstChild("Head") and char.Head:FindFirstChildOfClass("BillboardGui")
-		if nametag then nametag.Enabled = true end
+	showChar(plr.Character)
+	if not hushedPlayers[plr.UserId] then
+		unmuteUser(plr.UserId)
 	end
-	pcall(function() plr:SetExtraData("Muted", false) end)
-	ctx.notify("Unhide", "Unhidden & unmuted " .. plr.DisplayName, 2)
+	ctx.notify("Unhide", "Unhidden " .. plr.DisplayName, 2)
 end
 
 -- ======================== Hush (mute only) ========================
@@ -1185,14 +1240,8 @@ local function hushPlayer(target)
 		return
 	end
 	hushedPlayers[plr.UserId] = true
-	pcall(function() plr:SetExtraData("Muted", true) end)
-	pcall(function()
-		local StarterGui = game:GetService("StarterGui")
-		StarterGui:SetCore("ChatMakeSystemMessage", {
-			Text = "[CHILLZ] Muted " .. plr.DisplayName,
-			Color = Color3.fromRGB(255, 170, 50),
-		})
-	end)
+	muteUser(plr.UserId)
+	killBubbles(plr.Character)
 	ctx.notify("Hush", "Muted " .. plr.DisplayName, 2)
 end
 
@@ -1203,7 +1252,9 @@ local function unhushPlayer(target)
 		return
 	end
 	hushedPlayers[plr.UserId] = nil
-	pcall(function() plr:SetExtraData("Muted", false) end)
+	if not hiddenPlayers[plr.UserId] then
+		unmuteUser(plr.UserId)
+	end
 	ctx.notify("Unhush", "Unmuted " .. plr.DisplayName, 2)
 end
 
