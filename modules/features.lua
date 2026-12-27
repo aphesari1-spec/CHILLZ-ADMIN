@@ -336,38 +336,38 @@ local function dismissTeleportDialog()
 			local gui = d
 			while gui and not gui:IsA("ScreenGui") do gui = gui.Parent end
 			if gui and gui:IsA("ScreenGui") and gui.Name ~= "RobloxGui" and gui.Enabled then
-				local guiName = gui.Name
-				local hideOk, hideErr = pcall(function() gui.Enabled = false end)
-
-				local r1 = forceMenuClosed()
-				task.wait()
-				local r2 = forceMenuClosed()
-
 				dismissCount += 1
+				local steps = {}
 
-				local menuAfter = "?"
-				pcall(function() menuAfter = tostring(GuiService.MenuIsOpen) end)
-
-				local touch = "?"
-				pcall(function()
-					local pg = LP:FindFirstChild("PlayerGui")
-					local t = pg and pg:FindFirstChild("TouchGui")
-					touch = t and tostring(t.Enabled) or "none"
+				local ok1 = pcall(function()
+					for _, child in ipairs(gui:GetChildren()) do
+						child:Destroy()
+					end
 				end)
+				table.insert(steps, "kids=" .. (ok1 and "ok" or "X"))
+				local m1 = "?"
+				pcall(function() m1 = tostring(GuiService.MenuIsOpen) end)
+				table.insert(steps, m1)
+
+				local ok2 = pcall(function() gui.Parent = nil end)
+				table.insert(steps, "unp=" .. (ok2 and "ok" or "X"))
+				local m2 = "?"
+				pcall(function() m2 = tostring(GuiService.MenuIsOpen) end)
+				table.insert(steps, m2)
+
+				local ok3 = pcall(function() gui:Destroy() end)
+				table.insert(steps, "del=" .. (ok3 and "ok" or "X"))
+				local m3 = "?"
+				pcall(function() m3 = tostring(GuiService.MenuIsOpen) end)
+				table.insert(steps, m3)
+
+				forceMenuClosed()
+				local m4 = "?"
+				pcall(function() m4 = tostring(GuiService.MenuIsOpen) end)
+				table.insert(steps, "force=" .. m4)
 
 				if dismissCount <= 2 then
-					ctx.notify("HOP 1/4", "gui=" .. guiName .. " hide=" .. (hideOk and "ok" or tostring(hideErr)), 10)
-					ctx.notify("HOP 2/4", table.concat(r1, " | "), 10)
-					ctx.notify("HOP 3/4", "Menu=" .. menuAfter .. " Touch=" .. touch, 10)
-					local funcs = {}
-					for _, kv in ipairs({
-						{"firesig", firesignal}, {"getconn", getconnections},
-						{"shp", sethiddenproperty}, {"srbx", setrbxprop},
-						{"fti", firetouchinterest},
-					}) do
-						table.insert(funcs, kv[1] .. "=" .. tostring(typeof(kv[2]) == "function"))
-					end
-					ctx.notify("HOP 4/4", table.concat(funcs, " "), 10)
+					ctx.notify("HOP", table.concat(steps, " "), 15)
 				end
 			end
 		end
