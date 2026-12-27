@@ -1,5 +1,8 @@
--- ESP / Chams settings panel: a floating draggable window opened from the Commands tab.
--- Layout modeled after Novoline's ESP panel: two feature tiles at top, toggle rows below.
+-- ESP / Chams settings panel: a floating, draggable window opened from the Commands tab.
+-- Layout: title bar (minimize + close), two feature tiles (ESP teal, Chams purple) with a switch
+-- and live state, a grouped card of Hitboxes / Team colors / Tracers, and an expandable Hide teams
+-- list. All wiring goes through ctx.features (setEsp / setChams / setHitboxes / setTeamColors /
+-- setTracers and the hide-teams API); this file only draws the UI.
 local ctx = ...
 assert(type(ctx) == "table", "modules/esp_panel.lua expected context table")
 
@@ -7,49 +10,64 @@ local TweenService = ctx.services.TweenService or game:GetService("TweenService"
 local UIS = ctx.services.UserInputService
 local Players = ctx.services.Players or game:GetService("Players")
 
-local C = ctx.C
-local WHITE = C.text
-local SUB = C.subtext
-local CARD = C.panel
-local PANEL = C.bg
-local ACCENT = C.accent
-local OFF = C.border
+-- Palette (fixed, matches the mockup; ESP is always teal, Chams always purple)
+local PANEL_BG = Color3.fromRGB(12, 12, 14)
+local CARD_BG = Color3.fromRGB(24, 24, 28)
+local WHITE = Color3.fromRGB(240, 240, 245)
+local SUB = Color3.fromRGB(150, 150, 158)
+local TOGGLE_OFF = Color3.fromRGB(55, 55, 62)
+local DIVIDER = Color3.fromRGB(40, 40, 46)
+local ESP_TINT = Color3.fromRGB(16, 36, 44)
+local ESP_ACCENT = Color3.fromRGB(60, 180, 220)
+local CHAMS_TINT = Color3.fromRGB(34, 24, 54)
+local CHAMS_ACCENT = Color3.fromRGB(160, 90, 255)
 
-local PANEL_W = 280
-local PANEL_H = 340
-local TITLE_H = 36
-local TILE_H = 78
-local TILE_GAP = 10
-local ROW_H = 44
-local PAD = 14
+local PANEL_W = 300
+local HEADER_H = 46
+local TILE_H = 104
 
-local ESP_BLUE = Color3.fromRGB(60, 130, 255)
-local CHAMS_PURPLE = Color3.fromRGB(150, 80, 255)
-local TOGGLE_ON = Color3.fromRGB(0, 200, 150)
-local TOGGLE_OFF = Color3.fromRGB(60, 60, 68)
+local F_BOLD = Font.new("rbxasset://fonts/families/Montserrat.json", Enum.FontWeight.Bold)
+local F_SEMI = Font.new("rbxasset://fonts/families/Montserrat.json", Enum.FontWeight.SemiBold)
+local F_MED = Font.new("rbxasset://fonts/families/Montserrat.json", Enum.FontWeight.Medium)
 
-local screen = nil
-local panel = nil
-local espTile, chamsTile = nil, nil
-local tracersToggle, teamColorsToggle, hitboxToggle = nil, nil, nil
-
-local function tween(obj, info, props)
-	TweenService:Create(obj, info, props):Play()
+local FAST = TweenInfo.new(0.16, Enum.EasingStyle.Quint, Enum.EasingDirection.Out)
+local function tween(obj, props)
+	TweenService:Create(obj, FAST, props):Play()
 end
-local FAST = TweenInfo.new(0.18, Enum.EasingStyle.Quint, Enum.EasingDirection.Out)
+
+local screen, panel, body = nil, nil, nil
+local collapsed = false
+-- Setters kept so M.open() can re-sync the UI with the real feature state.
+local espSet, chamsSet, hitboxSet, teamColorsSet, tracersSet
+
+local function corner(obj, r)
+	local c = Instance.new("UICorner")
+	c.CornerRadius = UDim.new(0, r)
+	c.Parent = obj
+	return c
+end
+
+local function pill(obj)
+	local c = Instance.new("UICorner")
+	c.CornerRadius = UDim.new(1, 0)
+	c.Parent = obj
+	return c
+end
 
 local function getScreen()
-	if screen and screen.Parent then return screen end
+	if screen and screen.Parent then
+		return screen
+	end
 	screen = Instance.new("ScreenGui")
 	screen.Name = "CHILLZ_ESP_Panel"
 	screen.ResetOnSpawn = false
 	screen.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
 	screen.DisplayOrder = 100
-	screen.Parent = game:GetService("CoreGui")
+	screen.IgnoreGuiInset = true
+	screen.Parent = (gethui and gethui()) or game:GetService("CoreGui")
 	return screen
 end
 
--- Dragging
 local function makeDraggable(frame, handle)
 	local dragging, dragStart, startPos
 	handle.InputBegan:Connect(function(inp)
@@ -58,7 +76,9 @@ local function makeDraggable(frame, handle)
 			dragStart = inp.Position
 			startPos = frame.Position
 			inp.Changed:Connect(function()
-				if inp.UserInputState == Enum.UserInputState.End then dragging = false end
+				if inp.UserInputState == Enum.UserInputState.End then
+					dragging = false
+				end
 			end)
 		end
 	end)
@@ -70,330 +90,567 @@ local function makeDraggable(frame, handle)
 	end)
 end
 
--- Feature tile: big clickable card with icon text and active state
-local function makeTile(parent, x, w, label, tint, isOn, callback)
-	local tile = Instance.new("TextButton")
-	tile.Name = label
-	tile.Position = UDim2.fromOffset(x, 0)
-	tile.Size = UDim2.fromOffset(w, TILE_H)
-	tile.BackgroundColor3 = isOn and tint or TOGGLE_OFF
-	tile.BackgroundTransparency = isOn and 0.15 or 0.4
-	tile.BorderSizePixel = 0
-	tile.AutoButtonColor = false
-	tile.Text = ""
-	tile.Parent = parent
-
-	local corner = Instance.new("UICorner")
-	corner.CornerRadius = UDim.new(0, 12)
-	corner.Parent = tile
-
-	local icon = Instance.new("TextLabel")
-	icon.Name = "Icon"
-	icon.Position = UDim2.new(0.5, 0, 0, 14)
-	icon.Size = UDim2.fromOffset(28, 28)
-	icon.AnchorPoint = Vector2.new(0.5, 0)
-	icon.BackgroundTransparency = 1
-	icon.FontFace = Font.new("rbxasset://fonts/families/Montserrat.json", Enum.FontWeight.Bold)
-	icon.TextSize = 22
-	icon.TextColor3 = WHITE
-	icon.Text = label == "ESP" and "👁" or "✦"
-	icon.Parent = tile
-
-	local lbl = Instance.new("TextLabel")
-	lbl.Name = "Label"
-	lbl.Position = UDim2.new(0.5, 0, 1, -22)
-	lbl.Size = UDim2.new(1, 0, 0, 16)
-	lbl.AnchorPoint = Vector2.new(0.5, 0)
-	lbl.BackgroundTransparency = 1
-	lbl.FontFace = Font.new("rbxasset://fonts/families/Montserrat.json", Enum.FontWeight.Bold)
-	lbl.TextSize = 13
-	lbl.TextColor3 = WHITE
-	lbl.Text = label
-	lbl.Parent = tile
-
-	local active = isOn
-	local function setState(on, fire)
-		active = on
-		tween(tile, FAST, {
-			BackgroundColor3 = on and tint or TOGGLE_OFF,
-			BackgroundTransparency = on and 0.15 or 0.4,
-		})
-		if fire ~= false and callback then callback(on) end
-	end
-
-	tile.Activated:Connect(function()
-		setState(not active)
-	end)
-
-	return setState, function() return active end
-end
-
--- Toggle row
-local function makeToggleRow(parent, y, label, desc, default, callback)
-	local row = Instance.new("Frame")
-	row.Name = label
-	row.Position = UDim2.fromOffset(0, y)
-	row.Size = UDim2.new(1, 0, 0, ROW_H)
-	row.BackgroundTransparency = 1
-	row.BorderSizePixel = 0
-	row.Parent = parent
-
-	local nameLabel = Instance.new("TextLabel")
-	nameLabel.Position = UDim2.fromOffset(0, 4)
-	nameLabel.Size = UDim2.new(1, -56, 0, 16)
-	nameLabel.BackgroundTransparency = 1
-	nameLabel.FontFace = Font.new("rbxasset://fonts/families/Montserrat.json", Enum.FontWeight.SemiBold)
-	nameLabel.TextSize = 13
-	nameLabel.TextColor3 = WHITE
-	nameLabel.TextXAlignment = Enum.TextXAlignment.Left
-	nameLabel.Text = label
-	nameLabel.Parent = row
-
-	if desc then
-		local subLabel = Instance.new("TextLabel")
-		subLabel.Position = UDim2.fromOffset(0, 22)
-		subLabel.Size = UDim2.new(1, -56, 0, 12)
-		subLabel.BackgroundTransparency = 1
-		subLabel.FontFace = Font.new("rbxasset://fonts/families/Montserrat.json", Enum.FontWeight.Medium)
-		subLabel.TextSize = 10
-		subLabel.TextColor3 = SUB
-		subLabel.TextXAlignment = Enum.TextXAlignment.Left
-		subLabel.Text = desc
-		subLabel.Parent = row
-	end
-
-	local track = Instance.new("TextButton")
-	track.Name = "Track"
+-- A visual on/off switch (no input of its own; the containing button drives set()).
+local function addSwitch(parent, accent, initial)
+	local track = Instance.new("Frame")
 	track.AnchorPoint = Vector2.new(1, 0.5)
 	track.Position = UDim2.new(1, 0, 0.5, 0)
-	track.Size = UDim2.fromOffset(44, 24)
-	track.BackgroundColor3 = default and TOGGLE_ON or TOGGLE_OFF
+	track.Size = UDim2.fromOffset(46, 26)
+	track.BackgroundColor3 = initial and accent or TOGGLE_OFF
 	track.BorderSizePixel = 0
-	track.AutoButtonColor = false
-	track.Text = ""
-	track.Parent = row
-
-	local tCorner = Instance.new("UICorner")
-	tCorner.CornerRadius = UDim.new(1, 0)
-	tCorner.Parent = track
-
+	track.Parent = parent
+	pill(track)
 	local knob = Instance.new("Frame")
-	knob.Name = "Knob"
 	knob.AnchorPoint = Vector2.new(0, 0.5)
-	knob.Position = UDim2.new(0, default and 22 or 3, 0.5, 0)
-	knob.Size = UDim2.fromOffset(18, 18)
+	knob.Position = UDim2.new(0, initial and 23 or 3, 0.5, 0)
+	knob.Size = UDim2.fromOffset(20, 20)
 	knob.BackgroundColor3 = Color3.new(1, 1, 1)
 	knob.BorderSizePixel = 0
 	knob.Parent = track
+	pill(knob)
+	local function set(v)
+		tween(track, { BackgroundColor3 = v and accent or TOGGLE_OFF })
+		tween(knob, { Position = UDim2.new(0, v and 23 or 3, 0.5, 0) })
+	end
+	return set, track
+end
 
-	local kCorner = Instance.new("UICorner")
-	kCorner.CornerRadius = UDim.new(1, 0)
-	kCorner.Parent = knob
+-- ESP icon: a rounded-square bracket with a centre dot. Chams icon: a ring with a centre dot.
+local function makeIcon(parent, kind, accent)
+	local box = Instance.new("Frame")
+	box.Size = UDim2.fromOffset(26, 26)
+	box.Position = UDim2.fromOffset(16, 16)
+	box.BackgroundTransparency = 1
+	box.Parent = parent
+	local shell = Instance.new("Frame")
+	shell.AnchorPoint = Vector2.new(0.5, 0.5)
+	shell.Position = UDim2.fromScale(0.5, 0.5)
+	shell.Size = UDim2.fromOffset(22, 22)
+	shell.BackgroundTransparency = 1
+	shell.Parent = box
+	local sc = Instance.new("UICorner")
+	sc.CornerRadius = kind == "esp" and UDim.new(0, 7) or UDim.new(1, 0)
+	sc.Parent = shell
+	local stroke = Instance.new("UIStroke")
+	stroke.Color = accent
+	stroke.Thickness = 2.4
+	stroke.Parent = shell
+	local dot = Instance.new("Frame")
+	dot.AnchorPoint = Vector2.new(0.5, 0.5)
+	dot.Position = UDim2.fromScale(0.5, 0.5)
+	dot.Size = UDim2.fromOffset(7, 7)
+	dot.BackgroundColor3 = accent
+	dot.BorderSizePixel = 0
+	dot.Parent = box
+	pill(dot)
+	return box
+end
 
-	local on = default
-	local function setState(v)
+-- Big feature tile (ESP / Chams): tinted card, icon + switch on top, title + state below.
+local function makeTile(parent, order, titleText, tint, accent, kind, initialOn, onToggle)
+	local tile = Instance.new("TextButton")
+	tile.Name = titleText .. "Tile"
+	tile.Size = UDim2.new(0.5, -5, 1, 0)
+	tile.LayoutOrder = order
+	tile.BackgroundColor3 = tint
+	tile.BackgroundTransparency = initialOn and 0 or 0.25
+	tile.AutoButtonColor = false
+	tile.Text = ""
+	tile.BorderSizePixel = 0
+	tile.Parent = parent
+	corner(tile, 16)
+	local stroke = Instance.new("UIStroke")
+	stroke.Color = accent
+	stroke.Thickness = 1.2
+	stroke.Transparency = initialOn and 0.15 or 0.6
+	stroke.Parent = tile
+
+	makeIcon(tile, kind, accent)
+
+	local switchSet, track = addSwitch(tile, accent, initialOn)
+	track.AnchorPoint = Vector2.new(1, 0)
+	track.Position = UDim2.new(1, -14, 0, 16)
+
+	local title = Instance.new("TextLabel")
+	title.Position = UDim2.new(0, 16, 0, 54)
+	title.Size = UDim2.new(1, -28, 0, 24)
+	title.BackgroundTransparency = 1
+	title.FontFace = F_BOLD
+	title.TextSize = 19
+	title.TextColor3 = WHITE
+	title.TextXAlignment = Enum.TextXAlignment.Left
+	title.Text = titleText
+	title.Parent = tile
+
+	local state = Instance.new("TextLabel")
+	state.Position = UDim2.new(0, 16, 0, 80)
+	state.Size = UDim2.new(1, -28, 0, 16)
+	state.BackgroundTransparency = 1
+	state.FontFace = F_MED
+	state.TextSize = 13
+	state.TextColor3 = SUB
+	state.TextXAlignment = Enum.TextXAlignment.Left
+	state.Text = initialOn and "On" or "Off"
+	state.Parent = tile
+
+	local on = initialOn
+	local function set(v, fire)
 		on = v
-		tween(track, FAST, { BackgroundColor3 = v and TOGGLE_ON or TOGGLE_OFF })
-		tween(knob, FAST, { Position = UDim2.new(0, v and 22 or 3, 0.5, 0) })
+		switchSet(v)
+		state.Text = v and "On" or "Off"
+		tween(tile, { BackgroundTransparency = v and 0 or 0.25 })
+		tween(stroke, { Transparency = v and 0.15 or 0.6 })
+		if fire ~= false and onToggle then
+			onToggle(v)
+		end
+	end
+	tile.Activated:Connect(function()
+		set(not on)
+	end)
+	return set, function() return on end
+end
+
+-- A plain toggle row inside the grouped card.
+local function makeRow(parent, order, title, subtitle, initial, onToggle)
+	local row = Instance.new("TextButton")
+	row.Name = title
+	row.Size = UDim2.new(1, 0, 0, subtitle and 56 or 50)
+	row.LayoutOrder = order
+	row.BackgroundTransparency = 1
+	row.AutoButtonColor = false
+	row.Text = ""
+	row.Parent = parent
+
+	local name = Instance.new("TextLabel")
+	name.Position = UDim2.new(0, 0, 0, subtitle and 10 or 0)
+	name.Size = UDim2.new(1, -60, 0, subtitle and 20 or 50)
+	name.BackgroundTransparency = 1
+	name.FontFace = F_SEMI
+	name.TextSize = 16
+	name.TextColor3 = WHITE
+	name.TextXAlignment = Enum.TextXAlignment.Left
+	name.TextYAlignment = subtitle and Enum.TextYAlignment.Bottom or Enum.TextYAlignment.Center
+	name.Text = title
+	name.Parent = row
+
+	if subtitle then
+		local sub = Instance.new("TextLabel")
+		sub.Position = UDim2.new(0, 0, 0, 32)
+		sub.Size = UDim2.new(1, -60, 0, 14)
+		sub.BackgroundTransparency = 1
+		sub.FontFace = F_MED
+		sub.TextSize = 12
+		sub.TextColor3 = SUB
+		sub.TextXAlignment = Enum.TextXAlignment.Left
+		sub.Text = subtitle
+		sub.Parent = row
 	end
 
-	track.Activated:Connect(function()
-		on = not on
-		setState(on)
-		if callback then callback(on) end
+	local switchSet = addSwitch(row, Color3.fromRGB(0, 200, 150), initial)
+	local on = initial
+	local function set(v, fire)
+		on = v
+		switchSet(v)
+		if fire ~= false and onToggle then
+			onToggle(v)
+		end
+	end
+	row.Activated:Connect(function()
+		set(not on)
 	end)
+	return set, function() return on end
+end
 
-	return setState, function() return on end
+local function divider(parent, order)
+	local d = Instance.new("Frame")
+	d.Size = UDim2.new(1, 0, 0, 1)
+	d.LayoutOrder = order
+	d.BackgroundColor3 = DIVIDER
+	d.BorderSizePixel = 0
+	d.Parent = parent
+	return d
+end
+
+local function card(parent, order)
+	local c = Instance.new("Frame")
+	c.Size = UDim2.new(1, 0, 0, 0)
+	c.AutomaticSize = Enum.AutomaticSize.Y
+	c.LayoutOrder = order
+	c.BackgroundColor3 = CARD_BG
+	c.BorderSizePixel = 0
+	c.Parent = parent
+	corner(c, 14)
+	local pad = Instance.new("UIPadding")
+	pad.PaddingLeft = UDim.new(0, 14)
+	pad.PaddingRight = UDim.new(0, 14)
+	pad.PaddingTop = UDim.new(0, 2)
+	pad.PaddingBottom = UDim.new(0, 2)
+	pad.Parent = c
+	local layout = Instance.new("UIListLayout")
+	layout.FillDirection = Enum.FillDirection.Vertical
+	layout.SortOrder = Enum.SortOrder.LayoutOrder
+	layout.Parent = c
+	return c
 end
 
 local function buildPanel()
-	if panel and panel.Parent then return end
+	if panel and panel.Parent then
+		return
+	end
 	local scr = getScreen()
 
 	panel = Instance.new("Frame")
 	panel.Name = "ESP_Settings"
 	panel.AnchorPoint = Vector2.new(0.5, 0.5)
 	panel.Position = UDim2.new(0.5, 0, 0.5, 0)
-	panel.Size = UDim2.fromOffset(PANEL_W, PANEL_H)
-	panel.BackgroundColor3 = Color3.fromRGB(18, 18, 22)
-	panel.BackgroundTransparency = 0.04
+	panel.Size = UDim2.fromOffset(PANEL_W, 0)
+	panel.AutomaticSize = Enum.AutomaticSize.Y
+	panel.BackgroundColor3 = PANEL_BG
 	panel.BorderSizePixel = 0
 	panel.ClipsDescendants = true
 	panel.Visible = false
 	panel.Parent = scr
-
-	local pCorner = Instance.new("UICorner")
-	pCorner.CornerRadius = UDim.new(0, 14)
-	pCorner.Parent = panel
-
+	corner(panel, 18)
 	local pStroke = Instance.new("UIStroke")
 	pStroke.Color = Color3.new(1, 1, 1)
 	pStroke.Thickness = 1
-	pStroke.Transparency = 0.88
+	pStroke.Transparency = 0.9
 	pStroke.Parent = panel
+	local panelLayout = Instance.new("UIListLayout")
+	panelLayout.FillDirection = Enum.FillDirection.Vertical
+	panelLayout.SortOrder = Enum.SortOrder.LayoutOrder
+	panelLayout.Parent = panel
 
-	-- Title bar
-	local titleBar = Instance.new("Frame")
-	titleBar.Name = "TitleBar"
-	titleBar.Size = UDim2.new(1, 0, 0, TITLE_H)
-	titleBar.BackgroundColor3 = Color3.fromRGB(14, 14, 18)
-	titleBar.BorderSizePixel = 0
-	titleBar.Parent = panel
-
-	local tbCorner = Instance.new("UICorner")
-	tbCorner.CornerRadius = UDim.new(0, 14)
-	tbCorner.Parent = titleBar
-
-	local tbFill = Instance.new("Frame")
-	tbFill.Size = UDim2.new(1, 0, 0.5, 0)
-	tbFill.Position = UDim2.new(0, 0, 0.5, 0)
-	tbFill.BackgroundColor3 = Color3.fromRGB(14, 14, 18)
-	tbFill.BorderSizePixel = 0
-	tbFill.Parent = titleBar
+	-- Header
+	local header = Instance.new("Frame")
+	header.Name = "Header"
+	header.Size = UDim2.new(1, 0, 0, HEADER_H)
+	header.LayoutOrder = 1
+	header.BackgroundTransparency = 1
+	header.Parent = panel
 
 	local title = Instance.new("TextLabel")
-	title.Position = UDim2.fromOffset(PAD, 0)
-	title.Size = UDim2.new(1, -60, 1, 0)
+	title.Position = UDim2.fromOffset(18, 0)
+	title.Size = UDim2.new(1, -96, 1, 0)
 	title.BackgroundTransparency = 1
-	title.FontFace = Font.new("rbxasset://fonts/families/Montserrat.json", Enum.FontWeight.Bold)
-	title.TextSize = 15
+	title.FontFace = F_BOLD
+	title.TextSize = 18
 	title.TextColor3 = WHITE
 	title.TextXAlignment = Enum.TextXAlignment.Left
-	title.Text = "ESP Settings"
-	title.Parent = titleBar
+	title.Text = "ESP / Chams"
+	title.Parent = header
+
+	local minBtn = Instance.new("TextButton")
+	minBtn.AnchorPoint = Vector2.new(1, 0.5)
+	minBtn.Position = UDim2.new(1, -50, 0.5, 0)
+	minBtn.Size = UDim2.fromOffset(28, 28)
+	minBtn.BackgroundTransparency = 1
+	minBtn.AutoButtonColor = false
+	minBtn.FontFace = F_BOLD
+	minBtn.TextSize = 20
+	minBtn.TextColor3 = SUB
+	minBtn.Text = "⌄"
+	minBtn.Parent = header
 
 	local closeBtn = Instance.new("TextButton")
 	closeBtn.AnchorPoint = Vector2.new(1, 0.5)
-	closeBtn.Position = UDim2.new(1, -8, 0.5, 0)
+	closeBtn.Position = UDim2.new(1, -14, 0.5, 0)
 	closeBtn.Size = UDim2.fromOffset(28, 28)
-	closeBtn.BackgroundColor3 = Color3.fromRGB(255, 70, 70)
-	closeBtn.BackgroundTransparency = 0.7
+	closeBtn.BackgroundColor3 = Color3.new(1, 1, 1)
 	closeBtn.BorderSizePixel = 0
 	closeBtn.AutoButtonColor = false
-	closeBtn.FontFace = Font.new("rbxasset://fonts/families/Montserrat.json", Enum.FontWeight.Bold)
-	closeBtn.TextSize = 14
-	closeBtn.TextColor3 = WHITE
+	closeBtn.FontFace = F_BOLD
+	closeBtn.TextSize = 15
+	closeBtn.TextColor3 = Color3.fromRGB(20, 20, 24)
 	closeBtn.Text = "✕"
-	closeBtn.Parent = titleBar
+	closeBtn.Parent = header
+	pill(closeBtn)
 
-	local cCorner = Instance.new("UICorner")
-	cCorner.CornerRadius = UDim.new(1, 0)
-	cCorner.Parent = closeBtn
-
+	makeDraggable(panel, header)
 	closeBtn.Activated:Connect(function()
 		panel.Visible = false
 	end)
 
-	makeDraggable(panel, titleBar)
-
-	-- Body
-	local body = Instance.new("Frame")
+	-- Body (everything under the header; collapsing hides this)
+	body = Instance.new("Frame")
 	body.Name = "Body"
-	body.Position = UDim2.fromOffset(0, TITLE_H)
-	body.Size = UDim2.new(1, 0, 1, -TITLE_H)
+	body.Size = UDim2.new(1, 0, 0, 0)
+	body.AutomaticSize = Enum.AutomaticSize.Y
+	body.LayoutOrder = 2
 	body.BackgroundTransparency = 1
 	body.Parent = panel
+	local bodyPad = Instance.new("UIPadding")
+	bodyPad.PaddingLeft = UDim.new(0, 14)
+	bodyPad.PaddingRight = UDim.new(0, 14)
+	bodyPad.PaddingBottom = UDim.new(0, 14)
+	bodyPad.Parent = body
+	local bodyLayout = Instance.new("UIListLayout")
+	bodyLayout.FillDirection = Enum.FillDirection.Vertical
+	bodyLayout.Padding = UDim.new(0, 12)
+	bodyLayout.SortOrder = Enum.SortOrder.LayoutOrder
+	bodyLayout.Parent = body
 
-	-- Feature tiles
-	local tilesFrame = Instance.new("Frame")
-	tilesFrame.Name = "Tiles"
-	tilesFrame.Position = UDim2.fromOffset(PAD, PAD)
-	tilesFrame.Size = UDim2.fromOffset(PANEL_W - PAD * 2, TILE_H)
-	tilesFrame.BackgroundTransparency = 1
-	tilesFrame.Parent = body
-
-	local tileW = math.floor((PANEL_W - PAD * 2 - TILE_GAP) / 2)
-
-	local setEspTile, getEspTile
-	local setChamsTile, getChamsTile
-
-	setEspTile, getEspTile = makeTile(tilesFrame, 0, tileW, "ESP", ESP_BLUE, ctx.features.espOn(), function(on)
-		if on then
-			setChamsTile(false, false)
-			ctx.features.setEsp(true)
-			ctx.notify("ESP", "On", 2)
+	minBtn.Activated:Connect(function()
+		collapsed = not collapsed
+		body.Visible = not collapsed
+		minBtn.Rotation = collapsed and 180 or 0
+		if collapsed then
+			panel.AutomaticSize = Enum.AutomaticSize.None
+			panel.Size = UDim2.fromOffset(PANEL_W, HEADER_H)
 		else
-			ctx.features.setEsp(false)
-			ctx.notify("ESP", "Off", 2)
+			panel.AutomaticSize = Enum.AutomaticSize.Y
+			panel.Size = UDim2.fromOffset(PANEL_W, 0)
 		end
 	end)
 
-	setChamsTile, getChamsTile = makeTile(tilesFrame, tileW + TILE_GAP, tileW, "Chams", CHAMS_PURPLE, ctx.features.chamsOn(), function(on)
-		if on then
-			setEspTile(false, false)
-			ctx.features.setChams(true)
-			ctx.notify("Chams", "On", 2)
-		else
+	-- Tiles row
+	local tilesRow = Instance.new("Frame")
+	tilesRow.Name = "Tiles"
+	tilesRow.Size = UDim2.new(1, 0, 0, TILE_H)
+	tilesRow.LayoutOrder = 1
+	tilesRow.BackgroundTransparency = 1
+	tilesRow.Parent = body
+	local tilesLayout = Instance.new("UIListLayout")
+	tilesLayout.FillDirection = Enum.FillDirection.Horizontal
+	tilesLayout.Padding = UDim.new(0, 10)
+	tilesLayout.SortOrder = Enum.SortOrder.LayoutOrder
+	tilesLayout.Parent = tilesRow
+
+	espSet = makeTile(tilesRow, 1, "ESP", ESP_TINT, ESP_ACCENT, "esp", ctx.features.espOn(), function(on)
+		if on and chamsSet then
+			chamsSet(false, false)
 			ctx.features.setChams(false)
-			ctx.notify("Chams", "Off", 2)
 		end
+		ctx.features.setEsp(on)
+		ctx.notify("ESP", on and "On" or "Off", 2)
 	end)
 
-	espTile = setEspTile
-	chamsTile = setChamsTile
-
-	-- Options section
-	local optY = PAD + TILE_H + 16
-	local optFrame = Instance.new("Frame")
-	optFrame.Name = "Options"
-	optFrame.Position = UDim2.fromOffset(PAD, optY)
-	optFrame.Size = UDim2.new(1, -PAD * 2, 0, ROW_H * 3 + 8)
-	optFrame.BackgroundColor3 = Color3.fromRGB(26, 26, 30)
-	optFrame.BackgroundTransparency = 0.3
-	optFrame.BorderSizePixel = 0
-	optFrame.Parent = body
-
-	local oCorner = Instance.new("UICorner")
-	oCorner.CornerRadius = UDim.new(0, 10)
-	oCorner.Parent = optFrame
-
-	local innerPad = Instance.new("UIPadding")
-	innerPad.PaddingLeft = UDim.new(0, 12)
-	innerPad.PaddingRight = UDim.new(0, 12)
-	innerPad.Parent = optFrame
-
-	local setTracers, getTracers = makeToggleRow(optFrame, 4, "Tracers", "Lines from screen to players", false, function(on)
-		ctx.features.setTracers(on)
-		ctx.notify("Tracers", on and "On" or "Off", 2)
+	chamsSet = makeTile(tilesRow, 2, "Chams", CHAMS_TINT, CHAMS_ACCENT, "chams", ctx.features.chamsOn(), function(on)
+		if on and espSet then
+			espSet(false, false)
+			ctx.features.setEsp(false)
+		end
+		ctx.features.setChams(on)
+		ctx.notify("Chams", on and "On" or "Off", 2)
 	end)
-	tracersToggle = setTracers
 
-	local setTeamColors, getTeamColors = makeToggleRow(optFrame, 4 + ROW_H, "Team Colors", "Color by team instead of friend/enemy", false, function(on)
-		ctx.features.setTeamColors(on)
-		ctx.notify("Team Colors", on and "On" or "Off", 2)
-	end)
-	teamColorsToggle = setTeamColors
-
-	local setHitbox, getHitbox = makeToggleRow(optFrame, 4 + ROW_H * 2, "Hitboxes", "Show player hitbox outlines", false, function(on)
+	-- Options card: Hitboxes / Team colors / Tracers
+	local opts = card(body, 2)
+	hitboxSet = makeRow(opts, 1, "Hitboxes", nil, ctx.features.hitboxesOn(), function(on)
 		ctx.features.setHitboxes(on)
 		ctx.notify("Hitboxes", on and "On" or "Off", 2)
 	end)
-	hitboxToggle = setHitbox
+	divider(opts, 2)
+	teamColorsSet = makeRow(opts, 3, "Team colors", nil, ctx.features.teamColorsOn(), function(on)
+		ctx.features.setTeamColors(on)
+		ctx.notify("Team colors", on and "On" or "Off", 2)
+	end)
+	divider(opts, 4)
+	tracersSet = makeRow(opts, 5, "Tracers", "Lines to every player", ctx.features.tracersOn(), function(on)
+		ctx.features.setTracers(on)
+		ctx.notify("Tracers", on and "On" or "Off", 2)
+	end)
 
-	-- Adjust panel height
-	local totalH = TITLE_H + optY + ROW_H * 3 + 8 + PAD
-	panel.Size = UDim2.fromOffset(PANEL_W, totalH)
+	-- Hide teams card (expandable)
+	local hideCard = Instance.new("Frame")
+	hideCard.Name = "HideTeams"
+	hideCard.Size = UDim2.new(1, 0, 0, 0)
+	hideCard.AutomaticSize = Enum.AutomaticSize.Y
+	hideCard.LayoutOrder = 3
+	hideCard.BackgroundColor3 = CARD_BG
+	hideCard.BorderSizePixel = 0
+	hideCard.Parent = body
+	corner(hideCard, 14)
+	local hcPad = Instance.new("UIPadding")
+	hcPad.PaddingLeft = UDim.new(0, 14)
+	hcPad.PaddingRight = UDim.new(0, 14)
+	hcPad.PaddingTop = UDim.new(0, 2)
+	hcPad.PaddingBottom = UDim.new(0, 8)
+	hcPad.Parent = hideCard
+	local hcLayout = Instance.new("UIListLayout")
+	hcLayout.FillDirection = Enum.FillDirection.Vertical
+	hcLayout.Padding = UDim.new(0, 6)
+	hcLayout.SortOrder = Enum.SortOrder.LayoutOrder
+	hcLayout.Parent = hideCard
+
+	local hideHeader = Instance.new("TextButton")
+	hideHeader.Size = UDim2.new(1, 0, 0, 56)
+	hideHeader.LayoutOrder = 1
+	hideHeader.BackgroundTransparency = 1
+	hideHeader.AutoButtonColor = false
+	hideHeader.Text = ""
+	hideHeader.Parent = hideCard
+
+	local hhTitle = Instance.new("TextLabel")
+	hhTitle.Position = UDim2.new(0, 0, 0, 10)
+	hhTitle.Size = UDim2.new(1, -40, 0, 20)
+	hhTitle.BackgroundTransparency = 1
+	hhTitle.FontFace = F_SEMI
+	hhTitle.TextSize = 16
+	hhTitle.TextColor3 = WHITE
+	hhTitle.TextXAlignment = Enum.TextXAlignment.Left
+	hhTitle.TextYAlignment = Enum.TextYAlignment.Bottom
+	hhTitle.Text = "Hide teams"
+	hhTitle.Parent = hideHeader
+
+	local hhSub = Instance.new("TextLabel")
+	hhSub.Position = UDim2.new(0, 0, 0, 32)
+	hhSub.Size = UDim2.new(1, -40, 0, 14)
+	hhSub.BackgroundTransparency = 1
+	hhSub.FontFace = F_MED
+	hhSub.TextSize = 12
+	hhSub.TextColor3 = SUB
+	hhSub.TextXAlignment = Enum.TextXAlignment.Left
+	hhSub.Text = "Pick which teams ESP shows"
+	hhSub.Parent = hideHeader
+
+	local hhChevron = Instance.new("TextLabel")
+	hhChevron.AnchorPoint = Vector2.new(1, 0.5)
+	hhChevron.Position = UDim2.new(1, 0, 0.5, 0)
+	hhChevron.Size = UDim2.fromOffset(24, 24)
+	hhChevron.BackgroundTransparency = 1
+	hhChevron.FontFace = F_BOLD
+	hhChevron.TextSize = 18
+	hhChevron.TextColor3 = SUB
+	hhChevron.Text = "⌄"
+	hhChevron.Parent = hideHeader
+
+	local teamList = Instance.new("Frame")
+	teamList.Name = "TeamList"
+	teamList.Size = UDim2.new(1, 0, 0, 0)
+	teamList.AutomaticSize = Enum.AutomaticSize.Y
+	teamList.LayoutOrder = 2
+	teamList.BackgroundTransparency = 1
+	teamList.Visible = false
+	teamList.Parent = hideCard
+	local tlLayout = Instance.new("UIListLayout")
+	tlLayout.FillDirection = Enum.FillDirection.Vertical
+	tlLayout.Padding = UDim.new(0, 6)
+	tlLayout.SortOrder = Enum.SortOrder.LayoutOrder
+	tlLayout.Parent = teamList
+	local tlPad = Instance.new("UIPadding")
+	tlPad.PaddingBottom = UDim.new(0, 6)
+	tlPad.Parent = teamList
+
+	local function clearList()
+		for _, ch in ipairs(teamList:GetChildren()) do
+			if ch:IsA("GuiObject") then
+				ch:Destroy()
+			end
+		end
+	end
+
+	local function populate()
+		clearList()
+		local teams = ctx.features.listTeams()
+		if #teams == 0 then
+			local empty = Instance.new("TextLabel")
+			empty.Size = UDim2.new(1, 0, 0, 30)
+			empty.BackgroundTransparency = 1
+			empty.FontFace = F_MED
+			empty.TextSize = 13
+			empty.TextColor3 = SUB
+			empty.TextXAlignment = Enum.TextXAlignment.Left
+			empty.Text = "No teams in this server."
+			empty.Parent = teamList
+			return
+		end
+		for i, team in ipairs(teams) do
+			local tr = Instance.new("TextButton")
+			tr.Size = UDim2.new(1, 0, 0, 36)
+			tr.LayoutOrder = i
+			tr.BackgroundTransparency = 1
+			tr.AutoButtonColor = false
+			tr.Text = ""
+			tr.Parent = teamList
+
+			local dot = Instance.new("Frame")
+			dot.AnchorPoint = Vector2.new(0, 0.5)
+			dot.Position = UDim2.new(0, 0, 0.5, 0)
+			dot.Size = UDim2.fromOffset(12, 12)
+			dot.BackgroundColor3 = team.color or Color3.new(1, 1, 1)
+			dot.BorderSizePixel = 0
+			dot.Parent = tr
+			pill(dot)
+
+			local nm = Instance.new("TextLabel")
+			nm.Position = UDim2.new(0, 22, 0, 0)
+			nm.Size = UDim2.new(1, -72, 1, 0)
+			nm.BackgroundTransparency = 1
+			nm.FontFace = F_MED
+			nm.TextSize = 14
+			nm.TextColor3 = WHITE
+			nm.TextXAlignment = Enum.TextXAlignment.Left
+			nm.TextTruncate = Enum.TextTruncate.AtEnd
+			nm.Text = team.name
+			nm.Parent = tr
+
+			-- Switch ON = ESP shows this team (default). OFF = hidden.
+			local shown = not ctx.features.isTeamHidden(team.name)
+			local sset = addSwitch(tr, ESP_ACCENT, shown)
+			local function setTeam(v)
+				sset(v)
+				ctx.features.setTeamHidden(team.name, not v)
+			end
+			tr.Activated:Connect(function()
+				shown = not shown
+				setTeam(shown)
+			end)
+		end
+	end
+
+	local expanded = false
+	hideHeader.Activated:Connect(function()
+		expanded = not expanded
+		hhChevron.Rotation = expanded and 180 or 0
+		if expanded then
+			populate()
+			teamList.Visible = true
+		else
+			teamList.Visible = false
+			clearList()
+		end
+	end)
 end
 
 local M = {}
 
 function M.open()
 	buildPanel()
-	if panel then
-		panel.Visible = true
-		-- Sync tile states with features
-		if espTile then espTile(ctx.features.espOn(), false) end
-		if chamsTile then chamsTile(ctx.features.chamsOn(), false) end
+	if not panel then
+		return
 	end
+	-- Re-sync with the real feature state before showing.
+	if espSet then espSet(ctx.features.espOn(), false) end
+	if chamsSet then chamsSet(ctx.features.chamsOn(), false) end
+	if hitboxSet then hitboxSet(ctx.features.hitboxesOn(), false) end
+	if teamColorsSet then teamColorsSet(ctx.features.teamColorsOn(), false) end
+	if tracersSet then tracersSet(ctx.features.tracersOn(), false) end
+	if collapsed then
+		-- always open expanded
+		collapsed = false
+		if body then body.Visible = true end
+		panel.AutomaticSize = Enum.AutomaticSize.Y
+		panel.Size = UDim2.fromOffset(PANEL_W, 0)
+	end
+	panel.Visible = true
 end
 
 function M.close()
-	if panel then panel.Visible = false end
+	if panel then
+		panel.Visible = false
+	end
 end
 
 function M.toggle()
 	buildPanel()
-	if panel then panel.Visible = not panel.Visible end
+	if panel then
+		if panel.Visible then
+			panel.Visible = false
+		else
+			M.open()
+		end
+	end
 end
 
 function M.isOpen()

@@ -814,6 +814,8 @@ local vis = {
 	folder = nil,
 }
 
+local hiddenTeams = {} -- [teamName] = true; players on these teams are skipped by ESP/Chams
+
 local VIS_FONT = Font.new("rbxasset://fonts/families/Montserrat.json", Enum.FontWeight.Bold)
 local VIS_FONT_MED = Font.new("rbxasset://fonts/families/Montserrat.json", Enum.FontWeight.Medium)
 
@@ -986,6 +988,7 @@ end
 
 local function visEnsure(p)
 	if p == LP then return end
+	if p.Team and hiddenTeams[p.Team.Name] then visDestroyEntry(p); return end
 	local char = p.Character
 	local root = visRoot(char)
 	local head = visHead(char)
@@ -1192,6 +1195,34 @@ local useTeamColors = false
 local function setTeamColors(v)
 	useTeamColors = v
 	if vis.mode ~= "off" then visRefresh() end
+end
+
+-- Hide teams: skip ESP/Chams for chosen teams. listTeams() feeds the panel's "Hide teams" list.
+local function setTeamHidden(name, hidden)
+	if hidden then hiddenTeams[name] = true else hiddenTeams[name] = nil end
+	if vis.mode ~= "off" then visRefresh() end
+end
+local function isTeamHidden(name)
+	return hiddenTeams[name] == true
+end
+local function listTeams()
+	local out, seen = {}, {}
+	local teamsOk, teamsSvc = pcall(function() return game:GetService("Teams") end)
+	if teamsOk and teamsSvc then
+		for _, t in ipairs(teamsSvc:GetTeams()) do
+			if not seen[t.Name] then
+				seen[t.Name] = true
+				out[#out + 1] = { name = t.Name, color = t.TeamColor.Color }
+			end
+		end
+	end
+	for _, p in ipairs(Players:GetPlayers()) do
+		if p.Team and not seen[p.Team.Name] then
+			seen[p.Team.Name] = true
+			out[#out + 1] = { name = p.Team.Name, color = p.Team.TeamColor.Color }
+		end
+	end
+	return out
 end
 
 -- Hitboxes: BoxHandleAdornment around each player
@@ -1640,6 +1671,9 @@ local Features = {
 	tracersOn = function() return tracersOn end,
 	setTeamColors = setTeamColors,
 	teamColorsOn = function() return useTeamColors end,
+	setTeamHidden = setTeamHidden,
+	isTeamHidden = isTeamHidden,
+	listTeams = listTeams,
 	setHitboxes = setHitboxes,
 	hitboxesOn = function() return hitboxesOn end,
 	friendPlayer = friendPlayer,
