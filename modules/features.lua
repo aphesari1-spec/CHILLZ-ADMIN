@@ -1158,13 +1158,36 @@ local function killBubbles(char)
 	end
 end
 
+local function muteVoice(plr, mute)
+	local char = plr and plr.Character
+	if char then
+		for _, d in ipairs(char:GetDescendants()) do
+			if d.ClassName == "AudioDeviceInput" then
+				d.Volume = mute and 0 or 1
+			end
+		end
+	end
+	pcall(function()
+		local VCS = game:GetService("VoiceChatService")
+		if mute then
+			VCS:MuteUser(plr.UserId)
+		else
+			VCS:UnmuteUser(plr.UserId)
+		end
+	end)
+end
+
 local function muteUser(uid)
 	mutedUserIds[uid] = true
 	pcall(installMuteHook)
+	local plr = Players:GetPlayerByUserId(uid)
+	if plr then muteVoice(plr, true) end
 end
 
 local function unmuteUser(uid)
 	mutedUserIds[uid] = nil
+	local plr = Players:GetPlayerByUserId(uid)
+	if plr then muteVoice(plr, false) end
 end
 
 -- ======================== Hide (invisible + mute) ========================
@@ -1211,6 +1234,7 @@ local function hidePlayer(target)
 		if hiddenPlayers[plr.UserId] then
 			task.wait(0.5)
 			hideChar(char)
+			muteVoice(plr, true)
 		end
 	end)
 	ctx.notify("Hide", "Hidden & muted " .. plr.DisplayName, 2)
@@ -1242,6 +1266,13 @@ local function hushPlayer(target)
 	hushedPlayers[plr.UserId] = true
 	muteUser(plr.UserId)
 	killBubbles(plr.Character)
+	ctx.bind(plr.CharacterAdded, function()
+		if hushedPlayers[plr.UserId] then
+			task.wait(0.5)
+			muteVoice(plr, true)
+			killBubbles(plr.Character)
+		end
+	end)
 	ctx.notify("Hush", "Muted " .. plr.DisplayName, 2)
 end
 
