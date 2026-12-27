@@ -266,7 +266,48 @@ ctx.bind(TeleportService.TeleportInitFailed, function(plr, result, message)
 end)
 
 local CoreGui = game:GetService("CoreGui")
+local GuiService = game:GetService("GuiService")
 
+local function nukeTeleportDialog()
+	for _, d in ipairs(CoreGui:GetDescendants()) do
+		if (d:IsA("TextLabel") or d:IsA("TextButton")) and
+			(string.find(d.Text or "", "Teleport Failed", 1, true) or
+			 string.find(d.Text or "", "Server is full", 1, true)) then
+			local gui = d
+			while gui and not gui:IsA("ScreenGui") do gui = gui.Parent end
+			if gui and gui:IsA("ScreenGui") and gui.Name ~= "RobloxGui" then
+				pcall(function() gui:Destroy() end)
+			end
+		end
+	end
+	pcall(function() GuiService.MenuIsOpen = false end)
+	pcall(function() GuiService:SetMenuIsOpen(false) end)
+	pcall(function()
+		local pg = LP:FindFirstChild("PlayerGui")
+		local touch = pg and pg:FindFirstChild("TouchGui")
+		if touch and not touch.Enabled then touch.Enabled = true end
+	end)
+	pcall(function()
+		local ps = LP:FindFirstChild("PlayerScripts")
+		local pm = ps and ps:FindFirstChild("PlayerModule")
+		if pm then
+			local mod = require(pm)
+			local c = mod:GetControls()
+			if c and c.Enable then c:Enable() end
+		end
+	end)
+end
+
+local dialogWatcherRunning = true
+ctx.onCleanup(function() dialogWatcherRunning = false end)
+task.spawn(function()
+	while dialogWatcherRunning do
+		if join.active then
+			pcall(nukeTeleportDialog)
+		end
+		task.wait(0.15)
+	end
+end)
 
 local POLL_DELAY = 0.75 -- seconds between server-list checks while waiting for a free slot
 
