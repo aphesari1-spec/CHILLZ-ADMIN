@@ -777,11 +777,25 @@ ctx.bind(RunService.Stepped, function(_, dt)
 		if root and hum.MoveDirection.Magnitude < 0.05 and hum.FloorMaterial ~= Enum.Material.Air then
 			-- Damp the slide RELATIVE to the ground we stand on, so moving platforms and conveyors
 			-- still carry us along instead of being cancelled out.
-			local char = getChar()
 			local params = RaycastParams.new()
 			params.FilterType = Enum.RaycastFilterType.Exclude
 			params.IgnoreWater = true
-			if char then params.FilterDescendantsInstances = { char } end
+			-- Exclude every player body and the reanim clone, so the ray reads the real floor or
+			-- treadmill, never a character part. With reanim on, the controlled root sits among the
+			-- clone + real rig; hitting those gave a flickering ground velocity and made it jitter.
+			local exclude = {}
+			for _, pl in ipairs(Players:GetPlayers()) do
+				if pl.Character then
+					exclude[#exclude + 1] = pl.Character
+				end
+			end
+			local okc, clone = pcall(function()
+				return ctx.reanim and ctx.reanim.get_clone and ctx.reanim.get_clone(LP)
+			end)
+			if okc and typeof(clone) == "Instance" then
+				exclude[#exclude + 1] = clone
+			end
+			params.FilterDescendantsInstances = exclude
 			local hit = workspace:Raycast(root.Position, Vector3.new(0, -6, 0), params)
 			local groundVel = Vector3.zero
 			if hit and hit.Instance then
