@@ -305,59 +305,55 @@ local function findDialogOkButton()
 	return nil
 end
 
+local dismissCount = 0
+
+local function forceMenuClosed()
+	pcall(function() GuiService.MenuIsOpen = false end)
+	pcall(function() GuiService:SetMenuIsOpen(false) end)
+	if typeof(sethiddenproperty) == "function" then
+		pcall(sethiddenproperty, GuiService, "MenuIsOpen", false)
+	end
+	if typeof(setrbxprop) == "function" then
+		pcall(setrbxprop, GuiService, "MenuIsOpen", false)
+	end
+end
+
 local function dismissTeleportDialog()
-	local btn = findDialogOkButton()
-	if not btn then return end
-
-	local pos = btn.AbsolutePosition
-	local size = btn.AbsoluteSize
-	local cx = pos.X + size.X / 2
-	local cy = pos.Y + size.Y / 2
-
-	local insetY = 0
-	pcall(function()
-		local _, inset = GuiService:GetGuiInset()
-		insetY = inset.Y
-	end)
-	local tx, ty = cx, cy + insetY
-
-	local VIM = nil
-	pcall(function() VIM = game:GetService("VirtualInputManager") end)
-	if VIM then
-		pcall(function()
-			VIM:SendTouchEvent(tx, ty, 0, Enum.UserInputState.Begin)
-			task.wait()
-			VIM:SendTouchEvent(tx, ty, 0, Enum.UserInputState.End)
-		end)
-		return
-	end
-
-	if firetouchinterest then
-		pcall(function()
-			firetouchinterest(btn, Vector2.new(cx, cy), Enum.UserInputState.Begin)
-			task.wait()
-			firetouchinterest(btn, Vector2.new(cx, cy), Enum.UserInputState.End)
-		end)
-		return
-	end
-
-	if firesignal then
-		pcall(firesignal, btn.MouseButton1Click)
-		pcall(firesignal, btn.Activated)
-	end
-	if getconnections then
-		for _, sig in ipairs({ btn.MouseButton1Click, btn.Activated }) do
-			local ok, conns = pcall(getconnections, sig)
-			if ok and conns then
-				for _, conn in ipairs(conns) do
-					pcall(function() conn:Fire() end)
+	for _, d in ipairs(CoreGui:GetDescendants()) do
+		if (d:IsA("TextLabel") or d:IsA("TextButton")) and
+			(string.find(d.Text or "", "Teleport Failed", 1, true) or
+			 string.find(d.Text or "", "Server is full", 1, true)) then
+			local gui = d
+			while gui and not gui:IsA("ScreenGui") do gui = gui.Parent end
+			if gui and gui:IsA("ScreenGui") and gui.Name ~= "RobloxGui" and gui.Enabled then
+				gui.Enabled = false
+				forceMenuClosed()
+				task.wait()
+				forceMenuClosed()
+				dismissCount += 1
+				if dismissCount <= 3 then
+					local menuState = "?"
+					pcall(function() menuState = tostring(GuiService.MenuIsOpen) end)
+					ctx.notify("Hop", "Dialog hidden #" .. dismissCount .. " · Menu=" .. menuState, 3)
 				end
 			end
 		end
 	end
-
-	pcall(function() GuiService.MenuIsOpen = false end)
-	pcall(function() GuiService:SetMenuIsOpen(false) end)
+	forceMenuClosed()
+	pcall(function()
+		local pg = LP:FindFirstChild("PlayerGui")
+		local touch = pg and pg:FindFirstChild("TouchGui")
+		if touch and not touch.Enabled then touch.Enabled = true end
+	end)
+	pcall(function()
+		local ps = LP:FindFirstChild("PlayerScripts")
+		local pm = ps and ps:FindFirstChild("PlayerModule")
+		if pm then
+			local mod = require(pm)
+			local c = mod:GetControls()
+			if c and c.Enable then c:Enable() end
+		end
+	end)
 end
 
 local dialogWatcherRunning = true
