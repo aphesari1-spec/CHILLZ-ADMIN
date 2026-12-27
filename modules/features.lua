@@ -775,14 +775,11 @@ ctx.bind(RunService.Stepped, function(_, dt)
 		-- Only while grounded with no movement input. FloorMaterial is Air in mid-air, so jumps and
 		-- falls are left alone.
 		if root and hum.MoveDirection.Magnitude < 0.05 and hum.FloorMaterial ~= Enum.Material.Air then
-			-- Damp the slide RELATIVE to the ground we stand on, so moving platforms and conveyors
-			-- still carry us along instead of being cancelled out.
+			-- Read the surface under us, excluding every player body and the reanim clone so the ray
+			-- hits the real floor, not a character part (that flicker is what jittered with reanim on).
 			local params = RaycastParams.new()
 			params.FilterType = Enum.RaycastFilterType.Exclude
 			params.IgnoreWater = true
-			-- Exclude every player body and the reanim clone, so the ray reads the real floor or
-			-- treadmill, never a character part. With reanim on, the controlled root sits among the
-			-- clone + real rig; hitting those gave a flickering ground velocity and made it jitter.
 			local exclude = {}
 			for _, pl in ipairs(Players:GetPlayers()) do
 				if pl.Character then
@@ -806,13 +803,23 @@ ctx.bind(RunService.Stepped, function(_, dt)
 					pcall(function() groundVel = part.AssemblyLinearVelocity end)
 				end
 			end
+			local groundSpeed2 = groundVel.X * groundVel.X + groundVel.Z * groundVel.Z
 			local cur = root.AssemblyLinearVelocity
-			local slideX, slideZ = cur.X - groundVel.X, cur.Z - groundVel.Z
-			-- Ignore tiny drift so velocity is left alone once settled (no idle jitter), and ease the
-			-- rest out over a few frames instead of snapping to a dead stop.
-			if slideX * slideX + slideZ * slideZ > 0.25 then
+			if getgenv and getgenv().CHILLZ_AS_DEBUG then
+				print(string.format(
+					"[CHILLZ AS] ground=%.1f cur=%.1f hit=%s moving=%s",
+					math.sqrt(groundSpeed2),
+					math.sqrt(cur.X * cur.X + cur.Z * cur.Z),
+					(hit and hit.Instance and hit.Instance.Name) or "nil",
+					tostring(groundSpeed2 > 0.25)
+				))
+			end
+			-- On a moving surface (treadmill/conveyor) the carry is intended: damping it fights the
+			-- surface, and with reanim on it also fights the clone's own driver -- that is the jitter.
+			-- Leave velocity completely alone there, and only kill leftover slide on static ground.
+			if groundSpeed2 <= 0.25 and (cur.X * cur.X + cur.Z * cur.Z) > 0.25 then
 				local decay = math.exp(-14 * math.clamp(dt, 0, 0.1))
-				root.AssemblyLinearVelocity = Vector3.new(groundVel.X + slideX * decay, cur.Y, groundVel.Z + slideZ * decay)
+				root.AssemblyLinearVelocity = Vector3.new(cur.X * decay, cur.Y, cur.Z * decay)
 			end
 		end
 	end
