@@ -881,7 +881,16 @@ function builders.player_card(def, sub, order, idx)
 	local COLLAPSED_H = 54
 	local EXPANDED_H = 120
 	local holder, row = makeRow(COLLAPSED_H, order, idx)
+	row.ClipsDescendants = true
 	local expanded = false
+
+	local headerBtn = UI.new("TextButton", {
+		Size = UDim2.new(1, 0, 0, COLLAPSED_H),
+		BackgroundTransparency = 1,
+		Text = "",
+		ZIndex = 2,
+		Parent = row,
+	})
 
 	local avatar = UI.new("ImageLabel", {
 		Position = UDim2.fromOffset(10, 10),
@@ -889,11 +898,11 @@ function builders.player_card(def, sub, order, idx)
 		BackgroundColor3 = C.border,
 		BorderSizePixel = 0,
 		Image = "rbxthumb://type=AvatarHeadShot&id=" .. tostring(def.userId) .. "&w=48&h=48",
-		Parent = row,
+		Parent = headerBtn,
 	})
 	UI.corner(avatar, 17)
 
-	local nameT = text(row, {
+	local nameT = text(headerBtn, {
 		Position = UDim2.fromOffset(52, 8),
 		Size = UDim2.new(1, -64, 0, 18),
 		Text = def.name or "",
@@ -903,7 +912,7 @@ function builders.player_card(def, sub, order, idx)
 	})
 	UI.themed(nameT, { TextColor3 = "text" })
 
-	local userT = text(row, {
+	local userT = text(headerBtn, {
 		Position = UDim2.fromOffset(52, 28),
 		Size = UDim2.new(1, -64, 0, 14),
 		Text = def.username or "",
@@ -911,7 +920,7 @@ function builders.player_card(def, sub, order, idx)
 	})
 	UI.themed(userT, { TextColor3 = "subtext" })
 
-	local chevron = text(row, {
+	local chevron = text(headerBtn, {
 		AnchorPoint = Vector2.new(1, 0.5),
 		Position = UDim2.new(1, -10, 0, 27),
 		Size = UDim2.fromOffset(16, 16),
@@ -926,10 +935,10 @@ function builders.player_card(def, sub, order, idx)
 		Size = UDim2.new(1, -20, 0, 54),
 		BackgroundTransparency = 1,
 		Visible = false,
+		ZIndex = 3,
 		Parent = row,
 	})
 
-	local btnCount = def.actions and #def.actions or 0
 	local BTN_SIZE = 50
 	local BTN_GAP = 6
 	local liveCardActions = {}
@@ -942,6 +951,7 @@ function builders.player_card(def, sub, order, idx)
 			BorderSizePixel = 0,
 			AutoButtonColor = false,
 			Text = "",
+			ZIndex = 4,
 			Parent = actionsFrame,
 		})
 		UI.corner(btn, 10)
@@ -958,6 +968,7 @@ function builders.player_card(def, sub, order, idx)
 			TextSize = 16,
 			Font = Enum.Font.GothamBold,
 			TextColor3 = isActive and Color3.new(1, 1, 1) or C.text,
+			ZIndex = 5,
 			Parent = btn,
 		})
 
@@ -970,6 +981,7 @@ function builders.player_card(def, sub, order, idx)
 			TextSize = 9,
 			Font = Enum.Font.GothamBold,
 			TextColor3 = isActive and Color3.new(1, 1, 1) or C.subtext,
+			ZIndex = 5,
 			Parent = btn,
 		})
 
@@ -995,7 +1007,7 @@ function builders.player_card(def, sub, order, idx)
 		end)
 	end
 
-	onTap(row, function()
+	onTap(headerBtn, function()
 		expanded = not expanded
 		actionsFrame.Visible = expanded
 		holder.Size = UDim2.new(1, 0, 0, expanded and EXPANDED_H or COLLAPSED_H)
