@@ -268,7 +268,12 @@ end)
 local CoreGui = game:GetService("CoreGui")
 local GuiService = game:GetService("GuiService")
 
-local function nukeTeleportDialog()
+local DISMISS_LABELS = {
+	["ok"] = true, ["okay"] = true, ["close"] = true, ["cancel"] = true,
+	["dismiss"] = true, ["back"] = true, ["continue"] = true,
+}
+
+local function findDialogOkButton()
 	for _, d in ipairs(CoreGui:GetDescendants()) do
 		if (d:IsA("TextLabel") or d:IsA("TextButton")) and
 			(string.find(d.Text or "", "Teleport Failed", 1, true) or
@@ -276,26 +281,76 @@ local function nukeTeleportDialog()
 			local gui = d
 			while gui and not gui:IsA("ScreenGui") do gui = gui.Parent end
 			if gui and gui:IsA("ScreenGui") and gui.Name ~= "RobloxGui" then
-				pcall(function() gui:Destroy() end)
+				for _, btn in ipairs(gui:GetDescendants()) do
+					if btn:IsA("GuiButton") then
+						local label = ""
+						if btn:IsA("TextButton") and btn.Text ~= "" then
+							label = btn.Text
+						else
+							for _, c in ipairs(btn:GetDescendants()) do
+								if c:IsA("TextLabel") and c.Text ~= "" then
+									label = c.Text
+									break
+								end
+							end
+						end
+						if DISMISS_LABELS[string.lower(label:gsub("%s+", ""))] then
+							return btn
+						end
+					end
+				end
 			end
 		end
 	end
+	return nil
+end
+
+local function dismissTeleportDialog()
+	local btn = findDialogOkButton()
+	if not btn then return end
+
+	local pos = btn.AbsolutePosition
+	local size = btn.AbsoluteSize
+	local cx = pos.X + size.X / 2
+	local cy = pos.Y + size.Y / 2
+
+	local VIM = nil
+	pcall(function() VIM = game:GetService("VirtualInputManager") end)
+	if VIM then
+		pcall(function()
+			VIM:SendMouseButtonEvent(cx, cy, 0, true, game, 1)
+			task.wait()
+			VIM:SendMouseButtonEvent(cx, cy, 0, false, game, 1)
+		end)
+		return
+	end
+
+	if firetouchinterest then
+		pcall(function()
+			firetouchinterest(btn, Vector2.new(cx, cy), Enum.UserInputState.Begin)
+			task.wait()
+			firetouchinterest(btn, Vector2.new(cx, cy), Enum.UserInputState.End)
+		end)
+		return
+	end
+
+	if firesignal then
+		pcall(firesignal, btn.MouseButton1Click)
+		pcall(firesignal, btn.Activated)
+	end
+	if getconnections then
+		for _, sig in ipairs({ btn.MouseButton1Click, btn.Activated }) do
+			local ok, conns = pcall(getconnections, sig)
+			if ok and conns then
+				for _, conn in ipairs(conns) do
+					pcall(function() conn:Fire() end)
+				end
+			end
+		end
+	end
+
 	pcall(function() GuiService.MenuIsOpen = false end)
 	pcall(function() GuiService:SetMenuIsOpen(false) end)
-	pcall(function()
-		local pg = LP:FindFirstChild("PlayerGui")
-		local touch = pg and pg:FindFirstChild("TouchGui")
-		if touch and not touch.Enabled then touch.Enabled = true end
-	end)
-	pcall(function()
-		local ps = LP:FindFirstChild("PlayerScripts")
-		local pm = ps and ps:FindFirstChild("PlayerModule")
-		if pm then
-			local mod = require(pm)
-			local c = mod:GetControls()
-			if c and c.Enable then c:Enable() end
-		end
-	end)
 end
 
 local dialogWatcherRunning = true
@@ -303,9 +358,9 @@ ctx.onCleanup(function() dialogWatcherRunning = false end)
 task.spawn(function()
 	while dialogWatcherRunning do
 		if join.active then
-			pcall(nukeTeleportDialog)
+			pcall(dismissTeleportDialog)
 		end
-		task.wait(0.15)
+		task.wait(0.2)
 	end
 end)
 
