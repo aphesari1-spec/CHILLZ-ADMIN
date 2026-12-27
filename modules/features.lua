@@ -708,6 +708,7 @@ local function avEnableGod(hum)
 	avDisabledDead = true
 	pcall(function() hum:SetStateEnabled(Enum.HumanoidStateType.Dead, false) end)
 	pcall(function()
+		if hum.MaxHealth <= 0 then hum.MaxHealth = 100 end
 		if hum.Health < hum.MaxHealth then hum.Health = hum.MaxHealth end
 	end)
 end
@@ -788,6 +789,16 @@ local function antivoidTick()
 		carrierAlive = ch ~= nil and ch.Health > 0
 	end
 
+	-- New character (respawn) clears the immunity latch: the fresh character is not
+	-- flagged-dead, so normal death handling should resume.
+	if avHookedHum ~= hum then
+		if avRecover then
+			avRecover = false
+			avDisabledDead = false
+			avRestoreFPDH()
+		end
+	end
+
 	-- DIAGNOSTICS -------------------------------------------------------------
 	-- Hook death once per character so we can see the exact state when we die.
 	if avHookedHum ~= hum then
@@ -836,39 +847,39 @@ local function antivoidTick()
 			local atY = root.Position.Y
 			local broke = breakCarryJoints()
 			teleportToSafe(root, hum)
-			-- Keep god mode + lowered floor ON through recovery; do NOT restore yet, or
-			-- the hidden void death fires the instant we remove it.
-			avRecover = os.clock()
+			avRestoreFPDH() -- safe height now, floor can go back to normal for the game
+			-- The game's void kill is sticky (it holds you dead), so re-enabling death
+			-- would kill you even up here. Latch god mode until this character respawns.
+			avRecover = true
 			carrierCache, carrierCacheT = nil, 0 -- force a fresh carrier scan next tick
 			avWasCarried = false
-			avlog(("carried CATCH at y=%.0f floor=%.0f broke=%d -> recovering"):format(atY, voidFloor, broke))
+			avlog(("carried CATCH at y=%.0f floor=%.0f broke=%d -> immune until respawn"):format(atY, voidFloor, broke))
 		end
 		return
 	end
 
-	-- Carrier died or let us go while carried: get to safety, keep god mode on, and
-	-- recover ("when the other person dies it teleports me back").
+	-- Carrier died or let us go while carried: get to safety and latch immunity.
 	if avWasCarried then
-		avEnterVoidImmune(hum) -- make sure god mode is on before we leave the void
 		if lastGroundCF and root.Position.Y < (lastGroundCF.Position.Y - 5) then
 			teleportToSafe(root, hum)
 		end
-		avRecover = os.clock()
+		avRestoreFPDH()
+		avEnableGod(hum)
+		avRecover = true
 		avWasCarried = false
-		avlog("carrier gone -> teleport + recovering")
+		avlog("carrier gone -> teleport + immune until respawn")
 		return
 	end
 
-	-- Recovery after a catch: stay unkillable and health-topped until we have been
-	-- safely on the ground for a moment, so the hidden void death is flushed.
+	-- Immunity latch after a void catch: stay unkillable (health topped, Dead off)
+	-- until this character respawns, because the game keeps you flagged-dead once you
+	-- touch the void and re-enabling death would kill you even on safe ground.
 	if avRecover then
-		avEnterVoidImmune(hum) -- keeps Dead off + health full (and floor low)
-		if grounded and (os.clock() - avRecover) > 1.0 then
-			avRecover = nil
-			avExitVoidImmune(hum) -- now safe: restore floor + allow normal death
-			lastGroundCF = root.CFrame
-			avlog("recovery done")
+		avEnableGod(hum)
+		if lastGroundCF and root.Position.Y < (lastGroundCF.Position.Y - 5) then
+			teleportToSafe(root, hum) -- if we drift/fall again, keep us up
 		end
+		if grounded and not falling then lastGroundCF = root.CFrame end
 		return
 	end
 
