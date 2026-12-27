@@ -1083,33 +1083,50 @@ local function isFriendsWith(plr)
 	return val
 end
 
+local function findCsrf(headers)
+	if not headers then return nil end
+	for k, v in pairs(headers) do
+		if string.lower(k) == "x-csrf-token" then return v end
+	end
+	return nil
+end
+
 local function friendHttp(uid, endpoint)
 	local req = request or http_request or (syn and syn.request)
-	if not req then return false, "no request" end
+	if not req then return false, "no request func" end
 	local url = "https://friends.roblox.com/v1/users/" .. tostring(uid) .. "/" .. endpoint
 	local ok1, res1 = pcall(req, {
 		Url = url,
 		Method = "POST",
-		Headers = { ["Content-Type"] = "application/json" },
+		Headers = { ["Content-Type"] = "application/json", ["Accept"] = "application/json" },
 		Body = "{}",
 	})
-	if ok1 and res1 and res1.StatusCode == 403 and res1.Headers then
-		local csrf = res1.Headers["x-csrf-token"] or res1.Headers["X-CSRF-TOKEN"] or res1.Headers["X-Csrf-Token"]
-		if csrf then
-			local ok2, res2 = pcall(req, {
-				Url = url,
-				Method = "POST",
-				Headers = {
-					["Content-Type"] = "application/json",
-					["X-CSRF-TOKEN"] = csrf,
-				},
-				Body = "{}",
-			})
-			if ok2 and res2 and res2.StatusCode == 200 then return true end
-		end
+	if not ok1 then return false, "req error" end
+	if not res1 then return false, "no response" end
+	local code1 = res1.StatusCode
+	if code1 == 200 or code1 == 201 then return true end
+	if code1 == 403 then
+		local csrf = findCsrf(res1.Headers)
+		if not csrf then return false, "no csrf in 403" end
+		local ok2, res2 = pcall(req, {
+			Url = url,
+			Method = "POST",
+			Headers = {
+				["Content-Type"] = "application/json",
+				["Accept"] = "application/json",
+				["X-CSRF-TOKEN"] = csrf,
+			},
+			Body = "{}",
+		})
+		if not ok2 then return false, "csrf req error" end
+		if not res2 then return false, "csrf no response" end
+		local code2 = res2.StatusCode
+		if code2 == 200 or code2 == 201 then return true end
+		local body = ""
+		pcall(function() body = string.sub(tostring(res2.Body), 1, 80) end)
+		return false, "csrf " .. tostring(code2) .. " " .. body
 	end
-	if ok1 and res1 and res1.StatusCode == 200 then return true end
-	return false, "http " .. tostring(ok1 and res1 and res1.StatusCode or "fail")
+	return false, "http " .. tostring(code1)
 end
 
 local function friendPlayer(target)
