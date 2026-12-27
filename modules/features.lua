@@ -1158,10 +1158,32 @@ local function clickableOf(inst)
 	return nil
 end
 
--- After a SetCore prompt appears, find its confirm element by text (button OR
--- label) and fire the clickable, so it closes without a manual tap. Calls
--- onFired() on success, onManual() if the element can't be found/fired.
-local function autoConfirmPrompt(tag, wantTexts, onFired, onManual)
+-- Text of a Gui element, lowercased, or "".
+local function elemText(d)
+	local t = ""
+	pcall(function()
+		if d:IsA("TextLabel") or d:IsA("TextButton") then t = string.lower(tostring(d.Text)) end
+	end)
+	return t
+end
+
+-- Climb to the enclosing ScreenGui/LayerCollector (the whole dialog), else up.
+local function screenOf(node)
+	local cur = node
+	for _ = 1, 14 do
+		if not cur then break end
+		local isLayer = false
+		pcall(function() isLayer = cur:IsA("LayerCollector") end)
+		if isLayer then return cur end
+		cur = cur.Parent
+	end
+	return nil
+end
+
+-- Spawn a SetCore prompt, locate THAT dialog by a unique title phrase, then fire
+-- the confirm button inside it (scoped, so we never hit the chat Send button or
+-- our own panel). Calls onFired() on success, onManual() otherwise.
+local function autoConfirmPrompt(tag, titleWords, buttonTexts, onFired, onManual)
 	task.spawn(function()
 		local roots = {}
 		pcall(function() roots[#roots + 1] = game:GetService("CoreGui") end)
@@ -1172,58 +1194,56 @@ local function autoConfirmPrompt(tag, wantTexts, onFired, onManual)
 			if onManual then onManual() end
 			return
 		end
-		-- Exact match only: substring would hit the dialog's descriptive label
-		-- (e.g. "...remove X from your friends list?") instead of the button.
-		local function matches(txt)
-			for _, want in ipairs(wantTexts) do
-				if txt == want then return true end
+		local function hasTitle(t)
+			for _, w in ipairs(titleWords) do
+				if string.find(t, w, 1, true) then return true end
 			end
 			return false
 		end
-		local seen = {}
-		local logged = false
+		local function isWantedButton(t)
+			for _, w in ipairs(buttonTexts) do
+				if t == w then return true end
+			end
+			return false
+		end
+		local sawDialog = false
 		local deadline = os.clock() + 6
 		while os.clock() < deadline do
-			local counts = {}
 			for _, root in ipairs(roots) do
 				local ok, kids = pcall(function() return root:GetDescendants() end)
 				if ok and type(kids) == "table" then
-					counts[#counts + 1] = #kids
+					-- 1) locate the dialog by its unique title phrase
+					local dialog
 					for _, d in ipairs(kids) do
-						local hasText, txt = false, ""
-						pcall(function()
-							if d:IsA("GuiButton") or d:IsA("TextLabel") then
-								hasText = true
-								txt = string.lower(tostring(d.Text))
-							end
-						end)
-						if hasText and txt ~= "" then
-							seen[txt] = true
-							if matches(txt) then
-								local btn = clickableOf(d)
-								if btn then
-									local okf = fireButton(btn)
-									warn("[CHILLZ " .. tag .. "] auto-confirm: fired '" .. txt .. "' => " .. (okf and "OK" or "no fire tool"))
-									if okf and onFired then onFired() end
-									if not okf and onManual then onManual() end
-									return
+						if hasTitle(elemText(d)) then
+							dialog = screenOf(d) or (d.Parent and d.Parent.Parent) or d
+							break
+						end
+					end
+					-- 2) fire the confirm button within that dialog only
+					if dialog then
+						sawDialog = true
+						local dok, ddesc = pcall(function() return dialog:GetDescendants() end)
+						if dok and type(ddesc) == "table" then
+							for _, d in ipairs(ddesc) do
+								if isWantedButton(elemText(d)) then
+									local btn = clickableOf(d)
+									if btn then
+										local okf = fireButton(btn)
+										warn("[CHILLZ " .. tag .. "] auto-confirm: fired dialog button => " .. (okf and "OK" or "no fire tool"))
+										if okf and onFired then onFired() end
+										if not okf and onManual then onManual() end
+										return
+									end
 								end
 							end
 						end
 					end
-				else
-					counts[#counts + 1] = -1
 				end
 			end
-			if not logged then
-				logged = true
-				warn("[CHILLZ " .. tag .. "] auto-confirm: descendants " .. table.concat(counts, "/"))
-			end
-			task.wait(0.15)
+			task.wait(0.12)
 		end
-		local list = {}
-		for t in pairs(seen) do list[#list + 1] = t end
-		warn("[CHILLZ " .. tag .. "] auto-confirm: no match. Texts seen: " .. table.concat(list, ", "))
+		warn("[CHILLZ " .. tag .. "] auto-confirm: " .. (sawDialog and "dialog found but button not fireable" or "dialog not found"))
 		if onManual then onManual() end
 	end)
 end
@@ -1269,7 +1289,9 @@ local function friendPlayer(target)
 	end)
 	warn("[CHILLZ FRIEND] SetCore PromptSendFriendRequest => " .. (okP and "OK" or "FAIL"))
 	if okP then
-		autoConfirmPrompt("FRIEND", { "send", "send request", "confirm" },
+		autoConfirmPrompt("FRIEND",
+			{ "send friend request", "send friend", "add friend" },
+			{ "send" },
 			function() ctx.notify("Friend", "Friend request sent to " .. plr.DisplayName, 2) end,
 			function() ctx.notify("Friend", "Tap Send in the dialog for " .. plr.DisplayName, 3) end)
 	else
@@ -1300,7 +1322,9 @@ local function unfriendPlayer(target)
 	end)
 	warn("[CHILLZ UNFRIEND] SetCore PromptUnfriend => " .. (okP and "OK" or "FAIL"))
 	if okP then
-		autoConfirmPrompt("UNFRIEND", { "unfriend", "remove friend", "remove" },
+		autoConfirmPrompt("UNFRIEND",
+			{ "from your friends", "friends list", "unfriend person", "remove friend" },
+			{ "unfriend", "remove" },
 			function() ctx.notify("Unfriend", "Unfriended " .. plr.DisplayName, 2) end,
 			function() ctx.notify("Unfriend", "Tap Unfriend in the dialog for " .. plr.DisplayName, 3) end)
 	else
