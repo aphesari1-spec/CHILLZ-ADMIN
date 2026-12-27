@@ -265,140 +265,12 @@ ctx.bind(TeleportService.TeleportInitFailed, function(plr, result, message)
 	end
 end)
 
-local CoreGui = game:GetService("CoreGui")
 local GuiService = game:GetService("GuiService")
 
-local DISMISS_LABELS = {
-	["ok"] = true, ["okay"] = true, ["close"] = true, ["cancel"] = true,
-	["dismiss"] = true, ["back"] = true, ["continue"] = true,
-}
-
-local function findDialogOkButton()
-	for _, d in ipairs(CoreGui:GetDescendants()) do
-		if (d:IsA("TextLabel") or d:IsA("TextButton")) and
-			(string.find(d.Text or "", "Teleport Failed", 1, true) or
-			 string.find(d.Text or "", "Server is full", 1, true)) then
-			local gui = d
-			while gui and not gui:IsA("ScreenGui") do gui = gui.Parent end
-			if gui and gui:IsA("ScreenGui") and gui.Name ~= "RobloxGui" then
-				for _, btn in ipairs(gui:GetDescendants()) do
-					if btn:IsA("GuiButton") then
-						local label = ""
-						if btn:IsA("TextButton") and btn.Text ~= "" then
-							label = btn.Text
-						else
-							for _, c in ipairs(btn:GetDescendants()) do
-								if c:IsA("TextLabel") and c.Text ~= "" then
-									label = c.Text
-									break
-								end
-							end
-						end
-						if DISMISS_LABELS[string.lower(label:gsub("%s+", ""))] then
-							return btn
-						end
-					end
-				end
-			end
-		end
-	end
-	return nil
+local function isInputLocked()
+	local ok, val = pcall(function() return GuiService.MenuIsOpen end)
+	return ok and val == true
 end
-
-local dismissCount = 0
-
-local function forceMenuClosed()
-	local results = {}
-	local ok1, e1 = pcall(function() GuiService.MenuIsOpen = false end)
-	table.insert(results, "direct=" .. (ok1 and "ok" or tostring(e1)))
-	local ok2, e2 = pcall(function() GuiService:SetMenuIsOpen(false) end)
-	table.insert(results, "setter=" .. (ok2 and "ok" or tostring(e2)))
-	if typeof(sethiddenproperty) == "function" then
-		local ok3, e3 = pcall(sethiddenproperty, GuiService, "MenuIsOpen", false)
-		table.insert(results, "shp=" .. (ok3 and "ok" or tostring(e3)))
-	else
-		table.insert(results, "shp=nil")
-	end
-	if typeof(setrbxprop) == "function" then
-		local ok4, e4 = pcall(setrbxprop, GuiService, "MenuIsOpen", false)
-		table.insert(results, "srbx=" .. (ok4 and "ok" or tostring(e4)))
-	else
-		table.insert(results, "srbx=nil")
-	end
-	return results
-end
-
-local function dismissTeleportDialog()
-	for _, d in ipairs(CoreGui:GetDescendants()) do
-		if (d:IsA("TextLabel") or d:IsA("TextButton")) and
-			(string.find(d.Text or "", "Teleport Failed", 1, true) or
-			 string.find(d.Text or "", "Server is full", 1, true)) then
-			local gui = d
-			while gui and not gui:IsA("ScreenGui") do gui = gui.Parent end
-			if gui and gui:IsA("ScreenGui") and gui.Name ~= "RobloxGui" and gui.Enabled then
-				dismissCount += 1
-				local steps = {}
-
-				local ok1 = pcall(function()
-					for _, child in ipairs(gui:GetChildren()) do
-						child:Destroy()
-					end
-				end)
-				table.insert(steps, "kids=" .. (ok1 and "ok" or "X"))
-				local m1 = "?"
-				pcall(function() m1 = tostring(GuiService.MenuIsOpen) end)
-				table.insert(steps, m1)
-
-				local ok2 = pcall(function() gui.Parent = nil end)
-				table.insert(steps, "unp=" .. (ok2 and "ok" or "X"))
-				local m2 = "?"
-				pcall(function() m2 = tostring(GuiService.MenuIsOpen) end)
-				table.insert(steps, m2)
-
-				local ok3 = pcall(function() gui:Destroy() end)
-				table.insert(steps, "del=" .. (ok3 and "ok" or "X"))
-				local m3 = "?"
-				pcall(function() m3 = tostring(GuiService.MenuIsOpen) end)
-				table.insert(steps, m3)
-
-				forceMenuClosed()
-				local m4 = "?"
-				pcall(function() m4 = tostring(GuiService.MenuIsOpen) end)
-				table.insert(steps, "force=" .. m4)
-
-				if dismissCount <= 2 then
-					ctx.notify("HOP", table.concat(steps, " "), 15)
-				end
-			end
-		end
-	end
-	forceMenuClosed()
-	pcall(function()
-		local pg = LP:FindFirstChild("PlayerGui")
-		local t = pg and pg:FindFirstChild("TouchGui")
-		if t and not t.Enabled then t.Enabled = true end
-	end)
-	pcall(function()
-		local ps = LP:FindFirstChild("PlayerScripts")
-		local pm = ps and ps:FindFirstChild("PlayerModule")
-		if pm then
-			local mod = require(pm)
-			local c = mod:GetControls()
-			if c and c.Enable then c:Enable() end
-		end
-	end)
-end
-
-local dialogWatcherRunning = true
-ctx.onCleanup(function() dialogWatcherRunning = false end)
-task.spawn(function()
-	while dialogWatcherRunning do
-		if join.active then
-			pcall(dismissTeleportDialog)
-		end
-		task.wait(0.2)
-	end
-end)
 
 local POLL_DELAY = 0.75 -- seconds between server-list checks while waiting for a free slot
 
@@ -456,31 +328,38 @@ local function joinServer(jobId)
 
 			if not server then
 				ctx.bubble.update(string.format("Checks: %d · %s, still waiting", join.checks, why))
-			elseif server.playing >= server.maxPlayers then
-				ctx.bubble.update(string.format("Checks: %d · full (%d/%d), waiting", join.checks, server.playing, server.maxPlayers))
+			elseif server.playing >= server.maxPlayers - 1 then
+				ctx.bubble.update(string.format("Checks: %d · near-full (%d/%d), waiting for 2+ slots", join.checks, server.playing, server.maxPlayers))
 			else
-				join.attempts += 1
-				join.failed = false
-				ctx.bubble.update(string.format("Tries: %d · slot open (%d/%d)", join.attempts, server.playing, server.maxPlayers))
+				-- Double-check: wait a moment and re-fetch to confirm the slot is real
+				task.wait(0.5)
+				if join.gen ~= gen then return end
+				local server2, _ = findServer(jobId)
+				if join.gen ~= gen then return end
 
-				local ok, err = pcall(TeleportService.TeleportToPlaceInstance, TeleportService, game.PlaceId, jobId, LP)
-				if not ok then
-					join.failed = true
-					join.lastReason = tostring(err)
-				end
+				if not server2 or server2.playing >= server2.maxPlayers - 1 then
+					ctx.bubble.update(string.format("Checks: %d · slot vanished on recheck, waiting", join.checks))
+				else
+					join.attempts += 1
+					join.failed = false
+					ctx.bubble.update(string.format("Tries: %d · confirmed open (%d/%d)", join.attempts, server2.playing, server2.maxPlayers))
 
-				-- Wait for this attempt to fail, or stop waiting after ATTEMPT_WAIT seconds
-				local deadline = os.clock() + ATTEMPT_WAIT
-				while join.gen == gen and not join.failed and os.clock() < deadline do
-					task.wait(0.25)
-				end
-				if join.gen ~= gen then
-					return
-				end
+					local ok, err = pcall(TeleportService.TeleportToPlaceInstance, TeleportService, game.PlaceId, jobId, LP)
+					if not ok then
+						join.failed = true
+						join.lastReason = tostring(err)
+					end
 
-				if join.failed then
-					ctx.bubble.update(string.format("Tries: %d · last: %s", join.attempts, join.lastReason or "failed"))
-					task.wait(RETRY_DELAY)
+					local deadline = os.clock() + ATTEMPT_WAIT
+					while join.gen == gen and not join.failed and os.clock() < deadline do
+						task.wait(0.25)
+					end
+					if join.gen ~= gen then return end
+
+					if join.failed then
+						ctx.bubble.update(string.format("Tries: %d · last: %s", join.attempts, join.lastReason or "failed"))
+						task.wait(RETRY_DELAY)
+					end
 				end
 			end
 
