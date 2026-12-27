@@ -1083,55 +1083,10 @@ local function isFriendsWith(plr)
 	return val
 end
 
-local function findCsrf(headers)
-	if not headers then return nil end
-	for k, v in pairs(headers) do
-		if string.lower(k) == "x-csrf-token" then return v end
-	end
-	return nil
-end
-
-local function friendHttp(uid, endpoint)
-	local req = request or http_request or (syn and syn.request)
-	if not req then return false, "no request func" end
-	local url = "https://friends.roblox.com/v1/users/" .. tostring(uid) .. "/" .. endpoint
-	local ok1, res1 = pcall(req, {
-		Url = url,
-		Method = "POST",
-		Headers = { ["Content-Type"] = "application/json", ["Accept"] = "application/json" },
-		Body = "{}",
-	})
-	if not ok1 then return false, "req error" end
-	if not res1 then return false, "no response" end
-	local code1 = res1.StatusCode
-	if code1 == 200 or code1 == 201 then return true end
-	if code1 == 403 then
-		local csrf = findCsrf(res1.Headers)
-		if not csrf then return false, "no csrf in 403" end
-		local ok2, res2 = pcall(req, {
-			Url = url,
-			Method = "POST",
-			Headers = {
-				["Content-Type"] = "application/json",
-				["Accept"] = "application/json",
-				["X-CSRF-TOKEN"] = csrf,
-			},
-			Body = "{}",
-		})
-		if not ok2 then return false, "csrf req error" end
-		if not res2 then return false, "csrf no response" end
-		local code2 = res2.StatusCode
-		if code2 == 200 or code2 == 201 then return true end
-		local body = ""
-		pcall(function() body = string.sub(tostring(res2.Body), 1, 80) end)
-		return false, "csrf " .. tostring(code2) .. " " .. body
-	end
-	return false, "http " .. tostring(code1)
-end
-
-local function tryFriendMethod(label, fn)
+-- Try an action, logging the result to console. Returns true on no error.
+local function tryFriendMethod(tag, label, fn)
 	local ok, err = pcall(fn)
-	warn("[CHILLZ FRIEND] " .. label .. " => " .. (ok and "OK" or ("FAIL: " .. tostring(err))))
+	warn("[CHILLZ " .. tag .. "] " .. label .. " => " .. (ok and "OK" or ("FAIL: " .. tostring(err))))
 	return ok
 end
 
@@ -1145,48 +1100,29 @@ local function friendPlayer(target)
 		ctx.notify("Friend", "Can't friend yourself", 2)
 		return
 	end
-	warn("[CHILLZ FRIEND] Trying to friend " .. plr.Name .. " (id=" .. plr.UserId .. ")")
-	if tryFriendMethod("direct RequestFriendship", function()
-		ctx.LP:RequestFriendship(plr)
-	end) then
-		friendCache[plr.UserId] = nil
-		ctx.notify("Friend", "Request sent to " .. plr.DisplayName, 2)
-		return
-	end
-	if tryFriendMethod("SetCore PromptSendFriendRequest", function()
-		game:GetService("StarterGui"):SetCore("PromptSendFriendRequest", plr)
-	end) then
-		friendCache[plr.UserId] = nil
-		ctx.notify("Friend", "Request sent to " .. plr.DisplayName, 2)
-		return
-	end
-	if tryFriendMethod("task.defer RequestFriendship", function()
-		local done, result, resultErr = false, false, ""
-		task.defer(function()
-			local ok2, err2 = pcall(function() ctx.LP:RequestFriendship(plr) end)
-			result = ok2
-			resultErr = tostring(err2)
-			done = true
+	warn("[CHILLZ FRIEND] friend " .. plr.Name .. " (id=" .. plr.UserId .. ")")
+	-- Correct Roblox API: call RequestFriendship() ON the target player, no args.
+	-- This fires the in-game friend-request popup on their screen.
+	local sent = tryFriendMethod("FRIEND", "target:RequestFriendship()", function()
+		plr:RequestFriendship()
+	end)
+	-- Fallback forms in case the target method is blocked in this context.
+	if not sent then
+		sent = tryFriendMethod("FRIEND", "LP:RequestFriendship(target)", function()
+			ctx.LP:RequestFriendship(plr)
 		end)
-		local t = 0
-		while not done and t < 3 do task.wait(0.1); t = t + 0.1 end
-		warn("[CHILLZ FRIEND]   task.defer inner => " .. (result and "OK" or ("FAIL: " .. resultErr)))
-		if not result then error(resultErr) end
-	end) then
-		friendCache[plr.UserId] = nil
-		ctx.notify("Friend", "Request sent to " .. plr.DisplayName, 2)
-		return
 	end
-	if tryFriendMethod("coroutine.wrap RequestFriendship", function()
-		local co = coroutine.wrap(function() ctx.LP:RequestFriendship(plr) end)
-		co()
-	end) then
-		friendCache[plr.UserId] = nil
-		ctx.notify("Friend", "Request sent to " .. plr.DisplayName, 2)
-		return
+	if not sent then
+		sent = tryFriendMethod("FRIEND", "SetCore PromptSendFriendRequest", function()
+			game:GetService("StarterGui"):SetCore("PromptSendFriendRequest", plr)
+		end)
 	end
-	warn("[CHILLZ FRIEND] All methods failed")
-	ctx.notify("Friend", "Failed — check console", 3)
+	friendCache[plr.UserId] = nil
+	if sent then
+		ctx.notify("Friend", "Request sent to " .. plr.DisplayName, 2)
+	else
+		ctx.notify("Friend", "Failed — check console", 3)
+	end
 end
 
 local function unfriendPlayer(target)
@@ -1199,41 +1135,22 @@ local function unfriendPlayer(target)
 		ctx.notify("Unfriend", "Can't unfriend yourself", 2)
 		return
 	end
-	warn("[CHILLZ UNFRIEND] Trying to unfriend " .. plr.Name .. " (id=" .. plr.UserId .. ")")
-	if tryFriendMethod("direct RevokeFriendship", function()
-		ctx.LP:RevokeFriendship(plr)
-	end) then
-		friendCache[plr.UserId] = nil
-		ctx.notify("Unfriend", "Unfriended " .. plr.DisplayName, 2)
-		return
-	end
-	if tryFriendMethod("task.defer RevokeFriendship", function()
-		local done, result, resultErr = false, false, ""
-		task.defer(function()
-			local ok2, err2 = pcall(function() ctx.LP:RevokeFriendship(plr) end)
-			result = ok2
-			resultErr = tostring(err2)
-			done = true
+	warn("[CHILLZ UNFRIEND] unfriend " .. plr.Name .. " (id=" .. plr.UserId .. ")")
+	-- Correct Roblox API: call RevokeFriendship() ON the target player, no args.
+	local done = tryFriendMethod("UNFRIEND", "target:RevokeFriendship()", function()
+		plr:RevokeFriendship()
+	end)
+	if not done then
+		done = tryFriendMethod("UNFRIEND", "LP:RevokeFriendship(target)", function()
+			ctx.LP:RevokeFriendship(plr)
 		end)
-		local t = 0
-		while not done and t < 3 do task.wait(0.1); t = t + 0.1 end
-		warn("[CHILLZ UNFRIEND]   task.defer inner => " .. (result and "OK" or ("FAIL: " .. resultErr)))
-		if not result then error(resultErr) end
-	end) then
-		friendCache[plr.UserId] = nil
-		ctx.notify("Unfriend", "Unfriended " .. plr.DisplayName, 2)
-		return
 	end
-	if tryFriendMethod("coroutine.wrap RevokeFriendship", function()
-		local co = coroutine.wrap(function() ctx.LP:RevokeFriendship(plr) end)
-		co()
-	end) then
-		friendCache[plr.UserId] = nil
+	friendCache[plr.UserId] = nil
+	if done then
 		ctx.notify("Unfriend", "Unfriended " .. plr.DisplayName, 2)
-		return
+	else
+		ctx.notify("Unfriend", "Failed — check console", 3)
 	end
-	warn("[CHILLZ UNFRIEND] All methods failed")
-	ctx.notify("Unfriend", "Failed — check console", 3)
 end
 
 -- ======================== Hide / Unhide ========================
