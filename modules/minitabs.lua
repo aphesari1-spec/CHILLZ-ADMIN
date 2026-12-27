@@ -1,6 +1,6 @@
 -- Shared minimized-tab stack. Any panel that minimizes creates a tab here; all tabs live in one
--- ScreenGui, stacked vertically. The stack is draggable (drag any tab to move them all up/down or
--- aside, so they never have to sit over the main menu); a quick tap on a tab restores its panel.
+-- ScreenGui, stacked vertically under the main menu. The stack is draggable up/down (drag any tab
+-- to move them all vertically; the X stays locked); a quick tap on a tab restores its panel.
 -- Newly minimized tabs append to the bottom; restoring one slides the rest up to close the gap.
 local ctx = ...
 assert(type(ctx) == "table", "modules/minitabs.lua expected context table")
@@ -28,11 +28,42 @@ gui.DisplayOrder = 120
 gui.Parent = (gethui and gethui()) or game:GetService("CoreGui")
 
 local order = {} -- handles currently shown, top-to-bottom
--- Stack position as an offset from the top-right corner (anchor 1,0). Default sits just left of the
--- main menu navbar (which is ~32px wide on the right edge) so the tabs don't cover it.
-local stackX = -56
-local stackY = 70
+-- Stack position as an offset from the top-right corner (anchor 1,0). Default sits directly under
+-- the main menu navbar; dragging a tab moves the stack up/down only (its X stays locked).
+local stackX = -14
+local stackY = 120
 local activeDrag = nil
+local navRef = nil
+local userMoved = false -- once the user drags vertically, stop auto-placing under the menu
+
+-- Find the main menu navbar so the tab stack can sit directly under it.
+local function getNav()
+	if navRef and navRef.Parent then
+		return navRef
+	end
+	local host = (gethui and gethui()) or game:GetService("CoreGui")
+	local root = host:FindFirstChild("ModularUI_Gui")
+	if root then
+		navRef = root:FindFirstChild("NavBar", true)
+	end
+	return navRef
+end
+
+-- Default position: tab stack's right edge under the navbar's right edge, just below its bottom.
+local function applyDefault()
+	local vp = gui.AbsoluteSize
+	if vp.X < 1 then
+		return
+	end
+	local nav = getNav()
+	if nav and nav.AbsoluteSize.Y > 1 then
+		stackX = (nav.AbsolutePosition.X + nav.AbsoluteSize.X) - vp.X
+		stackY = nav.AbsolutePosition.Y + nav.AbsoluteSize.Y + 10
+	else
+		stackX = -14
+		stackY = math.floor(vp.Y * 0.5) + 120
+	end
+end
 
 local function clampStack()
 	local vp = gui.AbsoluteSize
@@ -123,6 +154,9 @@ function M.create(def)
 		handle.shown = true
 		order[#order + 1] = handle
 		btn.Visible = true
+		if not userMoved then
+			applyDefault()
+		end
 		clampStack()
 		btn.Position = UDim2.new(1, OFF_X, 0, stackY + (#order - 1) * (TAB_H + GAP))
 		reflow(true)
@@ -161,7 +195,7 @@ function M.create(def)
 	-- Press = begin a potential drag of the whole stack; a small press that doesn't move is a tap.
 	btn.InputBegan:Connect(function(inp)
 		if inp.UserInputType == Enum.UserInputType.MouseButton1 or inp.UserInputType == Enum.UserInputType.Touch then
-			activeDrag = { start = inp.Position, sx = stackX, sy = stackY, moved = false, handle = handle }
+			activeDrag = { start = inp.Position, sy = stackY, moved = false, handle = handle }
 		end
 	end)
 
@@ -177,7 +211,10 @@ UIS.InputChanged:Connect(function(inp)
 		if math.abs(d.X) > DRAG_THRESHOLD or math.abs(d.Y) > DRAG_THRESHOLD then
 			activeDrag.moved = true
 		end
-		stackX = activeDrag.sx + d.X
+		if math.abs(d.Y) > DRAG_THRESHOLD then
+			userMoved = true
+		end
+		-- Vertical-only: the stack stays locked to its X, it only moves up and down.
 		stackY = activeDrag.sy + d.Y
 		reflow(false)
 	end
