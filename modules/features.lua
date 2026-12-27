@@ -592,10 +592,16 @@ local function antivoidTick()
 
 	if not lastGroundCF then return end
 
-	-- Fixed height: catch once we have fallen AV_DROP studs below the last safe spot.
-	-- That is well above the void (a real void fall is far longer), so we never die
-	-- to it, but you still fall a little first and can step/jump off edges normally.
-	if root.Position.Y < (lastGroundCF.Position.Y - AV_DROP) then
+	-- Primary (fixed height): catch once we have fallen AV_DROP studs below the last
+	-- safe spot -- you fall a little first and can step/jump off edges normally.
+	local droppedBelowSafe = root.Position.Y < (lastGroundCF.Position.Y - AV_DROP)
+	-- Backstop (guarantee): the engine kills a character once it passes
+	-- FallenPartsDestroyHeight, so always catch 50 studs above that floor. This means
+	-- you can never actually die to the void even if the primary trigger is late.
+	local floorY = -1e9
+	pcall(function() floorY = workspace.FallenPartsDestroyHeight + 50 end)
+	local nearKillFloor = root.Position.Y < floorY
+	if droppedBelowSafe or nearKillFloor then
 		root.CFrame = lastGroundCF + Vector3.new(0, 3, 0)
 		pcall(function() root.AssemblyLinearVelocity = Vector3.zero end)
 		hum:ChangeState(Enum.HumanoidStateType.GettingUp)
