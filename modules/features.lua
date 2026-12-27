@@ -404,19 +404,18 @@ local function setFlyVertical(dir)
 	F.flyVertical = dir
 end
 
--- Infinite jump
-ctx.bind(UserInputService.JumpRequest, function()
+-- Infinite jump. The mobile jump button does NOT fire UserInputService.JumpRequest for
+-- the reanimate clone, so we also drive the jump off the controlled Humanoid's own Jump
+-- property (set by every platform's control) and re-bind that watcher whenever the
+-- character changes -- reanim swaps player.Character to the clone, which fires
+-- CharacterAdded too.
+local function doInfJump(src)
 	if not S.infjump then return end
 	local hum = getHumanoid()
 	local root = getRoot()
 	if hum then
 		hum:ChangeState(Enum.HumanoidStateType.Jumping)
 	end
-	-- Reanimate swaps control to a clone whose Humanoid does not reliably apply the
-	-- jump impulse from ChangeState, so push the controlled root up directly too. We
-	-- use the real takeoff speed, so a normal character's jump height is unchanged and
-	-- inf jump works while reanimated. getRoot() already points at the clone's root
-	-- when reanim is on, because reanim sets player.Character to the clone.
 	local power = 50
 	if root then
 		if hum then
@@ -432,17 +431,42 @@ ctx.bind(UserInputService.JumpRequest, function()
 		local vel = root.AssemblyLinearVelocity
 		root.AssemblyLinearVelocity = Vector3.new(vel.X, power, vel.Z)
 	end
-	-- DIAGNOSTIC (temporary): shows what the jump actually targets.
+	-- DIAGNOSTIC (temporary): which path fired and on what body.
 	pcall(function()
-		local charName = LP.Character and LP.Character.Name or "nil"
-		local anchored = root and root.Anchored
-		local after = root and root.AssemblyLinearVelocity.Y
-		local gov = hum and (hum.UseJumpPower and ("JumpPower=" .. tostring(hum.JumpPower))
-			or ("JumpHeight=" .. tostring(hum.JumpHeight))) or "no hum"
-		warn(("[CHILLZ JUMP] char=%s root=%s anchored=%s power=%s velY_after=%s %s reanim=%s")
-			:format(charName, root and root.Name or "nil", tostring(anchored),
-				tostring(power), tostring(after), gov, tostring(_G._nv_reanimRunning ~= nil)))
+		warn(("[CHILLZ JUMP] src=%s char=%s root=%s velY=%s reanim=%s")
+			:format(tostring(src), LP.Character and LP.Character.Name or "nil",
+				root and root.Name or "nil",
+				root and tostring(root.AssemblyLinearVelocity.Y) or "nil",
+				tostring(_G._nv_reanimRunning ~= nil)))
 	end)
+end
+
+-- Path 1: JumpRequest (works when not reanimated).
+ctx.bind(UserInputService.JumpRequest, function() doInfJump("JumpRequest") end)
+
+-- Path 2: PC spacebar, independent of which character is controlled.
+ctx.bind(UserInputService.InputBegan, function(input, gpe)
+	if gpe or not S.infjump then return end
+	if input.KeyCode == Enum.KeyCode.Space then doInfJump("Space") end
+end)
+
+-- Path 3: the controlled Humanoid's Jump property. Every platform's control sets this
+-- (PC space, mobile jump button), and it targets the reanim clone once player.Character
+-- is the clone. Re-bound on each new character (respawn and reanim swap).
+local jumpWatchConn
+local function bindJumpWatch(char)
+	if jumpWatchConn then jumpWatchConn:Disconnect(); jumpWatchConn = nil end
+	if not char then return end
+	local hum = char:FindFirstChildOfClass("Humanoid") or char:WaitForChild("Humanoid", 5)
+	if not hum then return end
+	jumpWatchConn = hum:GetPropertyChangedSignal("Jump"):Connect(function()
+		if hum.Jump then doInfJump("Jump") end
+	end)
+end
+bindJumpWatch(getChar())
+ctx.bind(LP.CharacterAdded, bindJumpWatch)
+ctx.onCleanup(function()
+	if jumpWatchConn then jumpWatchConn:Disconnect(); jumpWatchConn = nil end
 end)
 
 -- Click / tap teleport: gives the player a "Click TP" tool (works with touch: equip it, then tap).
