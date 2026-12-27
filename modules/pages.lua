@@ -177,8 +177,22 @@ local function playerRow(plr)
 			},
 			{
 				icon = "★",
-				label = "Friend",
-				run = function() ctx.features.friendPlayer(plr) end,
+				label = function()
+					local ok, friends = pcall(ctx.features.isFriendsWith, plr)
+					return (ok and friends) and "Unfriend" or "Friend"
+				end,
+				active = function()
+					local ok, friends = pcall(ctx.features.isFriendsWith, plr)
+					return ok and friends
+				end,
+				run = function()
+					local ok, friends = pcall(ctx.features.isFriendsWith, plr)
+					if ok and friends then
+						pcall(ctx.features.unfriendPlayer, plr)
+					else
+						pcall(ctx.features.friendPlayer, plr)
+					end
+				end,
 			},
 			{
 				icon = "⊘",

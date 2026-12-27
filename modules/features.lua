@@ -1071,6 +1071,18 @@ local function setHitboxes(v)
 end
 
 -- ======================== Friend / Unfriend ========================
+local friendCache = {}
+
+local function isFriendsWith(plr)
+	if not plr or plr == ctx.LP then return false end
+	local cached = friendCache[plr.UserId]
+	if cached ~= nil and (os.clock() - cached.at) < 10 then return cached.val end
+	local ok, result = pcall(function() return ctx.LP:IsFriendsWith(plr.UserId) end)
+	local val = ok and result == true
+	friendCache[plr.UserId] = { val = val, at = os.clock() }
+	return val
+end
+
 local function friendPlayer(target)
 	local plr = asPlayer(target)
 	if not plr then
@@ -1081,11 +1093,21 @@ local function friendPlayer(target)
 		ctx.notify("Friend", "Can't friend yourself", 2)
 		return
 	end
-	local ok, err = pcall(function() ctx.LP:RequestFriendship(plr) end)
-	if ok then
+	local done = false
+	local SG = game:GetService("StarterGui")
+	local ok1 = pcall(function() SG:SetCore("PromptSendFriendRequest", plr) end)
+	if ok1 then done = true end
+	if not done then
+		local ok2 = pcall(function()
+			task.spawn(function() ctx.LP:RequestFriendship(plr) end)
+		end)
+		if ok2 then done = true end
+	end
+	if done then
+		friendCache[plr.UserId] = nil
 		ctx.notify("Friend", "Request sent to " .. plr.DisplayName, 2)
 	else
-		ctx.notify("Friend", "Failed: " .. tostring(err), 2)
+		ctx.notify("Friend", "Failed to send request", 2)
 	end
 end
 
@@ -1099,11 +1121,21 @@ local function unfriendPlayer(target)
 		ctx.notify("Unfriend", "Can't unfriend yourself", 2)
 		return
 	end
-	local ok, err = pcall(function() ctx.LP:RevokeFriendship(plr) end)
-	if ok then
+	local done = false
+	local ok1 = pcall(function()
+		task.spawn(function() ctx.LP:RevokeFriendship(plr) end)
+	end)
+	if ok1 then done = true end
+	if not done then
+		local SG = game:GetService("StarterGui")
+		pcall(function() SG:SetCore("PromptUnfriendPlayer", plr) end)
+		done = true
+	end
+	if done then
+		friendCache[plr.UserId] = nil
 		ctx.notify("Unfriend", "Unfriended " .. plr.DisplayName, 2)
 	else
-		ctx.notify("Unfriend", "Failed: " .. tostring(err), 2)
+		ctx.notify("Unfriend", "Failed", 2)
 	end
 end
 
@@ -1462,6 +1494,7 @@ local Features = {
 	setHitboxes = setHitboxes,
 	hitboxesOn = function() return hitboxesOn end,
 	friendPlayer = friendPlayer,
+	isFriendsWith = isFriendsWith,
 	unfriendPlayer = unfriendPlayer,
 	hidePlayer = hidePlayer,
 	unhidePlayer = unhidePlayer,
