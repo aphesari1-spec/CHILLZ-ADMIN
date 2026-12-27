@@ -877,6 +877,8 @@ local function paintAction(entry)
 	})
 end
 
+local expandedCards = {}
+
 function builders.player_card(def, sub, order, idx)
 	local COLLAPSED_H = 54
 	local COLS = 3
@@ -887,9 +889,11 @@ function builders.player_card(def, sub, order, idx)
 	local GRID_H = rows * BTN_H + math.max(0, rows - 1) * BTN_GAP
 	local EXPANDED_H = COLLAPSED_H + 8 + GRID_H + 8
 
-	local holder, row = makeRow(COLLAPSED_H, order, idx)
+	local cardKey = def.userId
+	local wasExpanded = expandedCards[cardKey] or false
+	local holder, row = makeRow(wasExpanded and EXPANDED_H or COLLAPSED_H, order, idx)
 	row.ClipsDescendants = true
-	local expanded = false
+	local expanded = wasExpanded
 
 	local headerBtn = UI.new("TextButton", {
 		Size = UDim2.new(1, 0, 0, COLLAPSED_H),
@@ -936,12 +940,15 @@ function builders.player_card(def, sub, order, idx)
 		TextSize = 18,
 	})
 	UI.themed(chevron, { TextColor3 = "subtext" })
+	if wasExpanded then
+		chevron.Rotation = 90
+	end
 
 	local actionsFrame = UI.new("Frame", {
 		Position = UDim2.new(0, 10, 0, COLLAPSED_H + 4),
 		Size = UDim2.new(1, -20, 0, GRID_H),
 		BackgroundTransparency = 1,
-		Visible = false,
+		Visible = wasExpanded,
 		ZIndex = 3,
 		Parent = row,
 	})
@@ -1021,6 +1028,7 @@ function builders.player_card(def, sub, order, idx)
 
 	onTap(headerBtn, function()
 		expanded = not expanded
+		expandedCards[cardKey] = expanded or nil
 		actionsFrame.Visible = expanded
 		tween(holder, QUICK, { Size = UDim2.new(1, 0, 0, expanded and EXPANDED_H or COLLAPSED_H) })
 		tween(chevron, QUICK, { Rotation = expanded and 90 or 0 })
@@ -1283,7 +1291,7 @@ local function resolve(page)
 	return items or {}
 end
 
-local function clearList()
+local function clearList(preserveScroll)
 	table.clear(liveActions)
 	list.ScrollingEnabled = true
 	for _, child in ipairs(list:GetChildren()) do
@@ -1291,7 +1299,9 @@ local function clearList()
 			child:Destroy()
 		end
 	end
-	list.CanvasPosition = Vector2.new(0, 0)
+	if not preserveScroll then
+		list.CanvasPosition = Vector2.new(0, 0)
+	end
 end
 
 -- Row types a star can be pinned on (shown on the built-in Favorites page).
@@ -1326,8 +1336,9 @@ local function build(def, sub, order, idx, pageId)
 	return ok
 end
 
-function UI.refresh()
-	clearList()
+function UI.refresh(preserveScroll)
+	local savedScroll = preserveScroll and list.CanvasPosition or nil
+	clearList(preserveScroll)
 	local page = pageById[current]
 	local order = 0
 
@@ -1380,6 +1391,11 @@ function UI.refresh()
 		order += 1
 		n += 1
 		build(def, def.desc, order, n, page.id)
+	end
+	if savedScroll then
+		task.defer(function()
+			list.CanvasPosition = savedScroll
+		end)
 	end
 end
 
