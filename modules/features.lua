@@ -936,6 +936,133 @@ local function setChams(v)
 	end
 end
 
+-- Tracers: lines from bottom center of screen to each player
+local tracersOn = false
+local tracerLayer = nil
+
+local function visTracerLayer()
+	if tracerLayer and tracerLayer.Parent then return tracerLayer end
+	tracerLayer = Instance.new("ScreenGui")
+	tracerLayer.Name = "CHILLZ_Tracers"
+	tracerLayer.IgnoreGuiInset = true
+	tracerLayer.ResetOnSpawn = false
+	tracerLayer.DisplayOrder = 1
+	tracerLayer.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
+	tracerLayer.Parent = game:GetService("CoreGui")
+	return tracerLayer
+end
+
+local function drawTracers()
+	if not tracersOn then
+		if tracerLayer then tracerLayer:Destroy(); tracerLayer = nil end
+		return
+	end
+	local cam = workspace.CurrentCamera
+	local layer = visTracerLayer()
+	if not (cam and layer) then return end
+	local vp = cam.ViewportSize
+	local origin = Vector2.new(vp.X / 2, vp.Y - 6)
+	local used = {}
+	for p, entry in pairs(vis.entries) do
+		local char = p.Character
+		local root = visRoot(char)
+		if root then
+			local s2, onScreen = cam:WorldToViewportPoint(root.Position)
+			if onScreen and s2.Z > 0 then
+				local col = visColor(p)
+				local target = Vector2.new(s2.X, s2.Y)
+				local d = target - origin
+				local len = d.Magnitude
+				if len > 2 then
+					local line = entry.line
+					if not line or not line.Parent then
+						line = Instance.new("Frame")
+						line.Name = "Tracer"
+						line.AnchorPoint = Vector2.new(0.5, 0.5)
+						line.BorderSizePixel = 0
+						line.BackgroundTransparency = 0.3
+						line.Parent = layer
+						entry.line = line
+					end
+					local mid = origin + d / 2
+					line.Position = UDim2.fromOffset(mid.X, mid.Y)
+					line.Size = UDim2.fromOffset(len, 1.5)
+					line.Rotation = math.deg(math.atan2(d.Y, d.X))
+					line.BackgroundColor3 = col
+					line.Visible = true
+					used[p] = true
+				end
+			end
+		end
+	end
+	for p, entry in pairs(vis.entries) do
+		if not used[p] and entry.line then
+			entry.line.Visible = false
+		end
+	end
+end
+
+local tracerConn = nil
+local function setTracers(v)
+	tracersOn = v
+	if v then
+		if not tracerConn or not tracerConn.Connected then
+			tracerConn = RunService.Heartbeat:Connect(drawTracers)
+		end
+	else
+		if tracerConn and tracerConn.Connected then tracerConn:Disconnect() end
+		tracerConn = nil
+		if tracerLayer then tracerLayer:Destroy(); tracerLayer = nil end
+		for _, entry in pairs(vis.entries) do
+			if entry.line then entry.line:Destroy(); entry.line = nil end
+		end
+	end
+end
+
+-- Team colors option
+local useTeamColors = false
+local function setTeamColors(v)
+	useTeamColors = v
+	if vis.mode ~= "off" then visRefresh() end
+end
+
+-- Hitboxes: BoxHandleAdornment around each player
+local hitboxesOn = false
+local hitboxFolder = nil
+
+local function setHitboxes(v)
+	hitboxesOn = v
+	if v then
+		if not hitboxFolder then
+			hitboxFolder = Instance.new("Folder")
+			hitboxFolder.Name = "CHILLZ_Hitboxes"
+			hitboxFolder.Parent = game:GetService("CoreGui")
+		end
+		for _, p in ipairs(Players:GetPlayers()) do
+			if p ~= LP then
+				local char = p.Character
+				local root = visRoot(char)
+				if root then
+					local existing = hitboxFolder:FindFirstChild("hb_" .. p.Name)
+					if not existing then
+						local box = Instance.new("BoxHandleAdornment")
+						box.Name = "hb_" .. p.Name
+						box.Adornee = root
+						box.AlwaysOnTop = true
+						box.ZIndex = 1
+						box.Size = Vector3.new(4.5, 6.5, 3.2)
+						box.Transparency = 0.52
+						box.Color3 = visColor(p)
+						box.Parent = hitboxFolder
+					end
+				end
+			end
+		end
+	else
+		if hitboxFolder then hitboxFolder:Destroy(); hitboxFolder = nil end
+	end
+end
+
 -- ======================== Friend / Unfriend ========================
 local function friendPlayer(target)
 	local plr = asPlayer(target)
@@ -1188,6 +1315,12 @@ local Features = {
 	espOn = function() return vis.mode == "esp" end,
 	setChams = setChams,
 	chamsOn = function() return vis.mode == "chams" end,
+	setTracers = setTracers,
+	tracersOn = function() return tracersOn end,
+	setTeamColors = setTeamColors,
+	teamColorsOn = function() return useTeamColors end,
+	setHitboxes = setHitboxes,
+	hitboxesOn = function() return hitboxesOn end,
 	friendPlayer = friendPlayer,
 	unfriendPlayer = unfriendPlayer,
 	hidePlayer = hidePlayer,
