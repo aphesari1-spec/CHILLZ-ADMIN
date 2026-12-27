@@ -1083,235 +1083,6 @@ local function isFriendsWith(plr)
 	return val
 end
 
--- Run fn, raising the executor thread identity if the direct call is blocked
--- by Delta's "current thread cannot call this function" restriction.
--- Returns ok, detail. Undefined executor globals read as nil (safe in Luau).
-local function elevatedCall(fn)
-	local ok, err = pcall(fn)
-	if ok then return true, "direct" end
-	local setid = setthreadidentity or setidentity or set_thread_identity
-	local getid = getthreadidentity or getidentity or get_thread_identity
-	if type(setid) == "function" then
-		local old
-		if type(getid) == "function" then
-			local gok, g = pcall(getid)
-			if gok then old = g end
-		end
-		for _, lvl in ipairs({ 2, 3, 4, 6, 7, 8 }) do
-			if pcall(setid, lvl) then
-				local cok, cerr = pcall(fn)
-				if cok then
-					if old ~= nil then pcall(setid, old) end
-					return true, "identity " .. lvl
-				end
-				err = cerr
-			end
-		end
-		if old ~= nil then pcall(setid, old) end
-		return false, "blocked at all identities (" .. tostring(err) .. ")"
-	end
-	return false, "no setthreadidentity (" .. tostring(err) .. ")"
-end
-
--- Fire a GUI button programmatically using whatever signal tools the executor
--- exposes. getconnections replays Roblox's own handler; firesignal is fallback.
-local function fireButton(btn)
-	local getconns = getconnections or get_signal_cons
-	if not getconns and debug then getconns = debug.getconnections end
-	local signals = {}
-	pcall(function() signals[#signals + 1] = btn.Activated end)
-	pcall(function() signals[#signals + 1] = btn.MouseButton1Click end)
-	pcall(function() signals[#signals + 1] = btn.MouseButton1Down end)
-	if type(getconns) == "function" then
-		local firedAny = false
-		for _, sig in ipairs(signals) do
-			local ok, conns = pcall(getconns, sig)
-			if ok and type(conns) == "table" then
-				for _, c in ipairs(conns) do
-					pcall(function() c:Fire() end)
-					pcall(function() if c.Function then c.Function() end end)
-					firedAny = true
-				end
-			end
-		end
-		if firedAny then return true end
-	end
-	if type(firesignal) == "function" then
-		for _, sig in ipairs(signals) do
-			pcall(firesignal, sig)
-		end
-		return true
-	end
-	return false
-end
-
--- Walk up from inst to the nearest clickable GuiButton ancestor.
-local function clickableOf(inst)
-	local node = inst
-	for _ = 1, 8 do
-		if not node then break end
-		local isBtn = false
-		pcall(function() isBtn = node:IsA("GuiButton") end)
-		if isBtn then return node end
-		node = node.Parent
-	end
-	return nil
-end
-
--- Text of a Gui element, lowercased, or "".
-local function elemText(d)
-	local t = ""
-	pcall(function()
-		if d:IsA("TextLabel") or d:IsA("TextButton") then t = string.lower(tostring(d.Text)) end
-	end)
-	return t
-end
-
--- Climb to the enclosing ScreenGui/LayerCollector (the whole dialog), else up.
-local function screenOf(node)
-	local cur = node
-	for _ = 1, 14 do
-		if not cur then break end
-		local isLayer = false
-		pcall(function() isLayer = cur:IsA("LayerCollector") end)
-		if isLayer then return cur end
-		cur = cur.Parent
-	end
-	return nil
-end
-
--- Screen-space center of a GUI element, or nil.
-local function centerOf(btn)
-	local x, y
-	pcall(function()
-		local p, s = btn.AbsolutePosition, btn.AbsoluteSize
-		x = p.X + s.X / 2
-		y = p.Y + s.Y / 2
-	end)
-	return x, y
-end
-
--- Simulate a real tap/click at the element via VirtualInputManager. Modern
--- CoreGui buttons react to real input (InputBegan), not Activated, so replaying
--- signal connections does nothing — only synthetic input triggers them.
-local function tapElement(btn)
-	local x, y = centerOf(btn)
-	if not x then return end
-	local VIM = game:GetService("VirtualInputManager")
-	-- touch (mobile)
-	pcall(function()
-		VIM:SendTouchEvent(1, Enum.UserInputState.Begin.Value, x, y)
-		task.wait(0.03)
-		VIM:SendTouchEvent(1, Enum.UserInputState.End.Value, x, y)
-	end)
-	-- mouse (fallback / PC), only if the element is still present
-	local present = true
-	pcall(function() present = btn.Parent ~= nil and btn.Visible ~= false end)
-	if present then
-		pcall(function()
-			VIM:SendMouseMoveEvent(x, y, game)
-			VIM:SendMouseButtonEvent(x, y, 0, true, game, 0)
-			task.wait(0.03)
-			VIM:SendMouseButtonEvent(x, y, 0, false, game, 0)
-		end)
-	end
-end
-
--- Spawn a SetCore prompt, locate THAT dialog by a unique title phrase, then tap
--- the confirm button inside it (scoped, so we never hit the chat Send button or
--- our own panel). Retries until the dialog closes. Calls onFired()/onManual().
-local function autoConfirmPrompt(tag, titleWords, buttonTexts, onFired, onManual)
-	task.spawn(function()
-		local roots = {}
-		pcall(function() roots[#roots + 1] = game:GetService("CoreGui") end)
-		if gethui then pcall(function() roots[#roots + 1] = gethui() end) end
-		pcall(function() roots[#roots + 1] = ctx.LP:FindFirstChildOfClass("PlayerGui") end)
-		if #roots == 0 then
-			warn("[CHILLZ " .. tag .. "] auto-confirm: no GUI access")
-			if onManual then onManual() end
-			return
-		end
-		local function hasTitle(t)
-			for _, w in ipairs(titleWords) do
-				if string.find(t, w, 1, true) then return true end
-			end
-			return false
-		end
-		local function isWantedButton(t)
-			for _, w in ipairs(buttonTexts) do
-				if t == w then return true end
-			end
-			return false
-		end
-		local sawDialog, sawButton = false, false
-		local deadline = os.clock() + 6
-		while os.clock() < deadline do
-			for _, root in ipairs(roots) do
-				local ok, kids = pcall(function() return root:GetDescendants() end)
-				if ok and type(kids) == "table" then
-					-- 1) locate the dialog by its unique title phrase
-					local dialog
-					for _, d in ipairs(kids) do
-						if hasTitle(elemText(d)) then
-							dialog = screenOf(d) or (d.Parent and d.Parent.Parent) or d
-							break
-						end
-					end
-					-- 2) find + tap the confirm button within that dialog only
-					if dialog then
-						sawDialog = true
-						local btn
-						local dok, ddesc = pcall(function() return dialog:GetDescendants() end)
-						if dok and type(ddesc) == "table" then
-							for _, d in ipairs(ddesc) do
-								if isWantedButton(elemText(d)) then
-									btn = clickableOf(d)
-									if btn then break end
-								end
-							end
-						end
-						if btn then
-							sawButton = true
-							tapElement(btn)
-							fireButton(btn)
-							task.wait(0.2)
-							local gone = false
-							pcall(function() gone = (btn.Parent == nil) or (btn.Visible == false) end)
-							if gone then
-								warn("[CHILLZ " .. tag .. "] auto-confirm: confirmed (dialog closed)")
-								if onFired then onFired() end
-								return
-							end
-						end
-					end
-				end
-			end
-			task.wait(0.12)
-		end
-		local why = sawButton and "tapped button but dialog stayed open"
-			or (sawDialog and "dialog found but no confirm button" or "dialog not found")
-		warn("[CHILLZ " .. tag .. "] auto-confirm: " .. why)
-		if onManual then onManual() end
-	end)
-end
-
--- Call a Player social method bypassing Delta's namecall block: try namecall,
--- then a direct function reference (dodges __namecall hooks), each with
--- thread-identity elevation. Returns true if any form ran without error.
-local function callOnTarget(tag, plr, methodName)
-	local nc = function() plr[methodName](plr) end
-	local ok, how = elevatedCall(nc)
-	warn("[CHILLZ " .. tag .. "] " .. methodName .. " namecall => " .. (ok and ("OK (" .. how .. ")") or ("FAIL: " .. how)))
-	if ok then return true end
-	local dr = function()
-		local f = plr[methodName]
-		return f(plr)
-	end
-	local ok2, how2 = elevatedCall(dr)
-	warn("[CHILLZ " .. tag .. "] " .. methodName .. " directref => " .. (ok2 and ("OK (" .. how2 .. ")") or ("FAIL: " .. how2)))
-	return ok2
-end
-
 local function friendPlayer(target)
 	local plr = asPlayer(target)
 	if not plr then
@@ -1322,27 +1093,12 @@ local function friendPlayer(target)
 		ctx.notify("Friend", "Can't friend yourself", 2)
 		return
 	end
-	warn("[CHILLZ FRIEND] friend " .. plr.Name .. " (id=" .. plr.UserId .. ")")
 	friendCache[plr.UserId] = nil
-	-- 1) Try the direct method (namecall + direct-ref bypass, with elevation).
-	-- If it works, the request sends silently with no dialog.
-	if callOnTarget("FRIEND", plr, "RequestFriendship") then
-		ctx.notify("Friend", "Friend request sent to " .. plr.DisplayName, 2)
-		return
-	end
-	-- 2) If blocked, spawn the SetCore prompt and auto-fire its Send button.
-	local okP = pcall(function()
+	local ok = pcall(function()
 		game:GetService("StarterGui"):SetCore("PromptSendFriendRequest", plr)
 	end)
-	warn("[CHILLZ FRIEND] SetCore PromptSendFriendRequest => " .. (okP and "OK" or "FAIL"))
-	if okP then
-		autoConfirmPrompt("FRIEND",
-			{ "send friend request", "send friend", "add friend" },
-			{ "send" },
-			function() ctx.notify("Friend", "Friend request sent to " .. plr.DisplayName, 2) end,
-			function() ctx.notify("Friend", "Tap Send in the dialog for " .. plr.DisplayName, 3) end)
-	else
-		ctx.notify("Friend", "Failed — check console", 3)
+	if not ok then
+		ctx.notify("Friend", "Couldn't open friend prompt", 2)
 	end
 end
 
@@ -1356,26 +1112,12 @@ local function unfriendPlayer(target)
 		ctx.notify("Unfriend", "Can't unfriend yourself", 2)
 		return
 	end
-	warn("[CHILLZ UNFRIEND] unfriend " .. plr.Name .. " (id=" .. plr.UserId .. ")")
 	friendCache[plr.UserId] = nil
-	-- 1) Try the direct method (namecall + direct-ref bypass, with elevation).
-	if callOnTarget("UNFRIEND", plr, "RevokeFriendship") then
-		ctx.notify("Unfriend", "Unfriended " .. plr.DisplayName, 2)
-		return
-	end
-	-- 2) If blocked, spawn the SetCore prompt and auto-fire its Unfriend button.
-	local okP = pcall(function()
+	local ok = pcall(function()
 		game:GetService("StarterGui"):SetCore("PromptUnfriend", plr)
 	end)
-	warn("[CHILLZ UNFRIEND] SetCore PromptUnfriend => " .. (okP and "OK" or "FAIL"))
-	if okP then
-		autoConfirmPrompt("UNFRIEND",
-			{ "from your friends", "friends list", "unfriend person", "remove friend" },
-			{ "unfriend", "remove" },
-			function() ctx.notify("Unfriend", "Unfriended " .. plr.DisplayName, 2) end,
-			function() ctx.notify("Unfriend", "Tap Unfriend in the dialog for " .. plr.DisplayName, 3) end)
-	else
-		ctx.notify("Unfriend", "Can't unfriend here — Delta blocks it. Use Roblox app", 4)
+	if not ok then
+		ctx.notify("Unfriend", "Couldn't open unfriend prompt", 2)
 	end
 end
 
