@@ -1099,8 +1099,8 @@ UI.registerPage({
 
 -- Keep the player list live while it is on screen
 local function refreshPlayers()
-	if UI.currentPage() == "players" and not UI.isSearching() then
-		UI.refresh(true)
+	if UI.currentPage() == "players" and not UI.isSearching() and not UI.hasExpandedCards() then
+		UI.refresh()
 	end
 end
 ctx.bind(Players.PlayerAdded, refreshPlayers)

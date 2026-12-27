@@ -879,6 +879,10 @@ end
 
 local expandedCards = {}
 
+function UI.hasExpandedCards()
+	return next(expandedCards) ~= nil
+end
+
 function builders.player_card(def, sub, order, idx)
 	local COLLAPSED_H = 54
 	local COLS = 3
