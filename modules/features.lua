@@ -1113,6 +1113,82 @@ local function elevatedCall(fn)
 	return false, "no setthreadidentity (" .. tostring(err) .. ")"
 end
 
+-- Fire a GUI button programmatically using whatever signal tools the executor
+-- exposes. getconnections replays Roblox's own handler; firesignal is fallback.
+local function fireButton(btn)
+	local getconns = getconnections or get_signal_cons
+	if not getconns and debug then getconns = debug.getconnections end
+	local signals = {}
+	pcall(function() signals[#signals + 1] = btn.Activated end)
+	pcall(function() signals[#signals + 1] = btn.MouseButton1Click end)
+	pcall(function() signals[#signals + 1] = btn.MouseButton1Down end)
+	if type(getconns) == "function" then
+		local firedAny = false
+		for _, sig in ipairs(signals) do
+			local ok, conns = pcall(getconns, sig)
+			if ok and type(conns) == "table" then
+				for _, c in ipairs(conns) do
+					pcall(function() c:Fire() end)
+					pcall(function() if c.Function then c.Function() end end)
+					firedAny = true
+				end
+			end
+		end
+		if firedAny then return true end
+	end
+	if type(firesignal) == "function" then
+		for _, sig in ipairs(signals) do
+			pcall(firesignal, sig)
+		end
+		return true
+	end
+	return false
+end
+
+-- After a SetCore prompt appears in CoreGui, find its primary button by text
+-- and fire it, so the confirmation closes itself and the user never taps.
+-- Degrades to leaving the prompt open (one tap) if the button can't be fired.
+local function autoConfirmPrompt(tag, wantTexts)
+	task.spawn(function()
+		local roots = {}
+		pcall(function() roots[#roots + 1] = game:GetService("CoreGui") end)
+		if gethui then pcall(function() roots[#roots + 1] = gethui() end) end
+		if #roots == 0 then
+			warn("[CHILLZ " .. tag .. "] auto-confirm: no CoreGui access")
+			return
+		end
+		local seen = {}
+		local deadline = os.clock() + 2.5
+		while os.clock() < deadline do
+			for _, root in ipairs(roots) do
+				local ok, kids = pcall(function() return root:GetDescendants() end)
+				if ok and type(kids) == "table" then
+					for _, d in ipairs(kids) do
+						local isBtn = false
+						pcall(function() isBtn = d:IsA("TextButton") or d:IsA("ImageButton") end)
+						if isBtn then
+							local txt = ""
+							pcall(function() txt = string.lower(tostring(d.Text)) end)
+							if txt ~= "" then seen[txt] = true end
+							for _, want in ipairs(wantTexts) do
+								if txt == want then
+									local ok2 = fireButton(d)
+									warn("[CHILLZ " .. tag .. "] auto-confirm: fired '" .. txt .. "' => " .. (ok2 and "OK" or "no fire tool"))
+									return
+								end
+							end
+						end
+					end
+				end
+			end
+			task.wait(0.1)
+		end
+		local list = {}
+		for t in pairs(seen) do list[#list + 1] = t end
+		warn("[CHILLZ " .. tag .. "] auto-confirm: no match. Buttons seen: " .. table.concat(list, ", "))
+	end)
+end
+
 local function friendPlayer(target)
 	local plr = asPlayer(target)
 	if not plr then
@@ -1124,20 +1200,22 @@ local function friendPlayer(target)
 		return
 	end
 	warn("[CHILLZ FRIEND] friend " .. plr.Name .. " (id=" .. plr.UserId .. ")")
-	-- SetCore prompt is the method that works on Delta (bypasses the thread block).
+	-- Direct method is hard-blocked on Delta, so spawn the SetCore prompt and
+	-- auto-fire its Send button to skip the confirmation.
 	local sent = pcall(function()
 		game:GetService("StarterGui"):SetCore("PromptSendFriendRequest", plr)
 	end)
 	warn("[CHILLZ FRIEND] SetCore PromptSendFriendRequest => " .. (sent and "OK" or "FAIL"))
-	-- If SetCore is unavailable, fall back to the Player method with elevation.
-	if not sent then
+	if sent then
+		autoConfirmPrompt("FRIEND", { "send", "send request", "yes", "confirm" })
+	else
 		local ok, how = elevatedCall(function() plr:RequestFriendship() end)
 		warn("[CHILLZ FRIEND] elevated target:RequestFriendship() => " .. (ok and ("OK (" .. how .. ")") or ("FAIL: " .. how)))
 		sent = ok
 	end
 	friendCache[plr.UserId] = nil
 	if sent then
-		ctx.notify("Friend", "Request sent to " .. plr.DisplayName, 2)
+		ctx.notify("Friend", "Friend request sent to " .. plr.DisplayName, 2)
 	else
 		ctx.notify("Friend", "Failed — check console", 3)
 	end
@@ -1154,21 +1232,21 @@ local function unfriendPlayer(target)
 		return
 	end
 	warn("[CHILLZ UNFRIEND] unfriend " .. plr.Name .. " (id=" .. plr.UserId .. ")")
-	-- SetCore PromptUnfriend uses the same CoreGui path as PromptSendFriendRequest,
-	-- which Delta allows (the direct RevokeFriendship method is hard-blocked).
+	-- Spawn the SetCore prompt and auto-fire its confirm button.
 	local done = pcall(function()
 		game:GetService("StarterGui"):SetCore("PromptUnfriend", plr)
 	end)
 	warn("[CHILLZ UNFRIEND] SetCore PromptUnfriend => " .. (done and "OK" or "FAIL"))
-	-- Fallback: thread-identity elevation on RevokeFriendship.
-	if not done then
+	if done then
+		autoConfirmPrompt("UNFRIEND", { "unfriend", "remove", "remove friend", "yes", "confirm" })
+	else
 		local ok2, how2 = elevatedCall(function() plr:RevokeFriendship() end)
 		warn("[CHILLZ UNFRIEND] elevated target:RevokeFriendship() => " .. (ok2 and ("OK (" .. how2 .. ")") or ("FAIL: " .. how2)))
 		done = ok2
 	end
 	friendCache[plr.UserId] = nil
 	if done then
-		ctx.notify("Unfriend", "Unfriend prompt opened for " .. plr.DisplayName, 2)
+		ctx.notify("Unfriend", "Unfriended " .. plr.DisplayName, 2)
 	else
 		ctx.notify("Unfriend", "Can't unfriend here — Delta blocks it. Use Roblox app", 4)
 	end
