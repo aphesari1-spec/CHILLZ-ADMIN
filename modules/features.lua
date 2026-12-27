@@ -557,6 +557,17 @@ local carrierCache, carrierCacheT = nil, 0
 local AV_GROUND_CHECK = 12 -- studs below root that still count as standing on ground
 local AV_DROP = 50 -- teleport back once we fall this many studs below the last safe spot
 
+-- Diagnostics: prints to the executor console (warn = easy to spot). Turn off later.
+local AV_DEBUG = true
+local avLogCarrier, avLogT = "init", 0
+local avHookedHum = nil
+local avCarrierVia = nil
+local function avlog(...)
+	if AV_DEBUG then
+		warn("[CHILLZ AV]", ...)
+	end
+end
+
 local function avRaycastDown(from, dist, char)
 	local params = RaycastParams.new()
 	params.FilterType = Enum.RaycastFilterType.Exclude
@@ -593,12 +604,13 @@ end
 local function detectCarrier()
 	local char = getChar()
 	if not char then return nil end
+	avCarrierVia = nil
 	local function linkCarrier(d)
 		local p0, p1 = jointParts(d)
 		if not p0 or not p1 then return nil end
 		local o0, o1 = playerOfPart(p0), playerOfPart(p1)
-		if o0 == LP and o1 and o1 ~= LP then return o1 end
-		if o1 == LP and o0 and o0 ~= LP then return o0 end
+		if o0 == LP and o1 and o1 ~= LP then avCarrierVia = d.ClassName return o1 end
+		if o1 == LP and o0 and o0 ~= LP then avCarrierVia = d.ClassName return o0 end
 		return nil
 	end
 	for _, d in ipairs(char:GetDescendants()) do
@@ -688,12 +700,20 @@ end
 -- can't, because the void destroys the parts regardless of health).
 local function avEnterVoidImmune(hum)
 	avEnableGod(hum)
+	local firstTime = (avSavedFPDH == nil)
 	if avSavedFPDH == nil then
 		local ok, cur = pcall(function() return workspace.FallenPartsDestroyHeight end)
 		if ok then avSavedFPDH = cur end
 	end
+	local wok = false
 	if avSavedFPDH ~= nil then
-		pcall(function() workspace.FallenPartsDestroyHeight = -1e6 end)
+		wok = pcall(function() workspace.FallenPartsDestroyHeight = -1e6 end)
+	end
+	if firstTime then
+		local rb = "?"
+		pcall(function() rb = tostring(workspace.FallenPartsDestroyHeight) end)
+		avlog(("ENTER immune: FPDH_orig=%s write_ok=%s readback=%s deadOff=%s")
+			:format(tostring(avSavedFPDH), tostring(wok), rb, tostring(avDisabledDead)))
 	end
 end
 
@@ -704,6 +724,7 @@ local function avExitVoidImmune(hum)
 		local v = avSavedFPDH
 		pcall(function() workspace.FallenPartsDestroyHeight = v end)
 		avSavedFPDH = nil
+		avlog("EXIT immune: restored FPDH=" .. tostring(v))
 	end
 	avDisableGod(hum)
 end
@@ -734,6 +755,41 @@ local function antivoidTick()
 		local ch = carrier.Character:FindFirstChildOfClass("Humanoid")
 		carrierAlive = ch ~= nil and ch.Health > 0
 	end
+
+	-- DIAGNOSTICS -------------------------------------------------------------
+	-- Hook death once per character so we can see the exact state when we die.
+	if avHookedHum ~= hum then
+		avHookedHum = hum
+		pcall(function()
+			hum.Died:Connect(function()
+				local y, fp = "?", "?"
+				local r = getRoot()
+				if r then pcall(function() y = string.format("%.0f", r.Position.Y) end) end
+				pcall(function() fp = tostring(workspace.FallenPartsDestroyHeight) end)
+				avlog(("DIED y=%s carrier=%s was=%s FPDH=%s saved=%s deadOff=%s")
+					:format(y, tostring(carrierCache and carrierCache.Name),
+						tostring(avWasCarried), fp, tostring(avSavedFPDH),
+						tostring(avDisabledDead)))
+			end)
+		end)
+	end
+	-- Log when the carrier changes (found / lost, and via which joint).
+	local cname = carrier and carrier.Name or "nil"
+	if cname ~= avLogCarrier then
+		avLogCarrier = cname
+		avlog(("carrier=%s via=%s alive=%s"):format(cname, tostring(avCarrierVia), tostring(carrierAlive)))
+	end
+	-- While falling, stream position + state so we can see what happens on the way down.
+	local belowSafe = lastGroundCF and root.Position.Y < (lastGroundCF.Position.Y - 5)
+	if (falling or belowSafe) and (os.clock() - avLogT) > 0.4 then
+		avLogT = os.clock()
+		avlog(("fall y=%.0f safe=%s carrier=%s alive=%s FPDH=%s saved=%s state=%s")
+			:format(root.Position.Y,
+				lastGroundCF and string.format("%.0f", lastGroundCF.Position.Y) or "nil",
+				cname, tostring(carrierAlive), tostring(floorY),
+				tostring(avSavedFPDH), tostring(st)))
+	end
+	-- -------------------------------------------------------------------------
 
 	if carrierAlive then
 		-- Disable the void while carried: turn off the part-destroy floor + no-kill
