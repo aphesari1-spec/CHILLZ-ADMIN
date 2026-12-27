@@ -1077,16 +1077,11 @@ local function friendPlayer(target)
 		ctx.notify("Friend", "Player not found: " .. tostring(target), 2)
 		return
 	end
-	local ok, err = pcall(function()
-		local req = request or http_request or (syn and syn.request)
-		if not req then error("no request function") end
-		local res = req({
-			Url = "https://friends.roblox.com/v1/users/" .. tostring(plr.UserId) .. "/request-friendship",
-			Method = "POST",
-			Headers = { ["Content-Type"] = "application/json" },
-			Body = "{}",
-		})
-	end)
+	if plr == ctx.LP then
+		ctx.notify("Friend", "Can't friend yourself", 2)
+		return
+	end
+	local ok, err = pcall(function() ctx.LP:RequestFriendship(plr) end)
 	if ok then
 		ctx.notify("Friend", "Request sent to " .. plr.DisplayName, 2)
 	else
@@ -1100,16 +1095,11 @@ local function unfriendPlayer(target)
 		ctx.notify("Unfriend", "Player not found: " .. tostring(target), 2)
 		return
 	end
-	local ok, err = pcall(function()
-		local req = request or http_request or (syn and syn.request)
-		if not req then error("no request function") end
-		req({
-			Url = "https://friends.roblox.com/v1/users/" .. tostring(plr.UserId) .. "/unfriend",
-			Method = "POST",
-			Headers = { ["Content-Type"] = "application/json" },
-			Body = "{}",
-		})
-	end)
+	if plr == ctx.LP then
+		ctx.notify("Unfriend", "Can't unfriend yourself", 2)
+		return
+	end
+	local ok, err = pcall(function() ctx.LP:RevokeFriendship(plr) end)
 	if ok then
 		ctx.notify("Unfriend", "Unfriended " .. plr.DisplayName, 2)
 	else
