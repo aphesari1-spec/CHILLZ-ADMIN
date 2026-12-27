@@ -550,6 +550,8 @@ end
 -- ======================== Antivoid ========================
 local antivoidOn = false
 local lastGroundCF = nil
+local avWasCarried = false
+local carrierCache, carrierCacheT = nil, 0
 local AV_GROUND_CHECK = 12 -- studs below root that still count as standing on ground
 local AV_DROP = 50 -- teleport back once we fall this many studs below the last safe spot
 
@@ -561,6 +563,65 @@ local function avRaycastDown(from, dist, char)
 	return workspace:Raycast(from, Vector3.new(0, -dist, 0), params)
 end
 
+-- The player that owns the character a part belongs to, or nil.
+local function playerOfPart(part)
+	local m = part and part:FindFirstAncestorWhichIsA("Model")
+	while m do
+		local pl = Players:GetPlayerFromCharacter(m)
+		if pl then return pl end
+		m = m:FindFirstAncestorWhichIsA("Model")
+	end
+	return nil
+end
+
+-- The two parts a joint/constraint links, or nil.
+local function jointParts(d)
+	if d:IsA("Weld") or d:IsA("Motor6D") or d:IsA("WeldConstraint") then
+		return d.Part0, d.Part1
+	elseif d:IsA("AlignPosition") or d:IsA("AlignOrientation") then
+		local a0 = d.Attachment0 and d.Attachment0.Parent
+		local a1 = d.Attachment1 and d.Attachment1.Parent
+		return a0, a1
+	end
+	return nil, nil
+end
+
+-- If another player is carrying us (a joint links our character to theirs),
+-- return that player; else nil.
+local function detectCarrier()
+	local char = getChar()
+	if not char then return nil end
+	local function linkCarrier(d)
+		local p0, p1 = jointParts(d)
+		if not p0 or not p1 then return nil end
+		local o0, o1 = playerOfPart(p0), playerOfPart(p1)
+		if o0 == LP and o1 and o1 ~= LP then return o1 end
+		if o1 == LP and o0 and o0 ~= LP then return o0 end
+		return nil
+	end
+	for _, d in ipairs(char:GetDescendants()) do
+		local c = linkCarrier(d)
+		if c then return c end
+	end
+	for _, pl in ipairs(Players:GetPlayers()) do
+		if pl ~= LP and pl.Character then
+			for _, d in ipairs(pl.Character:GetDescendants()) do
+				local c = linkCarrier(d)
+				if c then return c end
+			end
+		end
+	end
+	return nil
+end
+
+-- Cached so the cross-player scan runs at most ~5x/second.
+local function getCarrier()
+	if os.clock() - carrierCacheT < 0.2 then return carrierCache end
+	carrierCacheT = os.clock()
+	carrierCache = detectCarrier()
+	return carrierCache
+end
+
 local function setAntivoid(v)
 	antivoidOn = v
 	if v then
@@ -568,7 +629,14 @@ local function setAntivoid(v)
 		if root then lastGroundCF = root.CFrame end
 	else
 		lastGroundCF = nil
+		avWasCarried = false
 	end
+end
+
+local function teleportToSafe(root, hum)
+	root.CFrame = lastGroundCF + Vector3.new(0, 3, 0)
+	pcall(function() root.AssemblyLinearVelocity = Vector3.zero end)
+	hum:ChangeState(Enum.HumanoidStateType.GettingUp)
 end
 
 local function antivoidTick()
@@ -587,24 +655,43 @@ local function antivoidTick()
 		or vy < -2
 	if grounded and not falling then
 		lastGroundCF = root.CFrame
+		avWasCarried = false
 		return
 	end
 
 	if not lastGroundCF then return end
 
-	-- Primary (fixed height): catch once we have fallen AV_DROP studs below the last
-	-- safe spot -- you fall a little first and can step/jump off edges normally.
-	local droppedBelowSafe = root.Position.Y < (lastGroundCF.Position.Y - AV_DROP)
-	-- Backstop (guarantee): the engine kills a character once it passes
-	-- FallenPartsDestroyHeight, so always catch 50 studs above that floor. This means
-	-- you can never actually die to the void even if the primary trigger is late.
+	-- The engine kills a character once it passes FallenPartsDestroyHeight, so this
+	-- is the absolute floor we must never cross.
 	local floorY = -1e9
 	pcall(function() floorY = workspace.FallenPartsDestroyHeight + 50 end)
+
+	-- Being carried by a living player (e.g. Mic Up pickup): do NOT teleport, so we
+	-- stay with them even if they jump off. Only catch at the kill floor so we can't
+	-- actually die while carried.
+	local carrier = getCarrier()
+	local carrierAlive = false
+	if carrier and carrier.Character then
+		local ch = carrier.Character:FindFirstChildOfClass("Humanoid")
+		carrierAlive = ch ~= nil and ch.Health > 0
+	end
+	if carrierAlive then
+		avWasCarried = true
+		if root.Position.Y < floorY then
+			teleportToSafe(root, hum)
+			avWasCarried = false
+		end
+		return
+	end
+
+	-- Not carried. If the carrier just died/let go while we were being carried, catch
+	-- us now ("when the other person dies it teleports me back").
+	local droppedBelowSafe = root.Position.Y < (lastGroundCF.Position.Y - AV_DROP)
 	local nearKillFloor = root.Position.Y < floorY
-	if droppedBelowSafe or nearKillFloor then
-		root.CFrame = lastGroundCF + Vector3.new(0, 3, 0)
-		pcall(function() root.AssemblyLinearVelocity = Vector3.zero end)
-		hum:ChangeState(Enum.HumanoidStateType.GettingUp)
+	local carryEnded = avWasCarried and root.Position.Y < (lastGroundCF.Position.Y - 5)
+	if droppedBelowSafe or nearKillFloor or carryEnded then
+		avWasCarried = false
+		teleportToSafe(root, hum)
 	end
 end
 
