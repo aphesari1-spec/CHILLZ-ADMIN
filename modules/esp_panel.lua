@@ -1,9 +1,10 @@
 -- ESP / Charms settings panel, opened from the Commands tab.
 -- Dark rounded panel: two tinted feature cards (ESP teal, Charms purple) with switches and a live
 -- On/Off line, a settings card (Hitboxes / Team colors / Tracers) and an expandable Hide-teams list.
--- Mobile: compact sizes + a UIScale that shrinks the panel to fit any viewport. Draggable by the
--- header. Minimizing slides it off and leaves a tab in the shared side-tab stack (ctx.miniTabs);
--- tapping the tab restores it. All toggles are wired through ctx.features; this file only draws UI.
+-- Mobile: compact sizes + a UIScale that targets a small fraction of the viewport (so it never
+-- dominates a phone screen). Draggable by the header. Minimizing slides it off and leaves a tab in
+-- the shared side-tab stack (ctx.miniTabs); tapping the tab restores it. All toggles go through
+-- ctx.features; this file only draws UI.
 local ctx = ...
 assert(type(ctx) == "table", "modules/esp_panel.lua expected context table")
 
@@ -27,7 +28,7 @@ local CH_T2 = Color3.fromRGB(23, 18, 40)
 local CH_ACC = Color3.fromRGB(168, 98, 255)
 local GREEN = Color3.fromRGB(70, 150, 95)
 
-local PANEL_W = 420
+local PANEL_W = 300
 local F_BOLD = Font.new("rbxasset://fonts/families/Montserrat.json", Enum.FontWeight.Bold)
 local F_SEMI = Font.new("rbxasset://fonts/families/Montserrat.json", Enum.FontWeight.SemiBold)
 local F_MED = Font.new("rbxasset://fonts/families/Montserrat.json", Enum.FontWeight.Medium)
@@ -80,7 +81,7 @@ local function makeSwitch(parent, accentOn, onToggle)
 	local track = Instance.new("TextButton")
 	track.AnchorPoint = Vector2.new(1, 0.5)
 	track.Position = UDim2.new(1, 0, 0.5, 0)
-	track.Size = UDim2.fromOffset(44, 24)
+	track.Size = UDim2.fromOffset(40, 22)
 	track.BackgroundColor3 = SW_OFF
 	track.AutoButtonColor = false
 	track.Text = ""
@@ -90,7 +91,7 @@ local function makeSwitch(parent, accentOn, onToggle)
 	local knob = Instance.new("Frame")
 	knob.AnchorPoint = Vector2.new(0, 0.5)
 	knob.Position = UDim2.new(0, 3, 0.5, 0)
-	knob.Size = UDim2.fromOffset(18, 18)
+	knob.Size = UDim2.fromOffset(16, 16)
 	knob.BackgroundColor3 = Color3.new(1, 1, 1)
 	knob.BorderSizePixel = 0
 	knob.Parent = track
@@ -100,7 +101,7 @@ local function makeSwitch(parent, accentOn, onToggle)
 	local function Set(v, silent)
 		on = v and true or false
 		TweenService:Create(knob, TweenInfo.new(0.16, Enum.EasingStyle.Quart), {
-			Position = on and UDim2.new(1, -21, 0.5, 0) or UDim2.new(0, 3, 0.5, 0),
+			Position = on and UDim2.new(1, -19, 0.5, 0) or UDim2.new(0, 3, 0.5, 0),
 		}):Play()
 		TweenService:Create(track, TweenInfo.new(0.16), {
 			BackgroundColor3 = on and accentOn or SW_OFF,
@@ -118,71 +119,71 @@ end
 -- Drawn feature icon (no image assets): ESP = rounded-square bracket + dot, Charms = ring + dot.
 local function drawIcon(parent, kind, accent)
 	local holder = Instance.new("Frame")
-	holder.Position = UDim2.fromOffset(16, 16)
-	holder.Size = UDim2.fromOffset(26, 26)
+	holder.Position = UDim2.fromOffset(12, 12)
+	holder.Size = UDim2.fromOffset(22, 22)
 	holder.BackgroundTransparency = 1
 	holder.Parent = parent
 	local shell = Instance.new("Frame")
 	shell.AnchorPoint = Vector2.new(0.5, 0.5)
 	shell.Position = UDim2.fromScale(0.5, 0.5)
-	shell.Size = UDim2.fromOffset(22, 22)
+	shell.Size = UDim2.fromOffset(18, 18)
 	shell.BackgroundTransparency = 1
 	shell.Parent = holder
 	local sc = Instance.new("UICorner")
-	sc.CornerRadius = kind == "esp" and UDim.new(0, 7) or UDim.new(1, 0)
+	sc.CornerRadius = kind == "esp" and UDim.new(0, 6) or UDim.new(1, 0)
 	sc.Parent = shell
 	local st = Instance.new("UIStroke")
 	st.Color = accent
-	st.Thickness = 2.4
+	st.Thickness = 2
 	st.Parent = shell
 	local dot = Instance.new("Frame")
 	dot.AnchorPoint = Vector2.new(0.5, 0.5)
 	dot.Position = UDim2.fromScale(0.5, 0.5)
-	dot.Size = UDim2.fromOffset(7, 7)
+	dot.Size = UDim2.fromOffset(6, 6)
 	dot.BackgroundColor3 = accent
 	dot.BorderSizePixel = 0
 	dot.Parent = holder
 	pill(dot)
 end
 
--- Big feature tile. Returns { set=(v,silent), sync=(v), get=() } so mutual-exclusion and open() drive it.
+-- Feature tile. Returns { set=(v,silent), sync=(v), get=() } so mutual-exclusion and open() drive it.
 local function makeFeatureCard(parent, order, name, t1, t2, accent, kind, onToggle)
 	local cardBtn = Instance.new("TextButton")
 	cardBtn.Name = name
-	cardBtn.Size = UDim2.new(0.5, -6, 1, 0)
+	cardBtn.Size = UDim2.new(0.5, -5, 1, 0)
 	cardBtn.LayoutOrder = order
 	cardBtn.BackgroundColor3 = t1
 	cardBtn.AutoButtonColor = false
 	cardBtn.Text = ""
 	cardBtn.BorderSizePixel = 0
 	cardBtn.Parent = parent
-	corner(cardBtn, 18)
+	corner(cardBtn, 14)
 	gradient(cardBtn, t1, t2, 90)
 	local st = Instance.new("UIStroke")
 	st.Color = accent
 	st.Transparency = 0.55
-	st.Thickness = 1.2
+	st.Thickness = 1
 	st.Parent = cardBtn
 
 	drawIcon(cardBtn, kind, accent)
 
 	local title = Instance.new("TextLabel")
-	title.Position = UDim2.new(0, 16, 0, 64)
-	title.Size = UDim2.new(1, -32, 0, 24)
+	title.Position = UDim2.new(0, 14, 0, 50)
+	title.Size = UDim2.new(1, -28, 0, 22)
 	title.BackgroundTransparency = 1
 	title.FontFace = F_BOLD
-	title.TextSize = 18
+	title.TextSize = 16
 	title.TextColor3 = WHITE
 	title.TextXAlignment = Enum.TextXAlignment.Left
 	title.Text = name
 	title.Parent = cardBtn
 
 	local status = Instance.new("TextLabel")
-	status.Position = UDim2.new(0, 16, 0, 88)
-	status.Size = UDim2.new(1, -32, 0, 16)
+	status.Position = UDim2.new(0, 14, 0, 72)
+	status.Size = UDim2.new(1, -28, 0, 14)
 	status.BackgroundTransparency = 1
 	status.FontFace = F_MED
-	status.TextSize = 13
+	status.TextSize = 12
 	status.TextColor3 = GRAY
 	status.TextXAlignment = Enum.TextXAlignment.Left
 	status.Text = "Off"
@@ -195,7 +196,7 @@ local function makeFeatureCard(parent, order, name, t1, t2, accent, kind, onTogg
 		end
 	end)
 	track.AnchorPoint = Vector2.new(1, 0)
-	track.Position = UDim2.new(1, -14, 0, 16)
+	track.Position = UDim2.new(1, -12, 0, 12)
 
 	-- tapping the card body (not the switch) also toggles, for a bigger touch target
 	cardBtn.MouseButton1Click:Connect(function()
@@ -221,7 +222,7 @@ end
 local function makeSettingRow(parent, order, name, subtitle, onToggle)
 	local row = Instance.new("TextButton")
 	row.Name = name
-	row.Size = UDim2.new(1, 0, 0, subtitle and 54 or 46)
+	row.Size = UDim2.new(1, 0, 0, subtitle and 48 or 40)
 	row.LayoutOrder = order
 	row.BackgroundTransparency = 1
 	row.AutoButtonColor = false
@@ -229,11 +230,11 @@ local function makeSettingRow(parent, order, name, subtitle, onToggle)
 	row.Parent = parent
 
 	local label = Instance.new("TextLabel")
-	label.Position = UDim2.new(0, 0, 0, subtitle and 9 or 0)
-	label.Size = UDim2.new(1, -60, 0, subtitle and 20 or 46)
+	label.Position = UDim2.new(0, 0, 0, subtitle and 8 or 0)
+	label.Size = UDim2.new(1, -54, 0, subtitle and 18 or 40)
 	label.BackgroundTransparency = 1
 	label.FontFace = F_SEMI
-	label.TextSize = 16
+	label.TextSize = 14
 	label.TextColor3 = WHITE
 	label.TextXAlignment = Enum.TextXAlignment.Left
 	label.TextYAlignment = subtitle and Enum.TextYAlignment.Bottom or Enum.TextYAlignment.Center
@@ -242,11 +243,11 @@ local function makeSettingRow(parent, order, name, subtitle, onToggle)
 
 	if subtitle then
 		local sub = Instance.new("TextLabel")
-		sub.Position = UDim2.new(0, 0, 0, 31)
-		sub.Size = UDim2.new(1, -60, 0, 14)
+		sub.Position = UDim2.new(0, 0, 0, 27)
+		sub.Size = UDim2.new(1, -54, 0, 13)
 		sub.BackgroundTransparency = 1
 		sub.FontFace = F_MED
-		sub.TextSize = 12
+		sub.TextSize = 11
 		sub.TextColor3 = GRAY
 		sub.TextXAlignment = Enum.TextXAlignment.Left
 		sub.Text = subtitle
@@ -270,7 +271,7 @@ local function divider(parent, order)
 	return d
 end
 
--- Scale the whole panel so it always fits the current viewport (phone portrait/landscape).
+-- Scale the panel to a small fraction of the viewport, so it stays compact on phones.
 local function fit()
 	if not panel or not scale then
 		return
@@ -289,14 +290,15 @@ local function fit()
 		return
 	end
 	local vp = cam.ViewportSize
-	local target = math.min(vp.X * 0.9 / natW, vp.Y * 0.9 / natH, 1)
-	target = math.clamp(target, 0.3, 1)
+	-- target ~44% of width and ~68% of height, whichever is smaller; never upscale past natural
+	local target = math.min(vp.X * 0.44 / natW, vp.Y * 0.68 / natH, 1)
+	target = math.clamp(target, 0.2, 1)
 	if math.abs(target - scale.Scale) > 0.001 then
 		scale.Scale = target
 	end
 end
 
--- Drag the panel by a handle. Updates shownPos so restore/open keep the moved position.
+-- Drag the panel by a handle. Updates shownPos so restore keeps the moved position.
 local function makeDraggable(handle)
 	handle.Active = true
 	local dragging, startInput, startPos
@@ -340,11 +342,11 @@ local function buildPanel()
 	panel.BorderSizePixel = 0
 	panel.Visible = false
 	panel.Parent = scr
-	corner(panel, 24)
+	corner(panel, 20)
 	gradient(panel, PANEL_TOP, PANEL_BOT, 125)
 	local edge = Instance.new("UIStroke")
 	edge.Color = EDGE
-	edge.Thickness = 1.1
+	edge.Thickness = 1
 	edge.Transparency = 0.3
 	edge.Parent = panel
 	scale = Instance.new("UIScale")
@@ -357,17 +359,17 @@ local function buildPanel()
 	-- Header (drag handle)
 	local header = Instance.new("Frame")
 	header.Name = "Header"
-	header.Size = UDim2.new(1, 0, 0, 54)
+	header.Size = UDim2.new(1, 0, 0, 44)
 	header.LayoutOrder = 1
 	header.BackgroundTransparency = 1
 	header.Parent = panel
 
 	local hTitle = Instance.new("TextLabel")
-	hTitle.Position = UDim2.fromOffset(20, 0)
-	hTitle.Size = UDim2.new(1, -108, 1, 0)
+	hTitle.Position = UDim2.fromOffset(16, 0)
+	hTitle.Size = UDim2.new(1, -88, 1, 0)
 	hTitle.BackgroundTransparency = 1
 	hTitle.FontFace = F_BOLD
-	hTitle.TextSize = 20
+	hTitle.TextSize = 17
 	hTitle.TextColor3 = WHITE
 	hTitle.TextXAlignment = Enum.TextXAlignment.Left
 	hTitle.Text = "ESP / Charms"
@@ -375,25 +377,25 @@ local function buildPanel()
 
 	local minBtn = Instance.new("TextButton")
 	minBtn.AnchorPoint = Vector2.new(1, 0.5)
-	minBtn.Position = UDim2.new(1, -58, 0.5, 0)
-	minBtn.Size = UDim2.fromOffset(32, 32)
+	minBtn.Position = UDim2.new(1, -48, 0.5, 0)
+	minBtn.Size = UDim2.fromOffset(28, 28)
 	minBtn.BackgroundTransparency = 1
 	minBtn.AutoButtonColor = false
 	minBtn.FontFace = F_BOLD
-	minBtn.TextSize = 24
+	minBtn.TextSize = 20
 	minBtn.TextColor3 = GRAY
 	minBtn.Text = "⌄"
 	minBtn.Parent = header
 
 	local closeBtn = Instance.new("TextButton")
 	closeBtn.AnchorPoint = Vector2.new(1, 0.5)
-	closeBtn.Position = UDim2.new(1, -18, 0.5, 0)
-	closeBtn.Size = UDim2.fromOffset(30, 30)
+	closeBtn.Position = UDim2.new(1, -14, 0.5, 0)
+	closeBtn.Size = UDim2.fromOffset(26, 26)
 	closeBtn.BackgroundColor3 = Color3.new(1, 1, 1)
 	closeBtn.BorderSizePixel = 0
 	closeBtn.AutoButtonColor = false
 	closeBtn.FontFace = F_BOLD
-	closeBtn.TextSize = 18
+	closeBtn.TextSize = 16
 	closeBtn.TextColor3 = Color3.fromRGB(16, 16, 20)
 	closeBtn.Text = "×"
 	closeBtn.Parent = header
@@ -408,26 +410,26 @@ local function buildPanel()
 	body.BackgroundTransparency = 1
 	body.Parent = panel
 	local bodyPad = Instance.new("UIPadding")
-	bodyPad.PaddingLeft = UDim.new(0, 16)
-	bodyPad.PaddingRight = UDim.new(0, 16)
-	bodyPad.PaddingBottom = UDim.new(0, 16)
+	bodyPad.PaddingLeft = UDim.new(0, 12)
+	bodyPad.PaddingRight = UDim.new(0, 12)
+	bodyPad.PaddingBottom = UDim.new(0, 12)
 	bodyPad.Parent = body
 	local bodyList = Instance.new("UIListLayout")
 	bodyList.FillDirection = Enum.FillDirection.Vertical
-	bodyList.Padding = UDim.new(0, 12)
+	bodyList.Padding = UDim.new(0, 10)
 	bodyList.SortOrder = Enum.SortOrder.LayoutOrder
 	bodyList.Parent = body
 
 	-- Feature tiles
 	local tiles = Instance.new("Frame")
 	tiles.Name = "Tiles"
-	tiles.Size = UDim2.new(1, 0, 0, 116)
+	tiles.Size = UDim2.new(1, 0, 0, 96)
 	tiles.LayoutOrder = 1
 	tiles.BackgroundTransparency = 1
 	tiles.Parent = body
 	local tilesList = Instance.new("UIListLayout")
 	tilesList.FillDirection = Enum.FillDirection.Horizontal
-	tilesList.Padding = UDim.new(0, 12)
+	tilesList.Padding = UDim.new(0, 10)
 	tilesList.SortOrder = Enum.SortOrder.LayoutOrder
 	tilesList.Parent = tiles
 
@@ -457,12 +459,12 @@ local function buildPanel()
 	settings.BackgroundColor3 = CARD_BG
 	settings.BorderSizePixel = 0
 	settings.Parent = body
-	corner(settings, 18)
+	corner(settings, 14)
 	local sPad = Instance.new("UIPadding")
-	sPad.PaddingLeft = UDim.new(0, 18)
-	sPad.PaddingRight = UDim.new(0, 18)
-	sPad.PaddingTop = UDim.new(0, 4)
-	sPad.PaddingBottom = UDim.new(0, 4)
+	sPad.PaddingLeft = UDim.new(0, 14)
+	sPad.PaddingRight = UDim.new(0, 14)
+	sPad.PaddingTop = UDim.new(0, 2)
+	sPad.PaddingBottom = UDim.new(0, 2)
 	sPad.Parent = settings
 	local sList = Instance.new("UIListLayout")
 	sList.FillDirection = Enum.FillDirection.Vertical
@@ -493,21 +495,21 @@ local function buildPanel()
 	hide.BackgroundColor3 = CARD_BG
 	hide.BorderSizePixel = 0
 	hide.Parent = body
-	corner(hide, 18)
+	corner(hide, 14)
 	local hPad = Instance.new("UIPadding")
-	hPad.PaddingLeft = UDim.new(0, 18)
-	hPad.PaddingRight = UDim.new(0, 18)
-	hPad.PaddingTop = UDim.new(0, 4)
-	hPad.PaddingBottom = UDim.new(0, 12)
+	hPad.PaddingLeft = UDim.new(0, 14)
+	hPad.PaddingRight = UDim.new(0, 14)
+	hPad.PaddingTop = UDim.new(0, 2)
+	hPad.PaddingBottom = UDim.new(0, 10)
 	hPad.Parent = hide
 	local hList = Instance.new("UIListLayout")
 	hList.FillDirection = Enum.FillDirection.Vertical
-	hList.Padding = UDim.new(0, 8)
+	hList.Padding = UDim.new(0, 6)
 	hList.SortOrder = Enum.SortOrder.LayoutOrder
 	hList.Parent = hide
 
 	local hHeader = Instance.new("TextButton")
-	hHeader.Size = UDim2.new(1, 0, 0, 54)
+	hHeader.Size = UDim2.new(1, 0, 0, 44)
 	hHeader.LayoutOrder = 1
 	hHeader.BackgroundTransparency = 1
 	hHeader.AutoButtonColor = false
@@ -515,11 +517,11 @@ local function buildPanel()
 	hHeader.Parent = hide
 
 	local hhTitle = Instance.new("TextLabel")
-	hhTitle.Position = UDim2.new(0, 0, 0, 10)
-	hhTitle.Size = UDim2.new(1, -44, 0, 20)
+	hhTitle.Position = UDim2.new(0, 0, 0, 8)
+	hhTitle.Size = UDim2.new(1, -36, 0, 18)
 	hhTitle.BackgroundTransparency = 1
 	hhTitle.FontFace = F_SEMI
-	hhTitle.TextSize = 16
+	hhTitle.TextSize = 14
 	hhTitle.TextColor3 = WHITE
 	hhTitle.TextXAlignment = Enum.TextXAlignment.Left
 	hhTitle.TextYAlignment = Enum.TextYAlignment.Bottom
@@ -527,11 +529,11 @@ local function buildPanel()
 	hhTitle.Parent = hHeader
 
 	local hhSub = Instance.new("TextLabel")
-	hhSub.Position = UDim2.new(0, 0, 0, 32)
-	hhSub.Size = UDim2.new(1, -44, 0, 14)
+	hhSub.Position = UDim2.new(0, 0, 0, 26)
+	hhSub.Size = UDim2.new(1, -36, 0, 13)
 	hhSub.BackgroundTransparency = 1
 	hhSub.FontFace = F_MED
-	hhSub.TextSize = 12
+	hhSub.TextSize = 11
 	hhSub.TextColor3 = GRAY
 	hhSub.TextXAlignment = Enum.TextXAlignment.Left
 	hhSub.Text = "Pick which teams ESP shows"
@@ -540,10 +542,10 @@ local function buildPanel()
 	local hhChevron = Instance.new("TextLabel")
 	hhChevron.AnchorPoint = Vector2.new(1, 0.5)
 	hhChevron.Position = UDim2.new(1, 0, 0.5, 0)
-	hhChevron.Size = UDim2.fromOffset(28, 28)
+	hhChevron.Size = UDim2.fromOffset(24, 24)
 	hhChevron.BackgroundTransparency = 1
 	hhChevron.FontFace = F_BOLD
-	hhChevron.TextSize = 20
+	hhChevron.TextSize = 18
 	hhChevron.TextColor3 = GRAY
 	hhChevron.Text = "⌄"
 	hhChevron.Parent = hHeader
@@ -558,11 +560,11 @@ local function buildPanel()
 	teamList.Parent = hide
 	local tlList = Instance.new("UIListLayout")
 	tlList.FillDirection = Enum.FillDirection.Vertical
-	tlList.Padding = UDim.new(0, 8)
+	tlList.Padding = UDim.new(0, 6)
 	tlList.SortOrder = Enum.SortOrder.LayoutOrder
 	tlList.Parent = teamList
 	local tlPad = Instance.new("UIPadding")
-	tlPad.PaddingBottom = UDim.new(0, 8)
+	tlPad.PaddingBottom = UDim.new(0, 6)
 	tlPad.Parent = teamList
 
 	local function clearList()
@@ -578,10 +580,10 @@ local function buildPanel()
 		local teams = ctx.features.listTeams()
 		if #teams == 0 then
 			local empty = Instance.new("TextLabel")
-			empty.Size = UDim2.new(1, 0, 0, 32)
+			empty.Size = UDim2.new(1, 0, 0, 28)
 			empty.BackgroundTransparency = 1
 			empty.FontFace = F_MED
-			empty.TextSize = 14
+			empty.TextSize = 13
 			empty.TextColor3 = GRAY
 			empty.TextXAlignment = Enum.TextXAlignment.Left
 			empty.Text = "No teams in this server."
@@ -590,13 +592,13 @@ local function buildPanel()
 		end
 		for i, team in ipairs(teams) do
 			local tr = Instance.new("TextButton")
-			tr.Size = UDim2.new(1, 0, 0, 40)
+			tr.Size = UDim2.new(1, 0, 0, 36)
 			tr.LayoutOrder = i
 			tr.BackgroundColor3 = Color3.fromRGB(32, 32, 37)
 			tr.AutoButtonColor = false
 			tr.Text = ""
 			tr.Parent = teamList
-			corner(tr, 12)
+			corner(tr, 10)
 			local trPad = Instance.new("UIPadding")
 			trPad.PaddingLeft = UDim.new(0, 12)
 			trPad.PaddingRight = UDim.new(0, 12)
@@ -605,18 +607,18 @@ local function buildPanel()
 			local dot = Instance.new("Frame")
 			dot.AnchorPoint = Vector2.new(0, 0.5)
 			dot.Position = UDim2.new(0, 0, 0.5, 0)
-			dot.Size = UDim2.fromOffset(12, 12)
+			dot.Size = UDim2.fromOffset(10, 10)
 			dot.BackgroundColor3 = team.color or Color3.new(1, 1, 1)
 			dot.BorderSizePixel = 0
 			dot.Parent = tr
 			pill(dot)
 
 			local nm = Instance.new("TextLabel")
-			nm.Position = UDim2.new(0, 22, 0, 0)
-			nm.Size = UDim2.new(1, -80, 1, 0)
+			nm.Position = UDim2.new(0, 20, 0, 0)
+			nm.Size = UDim2.new(1, -70, 1, 0)
 			nm.BackgroundTransparency = 1
 			nm.FontFace = F_MED
-			nm.TextSize = 15
+			nm.TextSize = 13
 			nm.TextColor3 = WHITE
 			nm.TextXAlignment = Enum.TextXAlignment.Left
 			nm.TextTruncate = Enum.TextTruncate.AtEnd
@@ -727,6 +729,8 @@ function M.open()
 			tabHandle.hide()
 		end
 	end
+	-- re-center on open so it can never be stuck off-screen
+	shownPos = UDim2.fromScale(0.5, 0.5)
 	panel.Position = shownPos
 	panel.Visible = true
 	task.defer(fit)
