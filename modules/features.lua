@@ -550,23 +550,12 @@ end
 -- ======================== Antivoid ========================
 local antivoidOn = false
 local lastGroundCF = nil
-local avWasCarried = false
-local avDisabledDead = false -- true while WE have the Dead state disabled for a carry
-local avSavedFPDH = nil -- original FallenPartsDestroyHeight while we have it lowered
-local avRecover = nil -- os.clock() when a catch happened; stay unkillable until safe
-local carrierCache, carrierCacheT = nil, 0
 local AV_GROUND_CHECK = 12 -- studs below root that still count as standing on ground
-local AV_DROP = 50 -- teleport back once we fall this many studs below the last safe spot
+local AV_DROP = 45 -- snap back once we fall this many studs below the last safe spot
 
--- Diagnostics: prints to the executor console (warn = easy to spot). Turn off later.
-local AV_DEBUG = true
-local avLogCarrier, avLogT = "init", 0
-local avHookedHum = nil
-local avCarrierVia = nil
+local AV_DEBUG = true -- temporary console logging for the carry catch
 local function avlog(...)
-	if AV_DEBUG then
-		warn("[CHILLZ AV]", ...)
-	end
+	if AV_DEBUG then warn("[CHILLZ AV]", ...) end
 end
 
 local function avRaycastDown(from, dist, char)
@@ -600,43 +589,6 @@ local function jointParts(d)
 	return nil, nil
 end
 
--- If another player is carrying us (a joint links our character to theirs),
--- return that player; else nil.
-local function detectCarrier()
-	local char = getChar()
-	if not char then return nil end
-	avCarrierVia = nil
-	local function linkCarrier(d)
-		local p0, p1 = jointParts(d)
-		if not p0 or not p1 then return nil end
-		local o0, o1 = playerOfPart(p0), playerOfPart(p1)
-		if o0 == LP and o1 and o1 ~= LP then avCarrierVia = d.ClassName return o1 end
-		if o1 == LP and o0 and o0 ~= LP then avCarrierVia = d.ClassName return o0 end
-		return nil
-	end
-	for _, d in ipairs(char:GetDescendants()) do
-		local c = linkCarrier(d)
-		if c then return c end
-	end
-	for _, pl in ipairs(Players:GetPlayers()) do
-		if pl ~= LP and pl.Character then
-			for _, d in ipairs(pl.Character:GetDescendants()) do
-				local c = linkCarrier(d)
-				if c then return c end
-			end
-		end
-	end
-	return nil
-end
-
--- Cached so the cross-player scan runs at most ~5x/second.
-local function getCarrier()
-	if os.clock() - carrierCacheT < 0.2 then return carrierCache end
-	carrierCacheT = os.clock()
-	carrierCache = detectCarrier()
-	return carrierCache
-end
-
 -- Destroy every joint that links us to another player, so we can get free of a
 -- carrier even while they are alive (teleporting a welded part just snaps back).
 local function breakCarryJoints()
@@ -667,29 +619,6 @@ local function setAntivoid(v)
 		local root = getRoot()
 		if root then lastGroundCF = root.CFrame end
 	else
-		avWasCarried = false
-		avRecover = nil
-		local hum = getHumanoid()
-		-- If the destroy floor is lowered and we are below the original, get to safety
-		-- before restoring it, or restoring would destroy us.
-		if avSavedFPDH ~= nil then
-			local root = getRoot()
-			if root and lastGroundCF and root.Position.Y < (lastGroundCF.Position.Y - 5) then
-				pcall(function()
-					root.CFrame = lastGroundCF + Vector3.new(0, 3, 0)
-					root.AssemblyLinearVelocity = Vector3.zero
-				end)
-			end
-			local saved = avSavedFPDH
-			pcall(function() workspace.FallenPartsDestroyHeight = saved end)
-			avSavedFPDH = nil
-		end
-		if avDisabledDead then
-			avDisabledDead = false
-			if hum then
-				pcall(function() hum:SetStateEnabled(Enum.HumanoidStateType.Dead, true) end)
-			end
-		end
 		lastGroundCF = nil
 	end
 end
@@ -698,68 +627,6 @@ local function teleportToSafe(root, hum)
 	root.CFrame = lastGroundCF + Vector3.new(0, 3, 0)
 	pcall(function() root.AssemblyLinearVelocity = Vector3.zero end)
 	hum:ChangeState(Enum.HumanoidStateType.GettingUp)
-end
-
--- "Disable the void" while carried: stop the humanoid from dying and keep its
--- health topped, so a kill-brick / void script can't kill us even though we are
--- not teleporting. Only our own change is ever undone, so this never fights
--- reanim's own Dead-state handling for longer than a frame.
-local function avEnableGod(hum)
-	avDisabledDead = true
-	pcall(function() hum:SetStateEnabled(Enum.HumanoidStateType.Dead, false) end)
-	pcall(function()
-		if hum.MaxHealth <= 0 then hum.MaxHealth = 100 end
-		if hum.Health < hum.MaxHealth then hum.Health = hum.MaxHealth end
-	end)
-end
-
-local function avDisableGod(hum)
-	if not avDisabledDead then return end
-	avDisabledDead = false
-	if hum then
-		pcall(function() hum:SetStateEnabled(Enum.HumanoidStateType.Dead, true) end)
-	end
-end
-
--- Full void immunity while carried: push the engine's part-destroy floor far below
--- so our parts are never destroyed as we follow the carrier down, plus the no-kill
--- health guard above. This is what actually stops the void kill (god mode alone
--- can't, because the void destroys the parts regardless of health).
-local function avEnterVoidImmune(hum)
-	avEnableGod(hum)
-	local firstTime = (avSavedFPDH == nil)
-	if avSavedFPDH == nil then
-		local ok, cur = pcall(function() return workspace.FallenPartsDestroyHeight end)
-		if ok then avSavedFPDH = cur end
-	end
-	local wok = false
-	if avSavedFPDH ~= nil then
-		wok = pcall(function() workspace.FallenPartsDestroyHeight = -1e6 end)
-	end
-	if firstTime then
-		local rb = "?"
-		pcall(function() rb = tostring(workspace.FallenPartsDestroyHeight) end)
-		avlog(("ENTER immune: FPDH_orig=%s write_ok=%s readback=%s deadOff=%s")
-			:format(tostring(avSavedFPDH), tostring(wok), rb, tostring(avDisabledDead)))
-	end
-end
-
--- Restore only the destroy floor (NOT death handling). Caller must be at a safe
--- height first, or restoring it destroys us.
-local function avRestoreFPDH()
-	if avSavedFPDH ~= nil then
-		local v = avSavedFPDH
-		pcall(function() workspace.FallenPartsDestroyHeight = v end)
-		avSavedFPDH = nil
-		avlog("restored FPDH=" .. tostring(v))
-	end
-end
-
--- Restore the destroy floor and death handling. The caller MUST teleport us to
--- safety first if we are below the original floor, or restoring it destroys us.
-local function avExitVoidImmune(hum)
-	avRestoreFPDH()
-	avDisableGod(hum)
 end
 
 local function antivoidTick()
@@ -776,116 +643,6 @@ local function antivoidTick()
 	local falling = st == Enum.HumanoidStateType.Freefall
 		or st == Enum.HumanoidStateType.FallingDown
 		or vy < -2
-	-- The engine kills a character once it passes FallenPartsDestroyHeight, so this
-	-- is the absolute floor we must never cross.
-	local floorY = -1e9
-	pcall(function() floorY = workspace.FallenPartsDestroyHeight + 50 end)
-
-	-- Being carried by a living player (e.g. Mic Up pickup)?
-	local carrier = getCarrier()
-	local carrierAlive = false
-	if carrier and carrier.Character then
-		local ch = carrier.Character:FindFirstChildOfClass("Humanoid")
-		carrierAlive = ch ~= nil and ch.Health > 0
-	end
-
-	-- New character (respawn) clears the immunity latch: the fresh character is not
-	-- flagged-dead, so normal death handling should resume.
-	if avHookedHum ~= hum then
-		if avRecover then
-			avRecover = false
-			avDisabledDead = false
-			avRestoreFPDH()
-		end
-	end
-
-	-- DIAGNOSTICS -------------------------------------------------------------
-	-- Hook death once per character so we can see the exact state when we die.
-	if avHookedHum ~= hum then
-		avHookedHum = hum
-		pcall(function()
-			hum.Died:Connect(function()
-				local y, fp = "?", "?"
-				local r = getRoot()
-				if r then pcall(function() y = string.format("%.0f", r.Position.Y) end) end
-				pcall(function() fp = tostring(workspace.FallenPartsDestroyHeight) end)
-				avlog(("DIED y=%s carrier=%s was=%s FPDH=%s saved=%s deadOff=%s")
-					:format(y, tostring(carrierCache and carrierCache.Name),
-						tostring(avWasCarried), fp, tostring(avSavedFPDH),
-						tostring(avDisabledDead)))
-			end)
-		end)
-	end
-	-- Log when the carrier changes (found / lost, and via which joint).
-	local cname = carrier and carrier.Name or "nil"
-	if cname ~= avLogCarrier then
-		avLogCarrier = cname
-		avlog(("carrier=%s via=%s alive=%s"):format(cname, tostring(avCarrierVia), tostring(carrierAlive)))
-	end
-	-- While falling, stream position + state so we can see what happens on the way down.
-	local belowSafe = lastGroundCF and root.Position.Y < (lastGroundCF.Position.Y - 5)
-	if (falling or belowSafe) and (os.clock() - avLogT) > 0.4 then
-		avLogT = os.clock()
-		avlog(("fall y=%.0f safe=%s carrier=%s alive=%s FPDH=%s saved=%s state=%s")
-			:format(root.Position.Y,
-				lastGroundCF and string.format("%.0f", lastGroundCF.Position.Y) or "nil",
-				cname, tostring(carrierAlive), tostring(floorY),
-				tostring(avSavedFPDH), tostring(st)))
-	end
-	-- -------------------------------------------------------------------------
-
-	if carrierAlive then
-		-- Follow the carrier down (god mode + lowered destroy floor as protection).
-		-- The game deals a lethal state in the void that god mode only HIDES, so we
-		-- must break free and teleport back before the real kill height AND stay
-		-- unkillable through a recovery window afterwards, or that hidden death fires
-		-- the moment god mode is removed.
-		avWasCarried = true
-		avEnterVoidImmune(hum) -- god mode on (health full + Dead off) + floor lowered
-		local voidFloor = (avSavedFPDH or -500) + 150
-		if lastGroundCF and root.Position.Y < voidFloor then
-			local atY = root.Position.Y
-			local broke = breakCarryJoints()
-			teleportToSafe(root, hum)
-			avRestoreFPDH() -- safe height now, floor can go back to normal for the game
-			-- The game's void kill is sticky (it holds you dead), so re-enabling death
-			-- would kill you even up here. Latch god mode until this character respawns.
-			avRecover = true
-			carrierCache, carrierCacheT = nil, 0 -- force a fresh carrier scan next tick
-			avWasCarried = false
-			avlog(("carried CATCH at y=%.0f floor=%.0f broke=%d -> immune until respawn"):format(atY, voidFloor, broke))
-		end
-		return
-	end
-
-	-- Carrier died or let us go while carried: get to safety and latch immunity.
-	if avWasCarried then
-		if lastGroundCF and root.Position.Y < (lastGroundCF.Position.Y - 5) then
-			teleportToSafe(root, hum)
-		end
-		avRestoreFPDH()
-		avEnableGod(hum)
-		avRecover = true
-		avWasCarried = false
-		avlog("carrier gone -> teleport + immune until respawn")
-		return
-	end
-
-	-- Immunity latch after a void catch: stay unkillable (health topped, Dead off)
-	-- until this character respawns, because the game keeps you flagged-dead once you
-	-- touch the void and re-enabling death would kill you even on safe ground.
-	if avRecover then
-		avEnableGod(hum)
-		if lastGroundCF and root.Position.Y < (lastGroundCF.Position.Y - 5) then
-			teleportToSafe(root, hum) -- if we drift/fall again, keep us up
-		end
-		if grounded and not falling then lastGroundCF = root.CFrame end
-		return
-	end
-
-	avExitVoidImmune(hum) -- idempotent: make sure normal handling is restored
-
-	-- Standing on solid ground and not falling -> remember this as the safe spot.
 	if grounded and not falling then
 		lastGroundCF = root.CFrame
 		return
@@ -893,11 +650,23 @@ local function antivoidTick()
 
 	if not lastGroundCF then return end
 
-	-- Normal (not carried): fixed-height drop plus the absolute kill-floor backstop.
-	local droppedBelowSafe = root.Position.Y < (lastGroundCF.Position.Y - AV_DROP)
-	local nearKillFloor = root.Position.Y < floorY
-	if droppedBelowSafe or nearKillFloor then
+	-- The engine kills a character once it passes FallenPartsDestroyHeight.
+	local floorY = -1e9
+	pcall(function() floorY = workspace.FallenPartsDestroyHeight + 50 end)
+
+	-- Catch EARLY, before the void. Once we drop AV_DROP studs below the safe spot (or
+	-- near the kill floor), break free of any carrier so the teleport actually sticks
+	-- (teleporting a welded part just snaps back), then snap to safe ground. Catching
+	-- this shallow means our character never goes deep enough for the game to kill or
+	-- server-respawn us -- the only thing that reliably survives being carried into the
+	-- void, since the game force-respawns anyone it sees reach the bottom.
+	if root.Position.Y < (lastGroundCF.Position.Y - AV_DROP) or root.Position.Y < floorY then
+		local atY = root.Position.Y
+		local broke = breakCarryJoints()
 		teleportToSafe(root, hum)
+		if broke > 0 then
+			avlog(("carry catch at y=%.0f broke=%d"):format(atY, broke))
+		end
 	end
 end
 
