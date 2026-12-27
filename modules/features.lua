@@ -1158,21 +1158,64 @@ local function killBubbles(char)
 	end
 end
 
+local severedWires = {}
+
 local function muteVoice(plr, mute)
+	local uid = plr.UserId
+
 	local char = plr and plr.Character
 	if char then
 		for _, d in ipairs(char:GetDescendants()) do
 			if d.ClassName == "AudioDeviceInput" then
 				d.Volume = mute and 0 or 1
 			end
+			if mute and d.ClassName == "Wire" then
+				pcall(function()
+					if d.SourceInstance and d.SourceInstance:IsA("AudioDeviceInput") then
+						severedWires[uid] = severedWires[uid] or {}
+						table.insert(severedWires[uid], { wire = d, src = d.SourceInstance, tgt = d.TargetInstance })
+						d.SourceInstance = nil
+					end
+				end)
+			end
 		end
 	end
+
+	if not mute and severedWires[uid] then
+		for _, info in ipairs(severedWires[uid]) do
+			pcall(function()
+				if info.wire and info.wire.Parent then
+					info.wire.SourceInstance = info.src
+				end
+			end)
+		end
+		severedWires[uid] = nil
+	end
+
+	pcall(function()
+		local SG = game:GetService("StarterGui")
+		if mute then
+			SG:SetCore("MutePlayer", plr)
+		else
+			SG:SetCore("UnmutePlayer", plr)
+		end
+	end)
+
 	pcall(function()
 		local VCS = game:GetService("VoiceChatService")
 		if mute then
-			VCS:MuteUser(plr.UserId)
+			VCS:MuteUser(uid)
 		else
-			VCS:UnmuteUser(plr.UserId)
+			VCS:UnmuteUser(uid)
+		end
+	end)
+
+	pcall(function()
+		local VCI = game:GetService("VoiceChatInternal")
+		if mute then
+			VCI:MuteUser(uid)
+		else
+			VCI:UnmuteUser(uid)
 		end
 	end)
 end
