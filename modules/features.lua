@@ -1220,6 +1220,8 @@ local function showChar(char)
 	end
 end
 
+local hideBound = {}
+
 local function hidePlayer(target)
 	local plr = asPlayer(target)
 	if not plr then
@@ -1227,16 +1229,20 @@ local function hidePlayer(target)
 		return
 	end
 	hiddenPlayers[plr.UserId] = true
-	hideChar(plr.Character)
-	killBubbles(plr.Character)
-	muteUser(plr.UserId)
-	ctx.bind(plr.CharacterAdded, function(char)
-		if hiddenPlayers[plr.UserId] then
-			task.wait(0.5)
-			hideChar(char)
-			muteVoice(plr, true)
-		end
-	end)
+	pcall(hideChar, plr.Character)
+	pcall(killBubbles, plr.Character)
+	pcall(muteUser, plr.UserId)
+	pcall(muteVoice, plr, true)
+	if not hideBound[plr.UserId] then
+		hideBound[plr.UserId] = true
+		ctx.bind(plr.CharacterAdded, function(char)
+			if hiddenPlayers[plr.UserId] then
+				task.wait(0.5)
+				pcall(hideChar, char)
+				pcall(muteVoice, plr, true)
+			end
+		end)
+	end
 	ctx.notify("Hide", "Hidden & muted " .. plr.DisplayName, 2)
 end
 
@@ -1247,15 +1253,18 @@ local function unhidePlayer(target)
 		return
 	end
 	hiddenPlayers[plr.UserId] = nil
-	showChar(plr.Character)
+	pcall(showChar, plr.Character)
+	pcall(muteVoice, plr, false)
 	if not hushedPlayers[plr.UserId] then
-		unmuteUser(plr.UserId)
+		pcall(unmuteUser, plr.UserId)
 	end
 	ctx.notify("Unhide", "Unhidden " .. plr.DisplayName, 2)
 end
 
 -- ======================== Hush (mute only) ========================
 local hushedPlayers = {}
+
+local hushBound = {}
 
 local function hushPlayer(target)
 	local plr = asPlayer(target)
@@ -1264,15 +1273,19 @@ local function hushPlayer(target)
 		return
 	end
 	hushedPlayers[plr.UserId] = true
-	muteUser(plr.UserId)
-	killBubbles(plr.Character)
-	ctx.bind(plr.CharacterAdded, function()
-		if hushedPlayers[plr.UserId] then
-			task.wait(0.5)
-			muteVoice(plr, true)
-			killBubbles(plr.Character)
-		end
-	end)
+	pcall(muteUser, plr.UserId)
+	pcall(muteVoice, plr, true)
+	pcall(killBubbles, plr.Character)
+	if not hushBound[plr.UserId] then
+		hushBound[plr.UserId] = true
+		ctx.bind(plr.CharacterAdded, function()
+			if hushedPlayers[plr.UserId] then
+				task.wait(0.5)
+				pcall(muteVoice, plr, true)
+				pcall(killBubbles, plr.Character)
+			end
+		end)
+	end
 	ctx.notify("Hush", "Muted " .. plr.DisplayName, 2)
 end
 
@@ -1283,8 +1296,9 @@ local function unhushPlayer(target)
 		return
 	end
 	hushedPlayers[plr.UserId] = nil
+	pcall(muteVoice, plr, false)
 	if not hiddenPlayers[plr.UserId] then
-		unmuteUser(plr.UserId)
+		pcall(unmuteUser, plr.UserId)
 	end
 	ctx.notify("Unhush", "Unmuted " .. plr.DisplayName, 2)
 end

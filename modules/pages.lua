@@ -183,32 +183,32 @@ local function playerRow(plr)
 			{
 				icon = "⊘",
 				label = function()
-					return hiddenPlayers[plr] and "Unhide" or "Hide"
+					return hiddenPlayers[plr.UserId] and "Unhide" or "Hide"
 				end,
-				active = function() return hiddenPlayers[plr] end,
+				active = function() return hiddenPlayers[plr.UserId] end,
 				run = function()
-					if hiddenPlayers[plr] then
-						ctx.features.unhidePlayer(plr)
-						hiddenPlayers[plr] = nil
+					if hiddenPlayers[plr.UserId] then
+						pcall(ctx.features.unhidePlayer, plr)
+						hiddenPlayers[plr.UserId] = nil
 					else
-						ctx.features.hidePlayer(plr)
-						hiddenPlayers[plr] = true
+						pcall(ctx.features.hidePlayer, plr)
+						hiddenPlayers[plr.UserId] = true
 					end
 				end,
 			},
 			{
 				icon = "🔇",
 				label = function()
-					return hushedPlayers[plr] and "Unhush" or "Hush"
+					return hushedPlayers[plr.UserId] and "Unhush" or "Hush"
 				end,
-				active = function() return hushedPlayers[plr] end,
+				active = function() return hushedPlayers[plr.UserId] end,
 				run = function()
-					if hushedPlayers[plr] then
-						ctx.features.unhushPlayer(plr)
-						hushedPlayers[plr] = nil
+					if hushedPlayers[plr.UserId] then
+						pcall(ctx.features.unhushPlayer, plr)
+						hushedPlayers[plr.UserId] = nil
 					else
-						ctx.features.hushPlayer(plr)
-						hushedPlayers[plr] = true
+						pcall(ctx.features.hushPlayer, plr)
+						hushedPlayers[plr.UserId] = true
 					end
 				end,
 			},
