@@ -308,14 +308,24 @@ end
 local dismissCount = 0
 
 local function forceMenuClosed()
-	pcall(function() GuiService.MenuIsOpen = false end)
-	pcall(function() GuiService:SetMenuIsOpen(false) end)
+	local results = {}
+	local ok1, e1 = pcall(function() GuiService.MenuIsOpen = false end)
+	table.insert(results, "direct=" .. (ok1 and "ok" or tostring(e1)))
+	local ok2, e2 = pcall(function() GuiService:SetMenuIsOpen(false) end)
+	table.insert(results, "setter=" .. (ok2 and "ok" or tostring(e2)))
 	if typeof(sethiddenproperty) == "function" then
-		pcall(sethiddenproperty, GuiService, "MenuIsOpen", false)
+		local ok3, e3 = pcall(sethiddenproperty, GuiService, "MenuIsOpen", false)
+		table.insert(results, "shp=" .. (ok3 and "ok" or tostring(e3)))
+	else
+		table.insert(results, "shp=nil")
 	end
 	if typeof(setrbxprop) == "function" then
-		pcall(setrbxprop, GuiService, "MenuIsOpen", false)
+		local ok4, e4 = pcall(setrbxprop, GuiService, "MenuIsOpen", false)
+		table.insert(results, "srbx=" .. (ok4 and "ok" or tostring(e4)))
+	else
+		table.insert(results, "srbx=nil")
 	end
+	return results
 end
 
 local function dismissTeleportDialog()
@@ -326,24 +336,45 @@ local function dismissTeleportDialog()
 			local gui = d
 			while gui and not gui:IsA("ScreenGui") do gui = gui.Parent end
 			if gui and gui:IsA("ScreenGui") and gui.Name ~= "RobloxGui" and gui.Enabled then
-				gui.Enabled = false
-				forceMenuClosed()
+				local guiName = gui.Name
+				local hideOk, hideErr = pcall(function() gui.Enabled = false end)
+
+				local r1 = forceMenuClosed()
 				task.wait()
-				forceMenuClosed()
+				local r2 = forceMenuClosed()
+
 				dismissCount += 1
-				if dismissCount <= 3 then
-					local menuState = "?"
-					pcall(function() menuState = tostring(GuiService.MenuIsOpen) end)
-					ctx.notify("Hop", "Dialog hidden #" .. dismissCount .. " · Menu=" .. menuState, 3)
-				end
+
+				local menuAfter = "?"
+				pcall(function() menuAfter = tostring(GuiService.MenuIsOpen) end)
+
+				local touch = "?"
+				pcall(function()
+					local pg = LP:FindFirstChild("PlayerGui")
+					local t = pg and pg:FindFirstChild("TouchGui")
+					touch = t and tostring(t.Enabled) or "none"
+				end)
+
+				print("[CHILLZ HOP DEBUG #" .. dismissCount .. "]")
+				print("  dialog gui: " .. guiName)
+				print("  hide: " .. (hideOk and "ok" or tostring(hideErr)))
+				print("  force1: " .. table.concat(r1, " | "))
+				print("  force2: " .. table.concat(r2, " | "))
+				print("  MenuIsOpen after: " .. menuAfter)
+				print("  TouchGui: " .. touch)
+				print("  firesignal: " .. tostring(typeof(firesignal) == "function"))
+				print("  getconnections: " .. tostring(typeof(getconnections) == "function"))
+				print("  sethiddenproperty: " .. tostring(typeof(sethiddenproperty) == "function"))
+				print("  setrbxprop: " .. tostring(typeof(setrbxprop) == "function"))
+				print("  firetouchinterest: " .. tostring(typeof(firetouchinterest) == "function"))
 			end
 		end
 	end
 	forceMenuClosed()
 	pcall(function()
 		local pg = LP:FindFirstChild("PlayerGui")
-		local touch = pg and pg:FindFirstChild("TouchGui")
-		if touch and not touch.Enabled then touch.Enabled = true end
+		local t = pg and pg:FindFirstChild("TouchGui")
+		if t and not t.Enabled then t.Enabled = true end
 	end)
 	pcall(function()
 		local ps = LP:FindFirstChild("PlayerScripts")
