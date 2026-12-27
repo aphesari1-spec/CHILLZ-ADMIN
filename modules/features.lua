@@ -636,6 +636,30 @@ local function getCarrier()
 	return carrierCache
 end
 
+-- Destroy every joint that links us to another player, so we can get free of a
+-- carrier even while they are alive (teleporting a welded part just snaps back).
+local function breakCarryJoints()
+	local n = 0
+	local function sweep(root)
+		if not root then return end
+		for _, d in ipairs(root:GetDescendants()) do
+			local p0, p1 = jointParts(d)
+			if p0 and p1 then
+				local o0, o1 = playerOfPart(p0), playerOfPart(p1)
+				if (o0 == LP and o1 and o1 ~= LP) or (o1 == LP and o0 and o0 ~= LP) then
+					pcall(function() d:Destroy() end)
+					n = n + 1
+				end
+			end
+		end
+	end
+	sweep(getChar())
+	for _, pl in ipairs(Players:GetPlayers()) do
+		if pl ~= LP and pl.Character then sweep(pl.Character) end
+	end
+	return n
+end
+
 local function setAntivoid(v)
 	antivoidOn = v
 	if v then
@@ -792,16 +816,20 @@ local function antivoidTick()
 	-- -------------------------------------------------------------------------
 
 	if carrierAlive then
-		-- Disable the void while carried: turn off the part-destroy floor + no-kill
-		-- guard, and do NOT teleport, so we stay with the carrier even over the void.
+		-- Follow the carrier down (keep god mode + lowered destroy floor as extra
+		-- protection), BUT the game kills with BreakJoints/Destroy at roughly its own
+		-- original destroy floor, which nothing client-side can block. So break free
+		-- of the carrier and teleport back just before reaching that height.
 		avWasCarried = true
 		avEnterVoidImmune(hum)
-		-- Last resort if immunity did not take (server-authoritative game): once we
-		-- have fallen absurdly far, snap back so we are not stuck in the void.
-		if lastGroundCF and root.Position.Y < (lastGroundCF.Position.Y - 2000) then
+		local voidFloor = (avSavedFPDH or -500) + 150
+		if lastGroundCF and root.Position.Y < voidFloor then
+			local broke = breakCarryJoints()
+			avExitVoidImmune(hum) -- restore original floor now that we're leaving
 			teleportToSafe(root, hum)
-			avExitVoidImmune(hum)
+			carrierCache, carrierCacheT = nil, 0 -- force a fresh carrier scan next tick
 			avWasCarried = false
+			avlog(("carried CATCH at y=%.0f floor=%.0f broke=%d"):format(root.Position.Y, voidFloor, broke))
 		end
 		return
 	end
