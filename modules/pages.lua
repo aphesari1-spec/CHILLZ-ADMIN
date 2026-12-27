@@ -954,50 +954,6 @@ ctx.reanimDef = {
 	end,
 }
 
--- Avatar: wear another Roblox user's avatar as a local-only visual preview (your screen only,
--- reversible, no account changes).
-UI.registerPage({
-	id = "avatar",
-	group = 4,
-	icon = "person",
-	title = "Avatar",
-	subtitle = "Preview another avatar, locally",
-	items = function()
-		local current = ctx.avatarWear.current()
-		return {
-			{ type = "section", name = "Wear an avatar" },
-			{ type = "label", text = "Visible only on your own screen. Nobody else sees it, and nothing is changed on your real account." },
-			{
-				type = "input",
-				name = "Username",
-				desc = current and ("Wearing @" .. current) or "Not wearing anyone",
-				keywords = "avatar wear outfit username",
-				placeholder = "Roblox username",
-				buttonText = "Wear",
-				get = function() return current or "" end,
-				set = function() end,
-				buttonRun = function(name)
-					local ok, err = ctx.avatarWear.set(name)
-					if not ok then ctx.notify("Avatar", tostring(err or "Could not wear that avatar."), 3) end
-					task.defer(function()
-						if UI.currentPage() == "avatar" and not UI.isSearching() then UI.refresh() end
-					end)
-				end,
-			},
-			{
-				type = "button",
-				name = "Stop wearing",
-				desc = "Go back to your own avatar",
-				keywords = "avatar stop reset",
-				run = function()
-					ctx.avatarWear.stop()
-					UI.refresh()
-				end,
-			},
-		}
-	end,
-})
-
 UI.registerPage({
 	id = "settings",
 	group = 5,
