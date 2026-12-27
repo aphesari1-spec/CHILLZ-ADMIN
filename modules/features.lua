@@ -355,18 +355,20 @@ local function dismissTeleportDialog()
 					touch = t and tostring(t.Enabled) or "none"
 				end)
 
-				print("[CHILLZ HOP DEBUG #" .. dismissCount .. "]")
-				print("  dialog gui: " .. guiName)
-				print("  hide: " .. (hideOk and "ok" or tostring(hideErr)))
-				print("  force1: " .. table.concat(r1, " | "))
-				print("  force2: " .. table.concat(r2, " | "))
-				print("  MenuIsOpen after: " .. menuAfter)
-				print("  TouchGui: " .. touch)
-				print("  firesignal: " .. tostring(typeof(firesignal) == "function"))
-				print("  getconnections: " .. tostring(typeof(getconnections) == "function"))
-				print("  sethiddenproperty: " .. tostring(typeof(sethiddenproperty) == "function"))
-				print("  setrbxprop: " .. tostring(typeof(setrbxprop) == "function"))
-				print("  firetouchinterest: " .. tostring(typeof(firetouchinterest) == "function"))
+				if dismissCount <= 2 then
+					ctx.notify("HOP 1/4", "gui=" .. guiName .. " hide=" .. (hideOk and "ok" or tostring(hideErr)), 10)
+					ctx.notify("HOP 2/4", table.concat(r1, " | "), 10)
+					ctx.notify("HOP 3/4", "Menu=" .. menuAfter .. " Touch=" .. touch, 10)
+					local funcs = {}
+					for _, kv in ipairs({
+						{"firesig", firesignal}, {"getconn", getconnections},
+						{"shp", sethiddenproperty}, {"srbx", setrbxprop},
+						{"fti", firetouchinterest},
+					}) do
+						table.insert(funcs, kv[1] .. "=" .. tostring(typeof(kv[2]) == "function"))
+					end
+					ctx.notify("HOP 4/4", table.concat(funcs, " "), 10)
+				end
 			end
 		end
 	end
