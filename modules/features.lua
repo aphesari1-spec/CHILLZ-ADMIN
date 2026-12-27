@@ -706,7 +706,7 @@ local function antivoidTick()
 end
 
 -- Main loop for persistent humanoid / noclip state
-ctx.bind(RunService.Stepped, function()
+ctx.bind(RunService.Stepped, function(_, dt)
 	local hum = getHumanoid()
 	if hum then
 		hum.WalkSpeed = F.ws
@@ -772,11 +772,33 @@ ctx.bind(RunService.Stepped, function()
 	end
 	if S.antislide and not S.fly and hum then
 		local root = getRoot()
-		if root and hum.MoveDirection.Magnitude < 0.05 then
-			local st = hum:GetState()
-			if st == Enum.HumanoidStateType.Running or st == Enum.HumanoidStateType.RunningNoPhysics then
-				local lv = root.AssemblyLinearVelocity
-				root.AssemblyLinearVelocity = Vector3.new(0, lv.Y, 0)
+		-- Only while grounded with no movement input. FloorMaterial is Air in mid-air, so jumps and
+		-- falls are left alone.
+		if root and hum.MoveDirection.Magnitude < 0.05 and hum.FloorMaterial ~= Enum.Material.Air then
+			-- Damp the slide RELATIVE to the ground we stand on, so moving platforms and conveyors
+			-- still carry us along instead of being cancelled out.
+			local char = getChar()
+			local params = RaycastParams.new()
+			params.FilterType = Enum.RaycastFilterType.Exclude
+			params.IgnoreWater = true
+			if char then params.FilterDescendantsInstances = { char } end
+			local hit = workspace:Raycast(root.Position, Vector3.new(0, -6, 0), params)
+			local groundVel = Vector3.zero
+			if hit and hit.Instance then
+				local part = hit.Instance
+				pcall(function() groundVel = part:GetVelocityAtPosition(root.Position) end)
+				-- Anchored conveyor/surface-velocity parts report ~0 above but still carry you.
+				if groundVel.Magnitude < 1e-3 and part.Anchored then
+					pcall(function() groundVel = part.AssemblyLinearVelocity end)
+				end
+			end
+			local cur = root.AssemblyLinearVelocity
+			local slideX, slideZ = cur.X - groundVel.X, cur.Z - groundVel.Z
+			-- Ignore tiny drift so velocity is left alone once settled (no idle jitter), and ease the
+			-- rest out over a few frames instead of snapping to a dead stop.
+			if slideX * slideX + slideZ * slideZ > 0.25 then
+				local decay = math.exp(-14 * math.clamp(dt, 0, 0.1))
+				root.AssemblyLinearVelocity = Vector3.new(groundVel.X + slideX * decay, cur.Y, groundVel.Z + slideZ * decay)
 			end
 		end
 	end
