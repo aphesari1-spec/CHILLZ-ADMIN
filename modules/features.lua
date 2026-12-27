@@ -553,11 +553,6 @@ local lastGroundCF = nil
 local AV_GROUND_CHECK = 12 -- studs below root that still count as standing on ground
 local AV_DROP = 45 -- snap back once we fall this many studs below the last safe spot
 
-local AV_DEBUG = true -- temporary console logging for the carry catch
-local function avlog(...)
-	if AV_DEBUG then warn("[CHILLZ AV]", ...) end
-end
-
 local function avRaycastDown(from, dist, char)
 	local params = RaycastParams.new()
 	params.FilterType = Enum.RaycastFilterType.Exclude
@@ -661,12 +656,8 @@ local function antivoidTick()
 	-- server-respawn us -- the only thing that reliably survives being carried into the
 	-- void, since the game force-respawns anyone it sees reach the bottom.
 	if root.Position.Y < (lastGroundCF.Position.Y - AV_DROP) or root.Position.Y < floorY then
-		local atY = root.Position.Y
-		local broke = breakCarryJoints()
+		breakCarryJoints()
 		teleportToSafe(root, hum)
-		if broke > 0 then
-			avlog(("carry catch at y=%.0f broke=%d"):format(atY, broke))
-		end
 	end
 end
 
