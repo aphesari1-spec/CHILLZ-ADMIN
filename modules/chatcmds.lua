@@ -109,6 +109,54 @@ reg("clicktp", "Toggle click teleport", function()
 	ctx.notify("Click TP", on and "On" or "Off", 2)
 end)
 
+reg("antivoid", "Toggle anti-void (saves you from falling into the void)", function()
+	local on = not ctx.features.antivoidOn()
+	ctx.features.setAntivoid(on)
+	ctx.notify("Anti-Void", on and "On" or "Off", 2)
+end)
+
+reg("esp", "Toggle ESP (names, health, distance through walls)", function()
+	local on = not ctx.features.espOn()
+	ctx.features.setEsp(on)
+	ctx.notify("ESP", on and "On" or "Off", 2)
+end)
+
+reg("chams", "Toggle chams (colored player highlights through walls)", function()
+	local on = not ctx.features.chamsOn()
+	ctx.features.setChams(on)
+	ctx.notify("Chams", on and "On" or "Off", 2)
+end)
+
+reg("friend", "Send a friend request (!friend name)", function(args)
+	if not args or args == "" then ctx.notify("Friend", "Usage: !friend <player>", 2); return end
+	ctx.features.friendPlayer(args)
+end)
+
+reg("unfriend", "Unfriend a player (!unfriend name)", function(args)
+	if not args or args == "" then ctx.notify("Unfriend", "Usage: !unfriend <player>", 2); return end
+	ctx.features.unfriendPlayer(args)
+end)
+
+reg("hide", "Hide and mute a player (!hide name)", function(args)
+	if not args or args == "" then ctx.notify("Hide", "Usage: !hide <player>", 2); return end
+	ctx.features.hidePlayer(args)
+end)
+
+reg("unhide", "Unhide and unmute a player (!unhide name)", function(args)
+	if not args or args == "" then ctx.notify("Unhide", "Usage: !unhide <player>", 2); return end
+	ctx.features.unhidePlayer(args)
+end)
+
+reg("hush", "Mute a player (!hush name)", function(args)
+	if not args or args == "" then ctx.notify("Hush", "Usage: !hush <player>", 2); return end
+	ctx.features.hushPlayer(args)
+end)
+
+reg("unhush", "Unmute a player (!unhush name)", function(args)
+	if not args or args == "" then ctx.notify("Unhush", "Usage: !unhush <player>", 2); return end
+	ctx.features.unhushPlayer(args)
+end)
+
 -- Lounge state
 local loungeFolder = nil
 local savedPos = nil

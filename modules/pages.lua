@@ -79,6 +79,32 @@ UI.registerPage({
 				keywords = "server reconnect rejoin",
 				run = function() ctx.features.rejoin() end,
 			},
+			{ type = "section", name = "Visuals" },
+			{
+				type = "toggle",
+				name = "ESP",
+				desc = "See player names, health and distance through walls",
+				keywords = "esp wallhack names health distance",
+				get = function() return ctx.features.espOn() end,
+				set = function(v) ctx.features.setEsp(v) end,
+			},
+			{
+				type = "toggle",
+				name = "Chams",
+				desc = "Colored player highlights visible through walls",
+				keywords = "chams highlight glow xray",
+				get = function() return ctx.features.chamsOn() end,
+				set = function(v) ctx.features.setChams(v) end,
+			},
+			{ type = "section", name = "Safety" },
+			{
+				type = "toggle",
+				name = "Anti-Void",
+				desc = "Teleports you back to solid ground if you fall into the void",
+				keywords = "antivoid void fall save",
+				get = function() return ctx.features.antivoidOn() end,
+				set = function(v) ctx.features.setAntivoid(v) end,
+			},
 		}
 	end,
 })
@@ -150,6 +176,9 @@ local function playerRow(plr)
 					end
 				end,
 			},
+			{ text = "Friend", run = function() ctx.features.friendPlayer(plr) end },
+			{ text = "Hide", run = function() ctx.features.hidePlayer(plr) end },
+			{ text = "Hush", run = function() ctx.features.hushPlayer(plr) end },
 		},
 	}
 end

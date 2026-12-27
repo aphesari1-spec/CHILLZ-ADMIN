@@ -602,7 +602,367 @@ ctx.bind(RunService.Stepped, function()
 			end
 		end
 	end
+	antivoidTick()
+	updateEsp()
 end)
+
+-- ======================== Antivoid ========================
+local antivoidOn = false
+local lastGroundCF = nil
+local VOID_Y = -150
+
+local function setAntivoid(v)
+	antivoidOn = v
+	if v then
+		local root = getRoot()
+		if root and root.Position.Y > VOID_Y then
+			lastGroundCF = root.CFrame
+		end
+	end
+end
+
+-- Runs inside the Stepped loop
+local function antivoidTick()
+	if not antivoidOn then return end
+	local root = getRoot()
+	if not root then return end
+	if root.Position.Y > VOID_Y then
+		local ray = workspace:Raycast(root.Position, Vector3.new(0, -50, 0))
+		if ray then
+			lastGroundCF = root.CFrame
+		end
+	elseif lastGroundCF then
+		root.CFrame = lastGroundCF
+		local hum = getHumanoid()
+		if hum then hum.Health = hum.Health end
+	end
+end
+
+-- ======================== ESP ========================
+local espOn = false
+local espFolder = nil
+local espConns = {}
+
+local ESP_COLORS = {
+	team = Color3.fromRGB(0, 255, 100),
+	enemy = Color3.fromRGB(255, 50, 50),
+	friend = Color3.fromRGB(50, 150, 255),
+}
+
+local function getEspColor(plr)
+	if plr.Team and LP.Team and plr.Team == LP.Team then
+		return ESP_COLORS.team
+	end
+	if plr:IsFriendsWith(LP.UserId) then
+		return ESP_COLORS.friend
+	end
+	return ESP_COLORS.enemy
+end
+
+local function createEspForPlayer(plr)
+	if plr == LP then return end
+	if not espFolder then return end
+	local char = plr.Character
+	if not char then return end
+	local hrp = char:FindFirstChild("HumanoidRootPart")
+	local hum = char:FindFirstChildOfClass("Humanoid")
+	if not hrp or not hum then return end
+
+	local existing = espFolder:FindFirstChild("esp_" .. plr.Name)
+	if existing then existing:Destroy() end
+
+	local bill = Instance.new("BillboardGui")
+	bill.Name = "esp_" .. plr.Name
+	bill.Adornee = hrp
+	bill.Size = UDim2.new(0, 200, 0, 50)
+	bill.StudsOffset = Vector3.new(0, 3, 0)
+	bill.AlwaysOnTop = true
+	bill.Parent = espFolder
+
+	local color = getEspColor(plr)
+
+	local nameLabel = Instance.new("TextLabel")
+	nameLabel.Name = "Name"
+	nameLabel.Size = UDim2.new(1, 0, 0.5, 0)
+	nameLabel.BackgroundTransparency = 1
+	nameLabel.TextColor3 = color
+	nameLabel.TextStrokeTransparency = 0.3
+	nameLabel.TextStrokeColor3 = Color3.new(0, 0, 0)
+	nameLabel.Font = Enum.Font.GothamBold
+	nameLabel.TextSize = 14
+	nameLabel.Text = plr.DisplayName
+	nameLabel.Parent = bill
+
+	local infoLabel = Instance.new("TextLabel")
+	infoLabel.Name = "Info"
+	infoLabel.Size = UDim2.new(1, 0, 0.5, 0)
+	infoLabel.Position = UDim2.new(0, 0, 0.5, 0)
+	infoLabel.BackgroundTransparency = 1
+	infoLabel.TextColor3 = color
+	infoLabel.TextStrokeTransparency = 0.3
+	infoLabel.TextStrokeColor3 = Color3.new(0, 0, 0)
+	infoLabel.Font = Enum.Font.Gotham
+	infoLabel.TextSize = 12
+	infoLabel.Text = ""
+	infoLabel.Parent = bill
+
+	-- Box highlight
+	local box = Instance.new("Highlight")
+	box.Name = "esphl_" .. plr.Name
+	box.FillTransparency = 1
+	box.OutlineColor = color
+	box.OutlineTransparency = 0.3
+	box.Adornee = char
+	box.Parent = espFolder
+end
+
+local function updateEsp()
+	if not espOn or not espFolder then return end
+	local myRoot = getRoot()
+	if not myRoot then return end
+	for _, plr in ipairs(Players:GetPlayers()) do
+		if plr ~= LP then
+			local bill = espFolder:FindFirstChild("esp_" .. plr.Name)
+			local char = plr.Character
+			local hrp = char and char:FindFirstChild("HumanoidRootPart")
+			local hum = char and char:FindFirstChildOfClass("Humanoid")
+			if bill and hrp and hum then
+				local dist = math.floor((myRoot.Position - hrp.Position).Magnitude)
+				local hp = math.floor(hum.Health)
+				local maxHp = math.floor(hum.MaxHealth)
+				local info = bill:FindFirstChild("Info")
+				if info then
+					info.Text = string.format("[%d/%d HP] %dm", hp, maxHp, dist)
+				end
+			elseif not bill and char and hrp then
+				createEspForPlayer(plr)
+			end
+		end
+	end
+end
+
+local function setEsp(v)
+	espOn = v
+	if v then
+		espFolder = Instance.new("Folder")
+		espFolder.Name = "CHILLZ_ESP"
+		espFolder.Parent = game:GetService("CoreGui")
+		for _, plr in ipairs(Players:GetPlayers()) do
+			pcall(createEspForPlayer, plr)
+		end
+		espConns[#espConns + 1] = Players.PlayerAdded:Connect(function(plr)
+			plr.CharacterAdded:Connect(function()
+				task.wait(0.5)
+				if espOn then pcall(createEspForPlayer, plr) end
+			end)
+		end)
+		espConns[#espConns + 1] = Players.PlayerRemoving:Connect(function(plr)
+			if espFolder then
+				local b = espFolder:FindFirstChild("esp_" .. plr.Name)
+				if b then b:Destroy() end
+				local h = espFolder:FindFirstChild("esphl_" .. plr.Name)
+				if h then h:Destroy() end
+			end
+		end)
+	else
+		for _, c in ipairs(espConns) do
+			if c and c.Connected then c:Disconnect() end
+		end
+		table.clear(espConns)
+		if espFolder then espFolder:Destroy() espFolder = nil end
+	end
+end
+
+-- ======================== Chams ========================
+local chamsOn = false
+local chamsFolder = nil
+local chamsConns = {}
+
+local function createChamsForPlayer(plr)
+	if plr == LP then return end
+	if not chamsFolder then return end
+	local char = plr.Character
+	if not char then return end
+	local existing = chamsFolder:FindFirstChild("cham_" .. plr.Name)
+	if existing then existing:Destroy() end
+
+	local color = getEspColor(plr)
+	local hl = Instance.new("Highlight")
+	hl.Name = "cham_" .. plr.Name
+	hl.FillColor = color
+	hl.FillTransparency = 0.5
+	hl.OutlineColor = color
+	hl.OutlineTransparency = 0
+	hl.Adornee = char
+	hl.Parent = chamsFolder
+end
+
+local function setChams(v)
+	chamsOn = v
+	if v then
+		chamsFolder = Instance.new("Folder")
+		chamsFolder.Name = "CHILLZ_CHAMS"
+		chamsFolder.Parent = game:GetService("CoreGui")
+		for _, plr in ipairs(Players:GetPlayers()) do
+			pcall(createChamsForPlayer, plr)
+		end
+		chamsConns[#chamsConns + 1] = Players.PlayerAdded:Connect(function(plr)
+			plr.CharacterAdded:Connect(function()
+				task.wait(0.5)
+				if chamsOn then pcall(createChamsForPlayer, plr) end
+			end)
+		end)
+		chamsConns[#chamsConns + 1] = Players.PlayerRemoving:Connect(function(plr)
+			if chamsFolder then
+				local h = chamsFolder:FindFirstChild("cham_" .. plr.Name)
+				if h then h:Destroy() end
+			end
+		end)
+	else
+		for _, c in ipairs(chamsConns) do
+			if c and c.Connected then c:Disconnect() end
+		end
+		table.clear(chamsConns)
+		if chamsFolder then chamsFolder:Destroy() chamsFolder = nil end
+	end
+end
+
+-- ======================== Friend / Unfriend ========================
+local function friendPlayer(target)
+	local plr = asPlayer(target)
+	if not plr then
+		ctx.notify("Friend", "Player not found: " .. tostring(target), 2)
+		return
+	end
+	local ok, err = pcall(function()
+		local req = request or http_request or (syn and syn.request)
+		if not req then error("no request function") end
+		local res = req({
+			Url = "https://friends.roblox.com/v1/users/" .. tostring(plr.UserId) .. "/request-friendship",
+			Method = "POST",
+			Headers = { ["Content-Type"] = "application/json" },
+			Body = "{}",
+		})
+	end)
+	if ok then
+		ctx.notify("Friend", "Request sent to " .. plr.DisplayName, 2)
+	else
+		ctx.notify("Friend", "Failed: " .. tostring(err), 2)
+	end
+end
+
+local function unfriendPlayer(target)
+	local plr = asPlayer(target)
+	if not plr then
+		ctx.notify("Unfriend", "Player not found: " .. tostring(target), 2)
+		return
+	end
+	local ok, err = pcall(function()
+		local req = request or http_request or (syn and syn.request)
+		if not req then error("no request function") end
+		req({
+			Url = "https://friends.roblox.com/v1/users/" .. tostring(plr.UserId) .. "/unfriend",
+			Method = "POST",
+			Headers = { ["Content-Type"] = "application/json" },
+			Body = "{}",
+		})
+	end)
+	if ok then
+		ctx.notify("Unfriend", "Unfriended " .. plr.DisplayName, 2)
+	else
+		ctx.notify("Unfriend", "Failed: " .. tostring(err), 2)
+	end
+end
+
+-- ======================== Hide / Unhide ========================
+local hiddenPlayers = {}
+
+local function hidePlayer(target)
+	local plr = asPlayer(target)
+	if not plr then
+		ctx.notify("Hide", "Player not found: " .. tostring(target), 2)
+		return
+	end
+	hiddenPlayers[plr.UserId] = true
+	local char = plr.Character
+	if char then
+		for _, part in ipairs(char:GetDescendants()) do
+			if part:IsA("BasePart") or part:IsA("Decal") or part:IsA("Texture") then
+				part.Transparency = 1
+			end
+		end
+		local nametag = char:FindFirstChild("Head") and char.Head:FindFirstChildOfClass("BillboardGui")
+		if nametag then nametag.Enabled = false end
+	end
+	pcall(function()
+		local StarterGui = game:GetService("StarterGui")
+		StarterGui:SetCore("ChatMakeSystemMessage", {
+			Text = "[CHILLZ] Muted " .. plr.DisplayName,
+			Color = Color3.fromRGB(255, 100, 100),
+		})
+	end)
+	pcall(function() plr:SetExtraData("Muted", true) end)
+	ctx.notify("Hide", "Hidden & muted " .. plr.DisplayName, 2)
+end
+
+local function unhidePlayer(target)
+	local plr = asPlayer(target)
+	if not plr then
+		ctx.notify("Unhide", "Player not found: " .. tostring(target), 2)
+		return
+	end
+	hiddenPlayers[plr.UserId] = nil
+	local char = plr.Character
+	if char then
+		for _, part in ipairs(char:GetDescendants()) do
+			if part:IsA("BasePart") then
+				if part.Name == "HumanoidRootPart" then
+					part.Transparency = 1
+				else
+					part.Transparency = 0
+				end
+			elseif part:IsA("Decal") or part:IsA("Texture") then
+				part.Transparency = 0
+			end
+		end
+		local nametag = char:FindFirstChild("Head") and char.Head:FindFirstChildOfClass("BillboardGui")
+		if nametag then nametag.Enabled = true end
+	end
+	pcall(function() plr:SetExtraData("Muted", false) end)
+	ctx.notify("Unhide", "Unhidden & unmuted " .. plr.DisplayName, 2)
+end
+
+-- ======================== Hush (mute only) ========================
+local hushedPlayers = {}
+
+local function hushPlayer(target)
+	local plr = asPlayer(target)
+	if not plr then
+		ctx.notify("Hush", "Player not found: " .. tostring(target), 2)
+		return
+	end
+	hushedPlayers[plr.UserId] = true
+	pcall(function() plr:SetExtraData("Muted", true) end)
+	pcall(function()
+		local StarterGui = game:GetService("StarterGui")
+		StarterGui:SetCore("ChatMakeSystemMessage", {
+			Text = "[CHILLZ] Muted " .. plr.DisplayName,
+			Color = Color3.fromRGB(255, 170, 50),
+		})
+	end)
+	ctx.notify("Hush", "Muted " .. plr.DisplayName, 2)
+end
+
+local function unhushPlayer(target)
+	local plr = asPlayer(target)
+	if not plr then
+		ctx.notify("Unhush", "Player not found: " .. tostring(target), 2)
+		return
+	end
+	hushedPlayers[plr.UserId] = nil
+	pcall(function() plr:SetExtraData("Muted", false) end)
+	ctx.notify("Unhush", "Unmuted " .. plr.DisplayName, 2)
+end
 
 -- Reset walk speed and jump power to Roblox defaults and save them
 local function resetMovement()
@@ -713,6 +1073,18 @@ local Features = {
 	fetchFriends = fetchFriends,
 	friendPresence = friendPresence,
 	joinFriend = joinFriend,
+	setAntivoid = setAntivoid,
+	antivoidOn = function() return antivoidOn end,
+	setEsp = setEsp,
+	espOn = function() return espOn end,
+	setChams = setChams,
+	chamsOn = function() return chamsOn end,
+	friendPlayer = friendPlayer,
+	unfriendPlayer = unfriendPlayer,
+	hidePlayer = hidePlayer,
+	unhidePlayer = unhidePlayer,
+	hushPlayer = hushPlayer,
+	unhushPlayer = unhushPlayer,
 }
 
 ctx.S = S
