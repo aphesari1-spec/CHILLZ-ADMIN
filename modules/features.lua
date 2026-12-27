@@ -553,6 +553,7 @@ local lastGroundCF = nil
 local avWasCarried = false
 local avDisabledDead = false -- true while WE have the Dead state disabled for a carry
 local avSavedFPDH = nil -- original FallenPartsDestroyHeight while we have it lowered
+local avRecover = nil -- os.clock() when a catch happened; stay unkillable until safe
 local carrierCache, carrierCacheT = nil, 0
 local AV_GROUND_CHECK = 12 -- studs below root that still count as standing on ground
 local AV_DROP = 50 -- teleport back once we fall this many studs below the last safe spot
@@ -667,6 +668,7 @@ local function setAntivoid(v)
 		if root then lastGroundCF = root.CFrame end
 	else
 		avWasCarried = false
+		avRecover = nil
 		local hum = getHumanoid()
 		-- If the destroy floor is lowered and we are below the original, get to safety
 		-- before restoring it, or restoring would destroy us.
@@ -741,15 +743,21 @@ local function avEnterVoidImmune(hum)
 	end
 end
 
--- Restore the destroy floor and death handling. The caller MUST teleport us to
--- safety first if we are below the original floor, or restoring it destroys us.
-local function avExitVoidImmune(hum)
+-- Restore only the destroy floor (NOT death handling). Caller must be at a safe
+-- height first, or restoring it destroys us.
+local function avRestoreFPDH()
 	if avSavedFPDH ~= nil then
 		local v = avSavedFPDH
 		pcall(function() workspace.FallenPartsDestroyHeight = v end)
 		avSavedFPDH = nil
-		avlog("EXIT immune: restored FPDH=" .. tostring(v))
+		avlog("restored FPDH=" .. tostring(v))
 	end
+end
+
+-- Restore the destroy floor and death handling. The caller MUST teleport us to
+-- safety first if we are below the original floor, or restoring it destroys us.
+local function avExitVoidImmune(hum)
+	avRestoreFPDH()
 	avDisableGod(hum)
 end
 
@@ -816,34 +824,54 @@ local function antivoidTick()
 	-- -------------------------------------------------------------------------
 
 	if carrierAlive then
-		-- Follow the carrier down (keep god mode + lowered destroy floor as extra
-		-- protection), BUT the game kills with BreakJoints/Destroy at roughly its own
-		-- original destroy floor, which nothing client-side can block. So break free
-		-- of the carrier and teleport back just before reaching that height.
+		-- Follow the carrier down (god mode + lowered destroy floor as protection).
+		-- The game deals a lethal state in the void that god mode only HIDES, so we
+		-- must break free and teleport back before the real kill height AND stay
+		-- unkillable through a recovery window afterwards, or that hidden death fires
+		-- the moment god mode is removed.
 		avWasCarried = true
-		avEnterVoidImmune(hum)
+		avEnterVoidImmune(hum) -- god mode on (health full + Dead off) + floor lowered
 		local voidFloor = (avSavedFPDH or -500) + 150
 		if lastGroundCF and root.Position.Y < voidFloor then
+			local atY = root.Position.Y
 			local broke = breakCarryJoints()
-			avExitVoidImmune(hum) -- restore original floor now that we're leaving
 			teleportToSafe(root, hum)
+			-- Keep god mode + lowered floor ON through recovery; do NOT restore yet, or
+			-- the hidden void death fires the instant we remove it.
+			avRecover = os.clock()
 			carrierCache, carrierCacheT = nil, 0 -- force a fresh carrier scan next tick
 			avWasCarried = false
-			avlog(("carried CATCH at y=%.0f floor=%.0f broke=%d"):format(root.Position.Y, voidFloor, broke))
+			avlog(("carried CATCH at y=%.0f floor=%.0f broke=%d -> recovering"):format(atY, voidFloor, broke))
 		end
 		return
 	end
 
-	-- Carrier died or let us go while carried: get to safety FIRST, then restore the
-	-- destroy floor ("when the other person dies it teleports me back").
+	-- Carrier died or let us go while carried: get to safety, keep god mode on, and
+	-- recover ("when the other person dies it teleports me back").
 	if avWasCarried then
+		avEnterVoidImmune(hum) -- make sure god mode is on before we leave the void
 		if lastGroundCF and root.Position.Y < (lastGroundCF.Position.Y - 5) then
 			teleportToSafe(root, hum)
 		end
-		avExitVoidImmune(hum)
+		avRecover = os.clock()
 		avWasCarried = false
+		avlog("carrier gone -> teleport + recovering")
 		return
 	end
+
+	-- Recovery after a catch: stay unkillable and health-topped until we have been
+	-- safely on the ground for a moment, so the hidden void death is flushed.
+	if avRecover then
+		avEnterVoidImmune(hum) -- keeps Dead off + health full (and floor low)
+		if grounded and (os.clock() - avRecover) > 1.0 then
+			avRecover = nil
+			avExitVoidImmune(hum) -- now safe: restore floor + allow normal death
+			lastGroundCF = root.CFrame
+			avlog("recovery done")
+		end
+		return
+	end
+
 	avExitVoidImmune(hum) -- idempotent: make sure normal handling is restored
 
 	-- Standing on solid ground and not falling -> remember this as the safe spot.
