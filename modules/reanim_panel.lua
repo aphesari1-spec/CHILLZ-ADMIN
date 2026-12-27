@@ -1855,51 +1855,8 @@ local TAB_SHOWN = UDim2.new(1, 14, 0, 64) -- 14 px of the pill are past the edge
 local TAB_HIDDEN = UDim2.new(1, 170, 0, 64)
 local tabTween = nil
 
-sideTab = Instance.new("TextButton")
-sideTab.Name = "ReanimSideTab"
-sideTab.AnchorPoint = Vector2.new(1, 0)
-sideTab.Position = TAB_HIDDEN
-sideTab.Size = UDim2.fromOffset(118, 32)
-sideTab.BackgroundColor3 = C.bg
-sideTab.AutoButtonColor = false
-sideTab.BorderSizePixel = 0
-sideTab.Text = ""
-sideTab.Visible = false
-sideTab.Parent = gui
-corner(sideTab, 16)
-local sideTabStroke = Instance.new("UIStroke")
-sideTabStroke.Color = C.border
-sideTabStroke.Thickness = 1
-sideTabStroke.Transparency = 0.2
-sideTabStroke.Parent = sideTab
-
-local sideTabIcon = Instance.new("Frame")
-sideTabIcon.Name = "Icon"
-sideTabIcon.Position = UDim2.fromOffset(4, 4)
-sideTabIcon.Size = UDim2.fromOffset(24, 24)
-sideTabIcon.BackgroundColor3 = ACCENT
-sideTabIcon.BorderSizePixel = 0
-sideTabIcon.Parent = sideTab
-corner(sideTabIcon, 12)
-if ctx.ui and ctx.ui.newIcon then
-	local ic = ctx.ui.newIcon("figure", 14, sideTabIcon)
-	if ic and ic.setColor then
-		ic.setColor(WHITE, false)
-	end
-end
-
-local sideTabLabel = Instance.new("TextLabel")
-sideTabLabel.Name = "Label"
-sideTabLabel.BackgroundTransparency = 1
-sideTabLabel.Position = UDim2.fromOffset(34, 0)
-sideTabLabel.Size = UDim2.new(1, -38, 1, 0)
-sideTabLabel.Font = Enum.Font.GothamBold
-sideTabLabel.Text = "Reanimate"
-sideTabLabel.TextColor3 = WHITE
-sideTabLabel.TextSize = 12
-sideTabLabel.TextXAlignment = Enum.TextXAlignment.Left
-sideTabLabel.TextTruncate = Enum.TextTruncate.AtEnd
-sideTabLabel.Parent = sideTab
+local tabHandle = ctx.miniTabs.create({ label = "Reanimate", iconName = "figure", accent = ACCENT })
+sideTab = tabHandle.button
 
 -- Stops anything that depends on the window being on screen (Live follow, reach, touch).
 local function resetInput()
@@ -1921,13 +1878,7 @@ local function minimize()
 		Position = WIN_HIDDEN,
 	})
 	windowTween:Play()
-	sideTab.Visible = true
-	sideTab.Position = TAB_HIDDEN
-	if tabTween then tabTween:Cancel() end
-	tabTween = TweenService:Create(sideTab, TweenInfo.new(0.25, Enum.EasingStyle.Quint, Enum.EasingDirection.Out), {
-		Position = TAB_SHOWN,
-	})
-	tabTween:Play()
+	tabHandle.show()
 	task.delay(0.21, function()
 		if generation == windowGeneration and minimized then
 			win.Visible = false
@@ -1940,16 +1891,7 @@ local function restore()
 	minimized = false
 	windowGeneration += 1
 	win.Visible = true
-	if tabTween then tabTween:Cancel() end
-	tabTween = TweenService:Create(sideTab, TweenInfo.new(0.2, Enum.EasingStyle.Quint, Enum.EasingDirection.In), {
-		Position = TAB_HIDDEN,
-	})
-	tabTween:Play()
-	tabTween.Completed:Connect(function()
-		if not minimized then
-			sideTab.Visible = false
-		end
-	end)
+	tabHandle.hide()
 	if windowTween then windowTween:Cancel() end
 	windowTween = TweenService:Create(win, TweenInfo.new(0.22, Enum.EasingStyle.Quint, Enum.EasingDirection.Out), {
 		BackgroundTransparency = 0,
@@ -1957,6 +1899,8 @@ local function restore()
 	})
 	windowTween:Play()
 end
+
+tabHandle.onRestore = restore
 
 function M.open()
 	if minimized then
@@ -1986,8 +1930,7 @@ function M.close()
 	windowGeneration += 1
 	local generation = windowGeneration
 	minimized = false
-	sideTab.Visible = false
-	if tabTween then tabTween:Cancel() end
+	tabHandle.hide()
 	resetInput()
 	if windowTween then windowTween:Cancel() end
 	windowTween = TweenService:Create(win, TweenInfo.new(0.14, Enum.EasingStyle.Quad, Enum.EasingDirection.In), {
@@ -2010,7 +1953,6 @@ ctx.bind(closeBtn.MouseButton1Click, function()
 	M.close()
 end)
 ctx.bind(minBtn.MouseButton1Click, minimize)
-ctx.bind(sideTab.MouseButton1Click, restore)
 
 loadUserEmotes()
 ctx.reanimPanel = M
