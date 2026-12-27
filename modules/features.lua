@@ -551,8 +551,7 @@ end
 local antivoidOn = false
 local lastGroundCF = nil
 local AV_GROUND_CHECK = 12 -- studs below root that still count as standing on ground
-local AV_NO_GROUND = 2000 -- nothing within this far below means we are over the void
-local AV_FALL_LIMIT = 80 -- or dropping this far below the last safe spot = catch early
+local AV_DROP = 50 -- teleport back once we fall this many studs below the last safe spot
 
 local function avRaycastDown(from, dist, char)
 	local params = RaycastParams.new()
@@ -593,12 +592,10 @@ local function antivoidTick()
 
 	if not lastGroundCF then return end
 
-	-- Catch when there is nothing below for a long way (stepped over the void edge),
-	-- or when we have already dropped well below the safe spot (deep pit / kill zone).
-	-- Either fires high above the void, so we never touch it or take the fall.
-	local overVoid = avRaycastDown(root.Position, AV_NO_GROUND, char) == nil
-	local droppedFar = root.Position.Y < (lastGroundCF.Position.Y - AV_FALL_LIMIT)
-	if overVoid or droppedFar then
+	-- Fixed height: catch once we have fallen AV_DROP studs below the last safe spot.
+	-- That is well above the void (a real void fall is far longer), so we never die
+	-- to it, but you still fall a little first and can step/jump off edges normally.
+	if root.Position.Y < (lastGroundCF.Position.Y - AV_DROP) then
 		root.CFrame = lastGroundCF + Vector3.new(0, 3, 0)
 		pcall(function() root.AssemblyLinearVelocity = Vector3.zero end)
 		hum:ChangeState(Enum.HumanoidStateType.GettingUp)
