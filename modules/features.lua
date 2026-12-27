@@ -550,8 +550,13 @@ end
 -- ======================== Antivoid ========================
 local antivoidOn = false
 local lastGroundCF = nil
+local avPinUntil = 0 -- os.clock() until which we hold the root pinned at safe ground
+local avPinStart = 0 -- os.clock() when the current pin began (caps how long we extend it)
+local avAnchored = false -- true while WE have the root anchored to resist a carry drag
 local AV_GROUND_CHECK = 12 -- studs below root that still count as standing on ground
 local AV_DROP = 45 -- snap back once we fall this many studs below the last safe spot
+local AV_PIN = 0.4 -- seconds to hold the root pinned after a catch
+local AV_PIN_MAX = 3 -- never extend a single pin longer than this, so we can't freeze forever
 
 local function avRaycastDown(from, dist, char)
 	local params = RaycastParams.new()
@@ -608,12 +613,29 @@ local function breakCarryJoints()
 	return n
 end
 
+-- Anchor / unanchor the root. Anchoring makes the part immovable, so a weld we do
+-- not own (a carrier's) or a server-side drag cannot pull it down into the void --
+-- a plain CFrame teleport does not stick while something else owns our physics.
+local function avSetAnchor(root, on)
+	if on then
+		avAnchored = true
+		if root then pcall(function() root.Anchored = true end) end -- idempotent; re-applies if the root changed
+	else
+		if avAnchored then
+			avAnchored = false
+			if root then pcall(function() root.Anchored = false end) end
+		end
+	end
+end
+
 local function setAntivoid(v)
 	antivoidOn = v
 	if v then
 		local root = getRoot()
 		if root then lastGroundCF = root.CFrame end
 	else
+		avSetAnchor(getRoot(), false) -- never leave the player anchored/frozen
+		avPinUntil = 0
 		lastGroundCF = nil
 	end
 end
@@ -625,10 +647,35 @@ local function teleportToSafe(root, hum)
 end
 
 local function antivoidTick()
-	if not antivoidOn or S.fly then return end
+	if not antivoidOn or S.fly then
+		avSetAnchor(getRoot(), false) -- don't leave the root anchored when we bail out
+		return
+	end
 	local root, hum = getRoot(), getHumanoid()
 	if not root or not hum then return end
 	local char = getChar()
+
+	-- Pin window after a catch: hold the root fixed at safe ground and keep breaking any
+	-- re-grab, so a carrier (whose weld we don't own) or a server-side drag can't pull us
+	-- back down into the void. The root is anchored during this window, so the position
+	-- is authoritative even when we don't own the assembly. Extended while a carrier is
+	-- still grabbing, but never past AV_PIN_MAX so we can never freeze permanently.
+	if os.clock() < avPinUntil then
+		avSetAnchor(root, true) -- keep the current root anchored for the whole window
+		local broke = breakCarryJoints()
+		if lastGroundCF then
+			pcall(function()
+				root.CFrame = lastGroundCF + Vector3.new(0, 3, 0)
+				root.AssemblyLinearVelocity = Vector3.zero
+			end)
+		end
+		if broke > 0 and (os.clock() - avPinStart) < AV_PIN_MAX then
+			avPinUntil = os.clock() + AV_PIN
+		end
+		return
+	elseif avAnchored then
+		avSetAnchor(root, false) -- window over: let the player move again
+	end
 
 	-- Standing on solid ground and not falling -> remember this as the safe spot.
 	local grounded = avRaycastDown(root.Position, AV_GROUND_CHECK, char) ~= nil
@@ -649,15 +696,17 @@ local function antivoidTick()
 	local floorY = -1e9
 	pcall(function() floorY = workspace.FallenPartsDestroyHeight + 50 end)
 
-	-- Catch EARLY, before the void. Once we drop AV_DROP studs below the safe spot (or
-	-- near the kill floor), break free of any carrier so the teleport actually sticks
-	-- (teleporting a welded part just snaps back), then snap to safe ground. Catching
-	-- this shallow means our character never goes deep enough for the game to kill or
-	-- server-respawn us -- the only thing that reliably survives being carried into the
-	-- void, since the game force-respawns anyone it sees reach the bottom.
+	-- Dropped toward the void (carried or not): break any carrier weld, snap to safe
+	-- ground, then ANCHOR + pin the root so it physically cannot be dragged down into
+	-- the void. Keeping the root out of the void is what stops the game from killing /
+	-- server-respawning us -- a plain teleport failed because the carrier owned our root
+	-- and pulled it back down before ownership reverted.
 	if root.Position.Y < (lastGroundCF.Position.Y - AV_DROP) or root.Position.Y < floorY then
 		breakCarryJoints()
 		teleportToSafe(root, hum)
+		avSetAnchor(root, true)
+		avPinStart = os.clock()
+		avPinUntil = os.clock() + AV_PIN
 	end
 end
 
