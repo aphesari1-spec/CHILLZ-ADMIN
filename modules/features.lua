@@ -1158,30 +1158,37 @@ local function clickableOf(inst)
 	return nil
 end
 
--- After a SetCore prompt appears in CoreGui, find its confirm element by text
--- (button OR label) and fire the clickable, so it closes without a manual tap.
--- Degrades to leaving the prompt open (one tap) if the element can't be fired.
-local function autoConfirmPrompt(tag, wantTexts)
+-- After a SetCore prompt appears, find its confirm element by text (button OR
+-- label) and fire the clickable, so it closes without a manual tap. Calls
+-- onFired() on success, onManual() if the element can't be found/fired.
+local function autoConfirmPrompt(tag, wantTexts, onFired, onManual)
 	task.spawn(function()
 		local roots = {}
 		pcall(function() roots[#roots + 1] = game:GetService("CoreGui") end)
 		if gethui then pcall(function() roots[#roots + 1] = gethui() end) end
+		pcall(function() roots[#roots + 1] = ctx.LP:FindFirstChildOfClass("PlayerGui") end)
 		if #roots == 0 then
-			warn("[CHILLZ " .. tag .. "] auto-confirm: no CoreGui access")
+			warn("[CHILLZ " .. tag .. "] auto-confirm: no GUI access")
+			if onManual then onManual() end
 			return
 		end
+		-- Exact match only: substring would hit the dialog's descriptive label
+		-- (e.g. "...remove X from your friends list?") instead of the button.
 		local function matches(txt)
 			for _, want in ipairs(wantTexts) do
-				if txt == want or string.find(txt, want, 1, true) then return true end
+				if txt == want then return true end
 			end
 			return false
 		end
 		local seen = {}
-		local deadline = os.clock() + 2.5
+		local logged = false
+		local deadline = os.clock() + 6
 		while os.clock() < deadline do
+			local counts = {}
 			for _, root in ipairs(roots) do
 				local ok, kids = pcall(function() return root:GetDescendants() end)
 				if ok and type(kids) == "table" then
+					counts[#counts + 1] = #kids
 					for _, d in ipairs(kids) do
 						local hasText, txt = false, ""
 						pcall(function()
@@ -1197,18 +1204,27 @@ local function autoConfirmPrompt(tag, wantTexts)
 								if btn then
 									local okf = fireButton(btn)
 									warn("[CHILLZ " .. tag .. "] auto-confirm: fired '" .. txt .. "' => " .. (okf and "OK" or "no fire tool"))
+									if okf and onFired then onFired() end
+									if not okf and onManual then onManual() end
 									return
 								end
 							end
 						end
 					end
+				else
+					counts[#counts + 1] = -1
 				end
 			end
-			task.wait(0.1)
+			if not logged then
+				logged = true
+				warn("[CHILLZ " .. tag .. "] auto-confirm: descendants " .. table.concat(counts, "/"))
+			end
+			task.wait(0.15)
 		end
 		local list = {}
 		for t in pairs(seen) do list[#list + 1] = t end
 		warn("[CHILLZ " .. tag .. "] auto-confirm: no match. Texts seen: " .. table.concat(list, ", "))
+		if onManual then onManual() end
 	end)
 end
 
@@ -1240,23 +1256,22 @@ local function friendPlayer(target)
 		return
 	end
 	warn("[CHILLZ FRIEND] friend " .. plr.Name .. " (id=" .. plr.UserId .. ")")
+	friendCache[plr.UserId] = nil
 	-- 1) Try the direct method (namecall + direct-ref bypass, with elevation).
 	-- If it works, the request sends silently with no dialog.
-	local sent = callOnTarget("FRIEND", plr, "RequestFriendship")
-	-- 2) If blocked, spawn the SetCore prompt and auto-fire its Send button.
-	if not sent then
-		local okP = pcall(function()
-			game:GetService("StarterGui"):SetCore("PromptSendFriendRequest", plr)
-		end)
-		warn("[CHILLZ FRIEND] SetCore PromptSendFriendRequest => " .. (okP and "OK" or "FAIL"))
-		if okP then
-			autoConfirmPrompt("FRIEND", { "send", "send request", "yes", "confirm" })
-			sent = true
-		end
-	end
-	friendCache[plr.UserId] = nil
-	if sent then
+	if callOnTarget("FRIEND", plr, "RequestFriendship") then
 		ctx.notify("Friend", "Friend request sent to " .. plr.DisplayName, 2)
+		return
+	end
+	-- 2) If blocked, spawn the SetCore prompt and auto-fire its Send button.
+	local okP = pcall(function()
+		game:GetService("StarterGui"):SetCore("PromptSendFriendRequest", plr)
+	end)
+	warn("[CHILLZ FRIEND] SetCore PromptSendFriendRequest => " .. (okP and "OK" or "FAIL"))
+	if okP then
+		autoConfirmPrompt("FRIEND", { "send", "send request", "confirm" },
+			function() ctx.notify("Friend", "Friend request sent to " .. plr.DisplayName, 2) end,
+			function() ctx.notify("Friend", "Tap Send in the dialog for " .. plr.DisplayName, 3) end)
 	else
 		ctx.notify("Friend", "Failed — check console", 3)
 	end
@@ -1273,22 +1288,21 @@ local function unfriendPlayer(target)
 		return
 	end
 	warn("[CHILLZ UNFRIEND] unfriend " .. plr.Name .. " (id=" .. plr.UserId .. ")")
-	-- 1) Try the direct method (namecall + direct-ref bypass, with elevation).
-	local done = callOnTarget("UNFRIEND", plr, "RevokeFriendship")
-	-- 2) If blocked, spawn the SetCore prompt and auto-fire its confirm button.
-	if not done then
-		local okP = pcall(function()
-			game:GetService("StarterGui"):SetCore("PromptUnfriend", plr)
-		end)
-		warn("[CHILLZ UNFRIEND] SetCore PromptUnfriend => " .. (okP and "OK" or "FAIL"))
-		if okP then
-			autoConfirmPrompt("UNFRIEND", { "unfriend", "remove", "remove friend", "yes", "confirm" })
-			done = true
-		end
-	end
 	friendCache[plr.UserId] = nil
-	if done then
+	-- 1) Try the direct method (namecall + direct-ref bypass, with elevation).
+	if callOnTarget("UNFRIEND", plr, "RevokeFriendship") then
 		ctx.notify("Unfriend", "Unfriended " .. plr.DisplayName, 2)
+		return
+	end
+	-- 2) If blocked, spawn the SetCore prompt and auto-fire its Unfriend button.
+	local okP = pcall(function()
+		game:GetService("StarterGui"):SetCore("PromptUnfriend", plr)
+	end)
+	warn("[CHILLZ UNFRIEND] SetCore PromptUnfriend => " .. (okP and "OK" or "FAIL"))
+	if okP then
+		autoConfirmPrompt("UNFRIEND", { "unfriend", "remove friend", "remove" },
+			function() ctx.notify("Unfriend", "Unfriended " .. plr.DisplayName, 2) end,
+			function() ctx.notify("Unfriend", "Tap Unfriend in the dialog for " .. plr.DisplayName, 3) end)
 	else
 		ctx.notify("Unfriend", "Can't unfriend here — Delta blocks it. Use Roblox app", 4)
 	end
