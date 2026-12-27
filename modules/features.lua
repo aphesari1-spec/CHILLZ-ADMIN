@@ -1083,6 +1083,35 @@ local function isFriendsWith(plr)
 	return val
 end
 
+local function friendHttp(uid, endpoint)
+	local req = request or http_request or (syn and syn.request)
+	if not req then return false, "no request" end
+	local url = "https://friends.roblox.com/v1/users/" .. tostring(uid) .. "/" .. endpoint
+	local ok1, res1 = pcall(req, {
+		Url = url,
+		Method = "POST",
+		Headers = { ["Content-Type"] = "application/json" },
+		Body = "{}",
+	})
+	if ok1 and res1 and res1.StatusCode == 403 and res1.Headers then
+		local csrf = res1.Headers["x-csrf-token"] or res1.Headers["X-CSRF-TOKEN"] or res1.Headers["X-Csrf-Token"]
+		if csrf then
+			local ok2, res2 = pcall(req, {
+				Url = url,
+				Method = "POST",
+				Headers = {
+					["Content-Type"] = "application/json",
+					["X-CSRF-TOKEN"] = csrf,
+				},
+				Body = "{}",
+			})
+			if ok2 and res2 and res2.StatusCode == 200 then return true end
+		end
+	end
+	if ok1 and res1 and res1.StatusCode == 200 then return true end
+	return false, "http " .. tostring(ok1 and res1 and res1.StatusCode or "fail")
+end
+
 local function friendPlayer(target)
 	local plr = asPlayer(target)
 	if not plr then
@@ -1093,21 +1122,26 @@ local function friendPlayer(target)
 		ctx.notify("Friend", "Can't friend yourself", 2)
 		return
 	end
-	local done = false
-	local SG = game:GetService("StarterGui")
-	local ok1 = pcall(function() SG:SetCore("PromptSendFriendRequest", plr) end)
-	if ok1 then done = true end
-	if not done then
-		local ok2 = pcall(function()
-			task.spawn(function() ctx.LP:RequestFriendship(plr) end)
-		end)
-		if ok2 then done = true end
+	local ok1 = pcall(function() ctx.LP:RequestFriendship(plr) end)
+	if ok1 then
+		friendCache[plr.UserId] = nil
+		ctx.notify("Friend", "Request sent to " .. plr.DisplayName, 2)
+		return
 	end
-	if done then
+	local ok2 = pcall(function()
+		game:GetService("StarterGui"):SetCore("PromptSendFriendRequest", plr)
+	end)
+	if ok2 then
+		friendCache[plr.UserId] = nil
+		ctx.notify("Friend", "Request sent to " .. plr.DisplayName, 2)
+		return
+	end
+	local ok3, err3 = friendHttp(plr.UserId, "request-friendship")
+	if ok3 then
 		friendCache[plr.UserId] = nil
 		ctx.notify("Friend", "Request sent to " .. plr.DisplayName, 2)
 	else
-		ctx.notify("Friend", "Failed to send request", 2)
+		ctx.notify("Friend", "Failed: " .. tostring(err3), 2)
 	end
 end
 
@@ -1121,21 +1155,18 @@ local function unfriendPlayer(target)
 		ctx.notify("Unfriend", "Can't unfriend yourself", 2)
 		return
 	end
-	local done = false
-	local ok1 = pcall(function()
-		task.spawn(function() ctx.LP:RevokeFriendship(plr) end)
-	end)
-	if ok1 then done = true end
-	if not done then
-		local SG = game:GetService("StarterGui")
-		pcall(function() SG:SetCore("PromptUnfriendPlayer", plr) end)
-		done = true
+	local ok1 = pcall(function() ctx.LP:RevokeFriendship(plr) end)
+	if ok1 then
+		friendCache[plr.UserId] = nil
+		ctx.notify("Unfriend", "Unfriended " .. plr.DisplayName, 2)
+		return
 	end
-	if done then
+	local ok2, err2 = friendHttp(plr.UserId, "unfriend")
+	if ok2 then
 		friendCache[plr.UserId] = nil
 		ctx.notify("Unfriend", "Unfriended " .. plr.DisplayName, 2)
 	else
-		ctx.notify("Unfriend", "Failed", 2)
+		ctx.notify("Unfriend", "Failed: " .. tostring(err2), 2)
 	end
 end
 

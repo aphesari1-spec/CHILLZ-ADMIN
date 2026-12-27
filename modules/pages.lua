@@ -181,10 +181,6 @@ local function playerRow(plr)
 					local ok, friends = pcall(ctx.features.isFriendsWith, plr)
 					return (ok and friends) and "Unfriend" or "Friend"
 				end,
-				active = function()
-					local ok, friends = pcall(ctx.features.isFriendsWith, plr)
-					return ok and friends
-				end,
 				run = function()
 					local ok, friends = pcall(ctx.features.isFriendsWith, plr)
 					if ok and friends then
