@@ -551,6 +551,7 @@ end
 local antivoidOn = false
 local lastGroundCF = nil
 local avWasCarried = false
+local avDisabledDead = false -- true while WE have the Dead state disabled for a carry
 local carrierCache, carrierCacheT = nil, 0
 local AV_GROUND_CHECK = 12 -- studs below root that still count as standing on ground
 local AV_DROP = 50 -- teleport back once we fall this many studs below the last safe spot
@@ -630,6 +631,13 @@ local function setAntivoid(v)
 	else
 		lastGroundCF = nil
 		avWasCarried = false
+		if avDisabledDead then
+			avDisabledDead = false
+			local hum = getHumanoid()
+			if hum then
+				pcall(function() hum:SetStateEnabled(Enum.HumanoidStateType.Dead, true) end)
+			end
+		end
 	end
 end
 
@@ -637,6 +645,26 @@ local function teleportToSafe(root, hum)
 	root.CFrame = lastGroundCF + Vector3.new(0, 3, 0)
 	pcall(function() root.AssemblyLinearVelocity = Vector3.zero end)
 	hum:ChangeState(Enum.HumanoidStateType.GettingUp)
+end
+
+-- "Disable the void" while carried: stop the humanoid from dying and keep its
+-- health topped, so a kill-brick / void script can't kill us even though we are
+-- not teleporting. Only our own change is ever undone, so this never fights
+-- reanim's own Dead-state handling for longer than a frame.
+local function avEnableGod(hum)
+	avDisabledDead = true
+	pcall(function() hum:SetStateEnabled(Enum.HumanoidStateType.Dead, false) end)
+	pcall(function()
+		if hum.Health < hum.MaxHealth then hum.Health = hum.MaxHealth end
+	end)
+end
+
+local function avDisableGod(hum)
+	if not avDisabledDead then return end
+	avDisabledDead = false
+	if hum then
+		pcall(function() hum:SetStateEnabled(Enum.HumanoidStateType.Dead, true) end)
+	end
 end
 
 local function antivoidTick()
@@ -653,6 +681,37 @@ local function antivoidTick()
 	local falling = st == Enum.HumanoidStateType.Freefall
 		or st == Enum.HumanoidStateType.FallingDown
 		or vy < -2
+	-- The engine kills a character once it passes FallenPartsDestroyHeight, so this
+	-- is the absolute floor we must never cross.
+	local floorY = -1e9
+	pcall(function() floorY = workspace.FallenPartsDestroyHeight + 50 end)
+
+	-- Being carried by a living player (e.g. Mic Up pickup)?
+	local carrier = getCarrier()
+	local carrierAlive = false
+	if carrier and carrier.Character then
+		local ch = carrier.Character:FindFirstChildOfClass("Humanoid")
+		carrierAlive = ch ~= nil and ch.Health > 0
+	end
+
+	if carrierAlive then
+		-- Disable the void while carried: make us unkillable and do NOT teleport, so
+		-- we stay with the carrier even over the void. Only catch at the engine floor
+		-- as a last resort (parts get destroyed there regardless of god mode).
+		avWasCarried = true
+		avEnableGod(hum)
+		if root.Position.Y < floorY and lastGroundCF then
+			teleportToSafe(root, hum)
+			avDisableGod(hum)
+			avWasCarried = false
+		end
+		return
+	end
+
+	-- Not carried anymore: restore normal death handling (undo our own change only).
+	avDisableGod(hum)
+
+	-- Standing on solid ground and not falling -> remember this as the safe spot.
 	if grounded and not falling then
 		lastGroundCF = root.CFrame
 		avWasCarried = false
@@ -661,31 +720,9 @@ local function antivoidTick()
 
 	if not lastGroundCF then return end
 
-	-- The engine kills a character once it passes FallenPartsDestroyHeight, so this
-	-- is the absolute floor we must never cross.
-	local floorY = -1e9
-	pcall(function() floorY = workspace.FallenPartsDestroyHeight + 50 end)
-
-	-- Being carried by a living player (e.g. Mic Up pickup): do NOT teleport, so we
-	-- stay with them even if they jump off. Only catch at the kill floor so we can't
-	-- actually die while carried.
-	local carrier = getCarrier()
-	local carrierAlive = false
-	if carrier and carrier.Character then
-		local ch = carrier.Character:FindFirstChildOfClass("Humanoid")
-		carrierAlive = ch ~= nil and ch.Health > 0
-	end
-	if carrierAlive then
-		avWasCarried = true
-		if root.Position.Y < floorY then
-			teleportToSafe(root, hum)
-			avWasCarried = false
-		end
-		return
-	end
-
-	-- Not carried. If the carrier just died/let go while we were being carried, catch
-	-- us now ("when the other person dies it teleports me back").
+	-- If the carrier just died/let go while we were being carried, catch us now
+	-- ("when the other person dies it teleports me back"). Also the normal fixed
+	-- height drop and the absolute kill-floor backstop.
 	local droppedBelowSafe = root.Position.Y < (lastGroundCF.Position.Y - AV_DROP)
 	local nearKillFloor = root.Position.Y < floorY
 	local carryEnded = avWasCarried and root.Position.Y < (lastGroundCF.Position.Y - 5)
