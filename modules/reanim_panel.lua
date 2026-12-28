@@ -36,11 +36,16 @@ local DEFAULT_REACH_RANGE = 400
 local INFINITE_REACH_RANGE = 1000000
 local FALLBACK_REACH = 40
 
--- Emote registry. Each entry: { id, title, caption, file, custom, userAdded, localPath } where file is relative to the repo root.
-local EMOTES = {
-	{ id = "october_who_decided_that", title = "October who decided that", caption = "made by October", file = "emotes/WhoDecidedThat.lua", custom = true },
-	{ id = "jewls_emote", title = "Jewls emote", caption = "made by jewl", file = "emotes/JewlsEmote.lua", custom = true },
+-- Emote registry. Each entry: { id, title, caption, file, custom, userAdded, localPath, managed }
+-- where file is relative to the repo root. The live list is pulled from emotes/manifest.lua by
+-- loadManifestEmotes(); BUILTIN_EMOTES is only the fallback if that fetch fails. Add new emotes to
+-- emotes/manifest.lua, not here.
+local BUILTIN_EMOTES = {
+	{ id = "october_who_decided_that", title = "October who decided that", caption = "made by October", file = "emotes/WhoDecidedThat.lua", custom = true, managed = true },
+	{ id = "jewls_emote", title = "Jewls emote", caption = "made by jewl", file = "emotes/JewlsEmote.lua", custom = true, managed = true },
 }
+local EMOTES = {}
+for _, e in ipairs(BUILTIN_EMOTES) do EMOTES[#EMOTES + 1] = e end
 local playingEmote = nil -- id of the currently playing emote, or nil
 
 local USER_EMOTE_FOLDER = "CHILLZ/emotes"
@@ -1252,6 +1257,46 @@ local function findEmote(id)
 	return nil
 end
 
+local EMOTE_MANIFEST_URL = EMOTE_BASE_URL .. "emotes/manifest.lua"
+
+-- Pulls the emote list from the small emotes/manifest.lua so new emotes can be added by editing that
+-- one file (plus dropping the clip's .lua in emotes/) with no script change. The manifest is tiny;
+-- each clip's (often multi-MB) keyframe file is only fetched when the emote is actually played. If
+-- the manifest can't be loaded the built-in list stays. User-imported emotes are never touched.
+local function loadManifestEmotes()
+	task.spawn(function()
+		local ok, src = pcall(function() return game:HttpGet(EMOTE_MANIFEST_URL) end)
+		if not ok or type(src) ~= "string" or src == "" then return end
+		local okFn, fn = pcall(loadstring, src)
+		if not okFn or type(fn) ~= "function" then return end
+		local okRun, list = pcall(fn)
+		if not okRun or type(list) ~= "table" then return end
+		local managed = {}
+		for _, c in ipairs(list) do
+			if type(c) == "table" and type(c.title) == "string" and type(c.file) == "string" then
+				managed[#managed + 1] = {
+					id = c.id or ("manifest_" .. string.lower((c.title:gsub("[^%w]+", "_")))),
+					title = c.title,
+					caption = c.caption or "",
+					file = c.file,
+					custom = c.custom ~= false,
+					managed = true,
+				}
+			end
+		end
+		if #managed == 0 then return end
+		-- Swap the managed set (built-in or a previous manifest load) for the fresh one; keep
+		-- user-imported emotes exactly where they are.
+		for i = #EMOTES, 1, -1 do
+			if EMOTES[i].managed then table.remove(EMOTES, i) end
+		end
+		for i = #managed, 1, -1 do
+			table.insert(EMOTES, 1, managed[i])
+		end
+		if rebuild then pcall(rebuild) end
+	end)
+end
+
 local emotePaused = false
 local emoteSpeed = 1.0
 local emoteUpdateConn = nil
@@ -1979,6 +2024,7 @@ end)
 ctx.bind(minBtn.MouseButton1Click, minimize)
 
 loadUserEmotes()
+loadManifestEmotes()
 ctx.reanimPanel = M
 return M
 
