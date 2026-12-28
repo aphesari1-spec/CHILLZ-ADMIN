@@ -2374,6 +2374,11 @@ if ctx.config and ctx.config.onThemeChanged then
 		end
 	end)
 end
+if ctx.config and ctx.config.onTransparencyChanged then
+	ctx.config.onTransparencyChanged(function()
+		applyTheme()
+	end)
+end
 loadUserEmotes()
 loadManifestEmotes()
 ctx.reanimPanel = M

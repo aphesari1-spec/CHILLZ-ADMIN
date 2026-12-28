@@ -1033,8 +1033,8 @@ UI.registerPage({
 				set = function(v)
 					cfg.panelTransparency = v
 					ctx.config.autosave()
-					if ctx.config.fireListeners then
-						ctx.config.fireListeners()
+					if ctx.config.fireTransparency then
+						ctx.config.fireTransparency()
 					end
 				end,
 			}),

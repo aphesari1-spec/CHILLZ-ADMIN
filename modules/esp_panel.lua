@@ -778,5 +778,12 @@ if ctx.config and ctx.config.onThemeChanged then
 		end
 	end)
 end
+if ctx.config and ctx.config.onTransparencyChanged then
+	ctx.config.onTransparencyChanged(function(alpha)
+		if panel and panel.Parent then
+			panel.BackgroundTransparency = alpha
+		end
+	end)
+end
 
 ctx.espPanel = M

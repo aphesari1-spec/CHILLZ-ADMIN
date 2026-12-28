@@ -41,6 +41,7 @@ local DEFAULT_CFG = {
 }
 
 local themeListeners = {}
+local transparencyListeners = {}
 
 -- Debounced autosave: lets every setting change (theme, sliders, favorites, last page)
 -- persist on its own, without needing a manual "Save config" tap.
@@ -111,6 +112,13 @@ local function fireListeners()
 	end
 end
 
+local function fireTransparency()
+	local alpha = math.clamp((ctx.cfg.panelTransparency or 0) / 100, 0, 0.9)
+	for _, fn in ipairs(transparencyListeners) do
+		pcall(fn, alpha)
+	end
+end
+
 local ConfigTheme = {
 	THEMES = THEMES,
 	load = loadConfig,
@@ -118,8 +126,12 @@ local ConfigTheme = {
 	autosave = autosave,
 	applyTheme = applyTheme,
 	fireListeners = fireListeners,
+	fireTransparency = fireTransparency,
 	onThemeChanged = function(fn)
 		table.insert(themeListeners, fn)
+	end,
+	onTransparencyChanged = function(fn)
+		table.insert(transparencyListeners, fn)
 	end,
 }
 

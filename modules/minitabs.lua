@@ -27,19 +27,7 @@ gui.Parent = PlayerGui
 local handles = {}
 local activeDrag = nil
 
-local function getNavBottom()
-	local root = PlayerGui:FindFirstChild("ModularUI_Gui")
-	if not root then return nil end
-	local nav = root:FindFirstChild("NavBar", true)
-	if nav and nav.AbsoluteSize.Y > 1 then
-		return nav.AbsolutePosition.Y + nav.AbsoluteSize.Y
-	end
-	return nil
-end
-
 local function defaultStartY()
-	local nb = getNavBottom()
-	if nb then return math.floor(nb + GAP) end
 	local vp = gui.AbsoluteSize
 	if vp.Y > 1 then return math.floor(vp.Y * 0.55) end
 	return 380

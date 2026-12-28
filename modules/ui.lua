@@ -2142,16 +2142,19 @@ if ctx.config and ctx.config.onThemeChanged then
 			end
 		end
 		themed = alive
-		local alpha = math.clamp((ctx.cfg.panelTransparency or 0) / 100, 0, 0.9)
-		if panel and panel.Parent then
-			tween(panel, TweenInfo.new(0.3), { BackgroundTransparency = alpha })
-		end
-		if nav and nav.Parent then
-			tween(nav, TweenInfo.new(0.3), { BackgroundTransparency = alpha })
-		end
 		if screenGui.Parent then
 			paintTabs()
 			UI.refresh()
+		end
+	end)
+end
+if ctx.config and ctx.config.onTransparencyChanged then
+	ctx.config.onTransparencyChanged(function(alpha)
+		if panel and panel.Parent then
+			tween(panel, TweenInfo.new(0.15), { BackgroundTransparency = alpha })
+		end
+		if nav and nav.Parent then
+			tween(nav, TweenInfo.new(0.15), { BackgroundTransparency = alpha })
 		end
 	end)
 end
