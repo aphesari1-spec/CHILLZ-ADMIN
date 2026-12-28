@@ -1250,9 +1250,60 @@ local emoteFilter = "all"
 local favoriteEmotes = {}
 local EMOTE_BASE_URL = "https://raw.githubusercontent.com/aphesari1-spec/CHILLZ-ADMIN/refs/heads/claude/dreamy-meitner-gsnrai/"
 
+local ONLINE_INDEX_URL = EMOTE_BASE_URL .. "emotes/online_index.lua"
+local onlineEmotes = {}
+local onlineLoaded = false
+local onlineLoading = false
+local onlineCategoryFilter = "all"
+local onlineScrollOffset = 0
+local ONLINE_PAGE_SIZE = 60
+
+local function loadOnlineIndex()
+	if onlineLoaded or onlineLoading then return end
+	onlineLoading = true
+	task.spawn(function()
+		local ok, src = pcall(function() return game:HttpGet(ONLINE_INDEX_URL) end)
+		if not ok or type(src) ~= "string" or src == "" then
+			onlineLoading = false
+			return
+		end
+		local okFn, fn = pcall(loadstring, src)
+		if not okFn or type(fn) ~= "function" then
+			onlineLoading = false
+			return
+		end
+		local okRun, list = pcall(fn)
+		if not okRun or type(list) ~= "table" then
+			onlineLoading = false
+			return
+		end
+		local built = {}
+		for _, entry in ipairs(list) do
+			if type(entry) == "table" and type(entry.n) == "string" and type(entry.u) == "string" then
+				built[#built + 1] = {
+					name = entry.n,
+					url = entry.u,
+					category = entry.c or "",
+					nameLower = string.lower(entry.n),
+				}
+			end
+		end
+		onlineEmotes = built
+		onlineLoaded = true
+		onlineLoading = false
+		if rebuild then pcall(rebuild) end
+	end)
+end
+
+local onlinePlayingName = nil
+local onlinePlayingCategory = nil
+
 local function findEmote(id)
 	for _, e in ipairs(EMOTES) do
 		if e.id == id then return e end
+	end
+	if type(id) == "string" and string.sub(id, 1, 7) == "online_" and onlinePlayingName then
+		return { id = id, title = onlinePlayingName, caption = onlinePlayingCategory or "Online emote" }
 	end
 	return nil
 end
@@ -1322,6 +1373,8 @@ end
 
 local function stopEmote()
 	playingEmote = nil
+	onlinePlayingName = nil
+	onlinePlayingCategory = nil
 	emotePaused = false
 	speedDragging = false
 	speedSliderSet = nil
@@ -1468,14 +1521,16 @@ local function renderEmotes()
 	local tabs = card(36)
 	local tabDefs = {
 		{ id = "all", text = "All" },
-		{ id = "favorites", text = "Favorites" },
+		{ id = "favorites", text = "Favs" },
 		{ id = "custom", text = "Custom" },
+		{ id = "online", text = "Online" },
 	}
+	local tabCount = #tabDefs
 	for i, tab in ipairs(tabDefs) do
 		local selected = emoteFilter == tab.id
 		local b = Instance.new("TextButton")
-		b.Position = UDim2.new((i - 1) / 3, 4, 0, 4)
-		b.Size = UDim2.new(1 / 3, -8, 1, -8)
+		b.Position = UDim2.new((i - 1) / tabCount, 4, 0, 4)
+		b.Size = UDim2.new(1 / tabCount, -8, 1, -8)
 		b.BackgroundColor3 = selected and ACCENT or PANEL
 		b.AutoButtonColor = true
 		b.Font = Enum.Font.GothamBold
@@ -1487,6 +1542,8 @@ local function renderEmotes()
 		local id = tab.id
 		ctx.bind(b.Activated, function()
 			emoteFilter = id
+			onlineScrollOffset = 0
+			if id == "online" then loadOnlineIndex() end
 			rebuild()
 		end)
 	end
@@ -1800,6 +1857,209 @@ local function renderEmotes()
 			end
 			rebuild()
 		end)
+	end
+
+	if emoteFilter == "online" then
+		if onlineLoading then
+			label(body, { Size = UDim2.new(1, 0, 0, 20), Text = "Loading online emotes...", TextSize = 12 })
+			return
+		end
+		if not onlineLoaded then
+			loadOnlineIndex()
+			label(body, { Size = UDim2.new(1, 0, 0, 20), Text = "Loading online emotes...", TextSize = 12 })
+			return
+		end
+
+		local catDefs = {
+			{ id = "all", text = "All" },
+			{ id = "Sharp", text = "Sharp" },
+			{ id = "Poodle", text = "Poodle" },
+			{ id = "general", text = "General" },
+		}
+		local catBar = card(32)
+		for i, cd in ipairs(catDefs) do
+			local sel = onlineCategoryFilter == cd.id
+			local cb = Instance.new("TextButton")
+			cb.Position = UDim2.new((i - 1) / #catDefs, 3, 0, 3)
+			cb.Size = UDim2.new(1 / #catDefs, -6, 1, -6)
+			cb.BackgroundColor3 = sel and ACCENT or PANEL
+			cb.AutoButtonColor = true
+			cb.Font = Enum.Font.GothamBold
+			cb.Text = cd.text
+			cb.TextColor3 = sel and WHITE or SUB
+			cb.TextSize = 11
+			cb.Parent = catBar
+			corner(cb, 6)
+			local cid = cd.id
+			ctx.bind(cb.Activated, function()
+				onlineCategoryFilter = cid
+				onlineScrollOffset = 0
+				rebuild()
+			end)
+		end
+
+		local q = string.lower(emoteQuery)
+		local filtered = {}
+		for _, oe in ipairs(onlineEmotes) do
+			local catMatch = onlineCategoryFilter == "all"
+				or (onlineCategoryFilter == "general" and oe.category == "")
+				or (oe.category == onlineCategoryFilter)
+			if catMatch then
+				if q == "" or string.find(oe.nameLower, q, 1, true) then
+					filtered[#filtered + 1] = oe
+				end
+			end
+		end
+
+		local total = #filtered
+		if total == 0 then
+			label(body, { Size = UDim2.new(1, 0, 0, 20), Text = "No online emotes match.", TextSize = 12 })
+			return
+		end
+
+		local startIdx = onlineScrollOffset + 1
+		local endIdx = math.min(onlineScrollOffset + ONLINE_PAGE_SIZE, total)
+
+		local countRow = card(24)
+		label(countRow, {
+			Position = UDim2.fromOffset(14, 4),
+			Size = UDim2.new(1, -28, 0, 16),
+			Text = total .. " emotes — showing " .. startIdx .. "-" .. endIdx,
+			TextSize = 11,
+			TextXAlignment = Enum.TextXAlignment.Left,
+		})
+
+		for i = startIdx, endIdx do
+			local oe = filtered[i]
+			local onlineId = "online_" .. string.gsub(string.lower(oe.name), "[^%w]", "_")
+			local isPlaying = playingEmote == onlineId
+			local isFav = favoriteEmotes[onlineId] == true
+
+			local row = card(48)
+
+			local playBtn = Instance.new("TextButton")
+			playBtn.BackgroundTransparency = 1
+			playBtn.Size = UDim2.new(1, -52, 1, 0)
+			playBtn.Text = ""
+			playBtn.ZIndex = 2
+			playBtn.Parent = row
+
+			local catTag = ""
+			if oe.category ~= "" then catTag = "[" .. oe.category .. "] " end
+
+			label(row, {
+				Position = UDim2.fromOffset(14, 8),
+				Size = UDim2.new(1, -60, 0, 16),
+				Font = Enum.Font.GothamBold,
+				Text = oe.name,
+				TextColor3 = isPlaying and ACCENT or WHITE,
+				TextSize = 12,
+				TextTruncate = Enum.TextTruncate.AtEnd,
+			})
+			label(row, {
+				Position = UDim2.fromOffset(14, 26),
+				Size = UDim2.new(1, -60, 0, 14),
+				Text = isPlaying and "Playing" or (catTag ~= "" and catTag or "Online emote"),
+				TextSize = 10,
+			})
+
+			local star = Instance.new("TextButton")
+			star.AnchorPoint = Vector2.new(1, 0.5)
+			star.Position = UDim2.new(1, -10, 0.5, 0)
+			star.Size = UDim2.fromOffset(28, 28)
+			star.BackgroundTransparency = 1
+			star.Font = Enum.Font.GothamBold
+			star.Text = isFav and "★" or "☆"
+			star.TextColor3 = isFav and ACCENT or SUB
+			star.TextSize = 16
+			star.ZIndex = 3
+			star.Parent = row
+
+			local capturedId = onlineId
+			local capturedUrl = oe.url
+			local capturedName = oe.name
+
+			ctx.bind(star.Activated, function()
+				if favoriteEmotes[capturedId] then
+					favoriteEmotes[capturedId] = nil
+				else
+					favoriteEmotes[capturedId] = true
+				end
+				rebuild()
+			end)
+
+			local capturedCat = oe.category ~= "" and oe.category or "Online emote"
+			ctx.bind(playBtn.Activated, function()
+				local R = ctx.reanim
+				if not R then
+					ctx.notify("Emotes", "Reanimate not loaded", 3)
+					return
+				end
+				if playingEmote == capturedId then
+					stopEmote()
+					onlinePlayingName = nil
+					onlinePlayingCategory = nil
+					rebuild()
+					return
+				end
+				playingEmote = capturedId
+				onlinePlayingName = capturedName
+				onlinePlayingCategory = capturedCat
+				rebuild()
+				ctx.notify("Emotes", "Loading: " .. capturedName, 2)
+				local err = R.play_animation(capturedUrl, emoteSpeed)
+				if err then
+					playingEmote = nil
+					onlinePlayingName = nil
+					onlinePlayingCategory = nil
+					ctx.notify("Emotes", tostring(err), 4)
+					rebuild()
+				end
+			end)
+		end
+
+		if total > ONLINE_PAGE_SIZE then
+			local navRow = card(40)
+			local hasPrev = onlineScrollOffset > 0
+			local hasNext = endIdx < total
+
+			if hasPrev then
+				local prevBtn = Instance.new("TextButton")
+				prevBtn.Position = UDim2.new(0, 14, 0, 6)
+				prevBtn.Size = UDim2.new(0.5, -20, 0, 28)
+				prevBtn.BackgroundColor3 = CARD
+				prevBtn.Font = Enum.Font.GothamBold
+				prevBtn.Text = "< Prev"
+				prevBtn.TextColor3 = WHITE
+				prevBtn.TextSize = 12
+				prevBtn.AutoButtonColor = true
+				prevBtn.Parent = navRow
+				corner(prevBtn, 8)
+				ctx.bind(prevBtn.Activated, function()
+					onlineScrollOffset = math.max(0, onlineScrollOffset - ONLINE_PAGE_SIZE)
+					rebuild()
+				end)
+			end
+
+			if hasNext then
+				local nextBtn = Instance.new("TextButton")
+				nextBtn.Position = UDim2.new(0.5, 6, 0, 6)
+				nextBtn.Size = UDim2.new(0.5, -20, 0, 28)
+				nextBtn.BackgroundColor3 = ACCENT
+				nextBtn.Font = Enum.Font.GothamBold
+				nextBtn.Text = "Next >"
+				nextBtn.TextColor3 = WHITE
+				nextBtn.TextSize = 12
+				nextBtn.AutoButtonColor = true
+				nextBtn.Parent = navRow
+				corner(nextBtn, 8)
+				ctx.bind(nextBtn.Activated, function()
+					onlineScrollOffset = onlineScrollOffset + ONLINE_PAGE_SIZE
+					rebuild()
+				end)
+			end
+		end
+		return
 	end
 
 	if #EMOTES == 0 then
