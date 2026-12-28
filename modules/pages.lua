@@ -881,6 +881,7 @@ ctx.reanimDef = {
 			{ type = "section", name = "Recordings" },
 			{
 				type = "choice",
+				search = true,
 				name = "Record",
 				desc = recState.session and "Recording… tap Stop when done" or "Pick who to record, then Start",
 				keywords = "reanim record keyframe clip",

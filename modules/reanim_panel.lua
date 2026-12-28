@@ -723,7 +723,7 @@ local function renderPlayerSearch(def)
 end
 
 local function renderItem(def)
-	if def.type == "choice" and (selectedGroup == "mimic" or selectedGroup == "live") then
+	if def.type == "choice" and (def.search or selectedGroup == "mimic" or selectedGroup == "live") then
 		renderPlayerSearch(def)
 		return
 	end
