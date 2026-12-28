@@ -30,11 +30,95 @@ local GROUPS = {
 	{ id = "tricks", tag = "✦", title = "Tricks", sections = { "Fly", "Body tricks" } },
 	{ id = "mimic", tag = "◎", title = "Mimic", sections = { "Mimic" } },
 	{ id = "anim", tag = "▤", title = "Animation", sections = { "Animation", "Recordings", "Saved clips" } },
+	{ id = "settings", tag = "⚙", title = "Settings", sections = {}, settings = true },
 }
 local selectedGroup = "emotes"
 local DEFAULT_REACH_RANGE = 400
 local INFINITE_REACH_RANGE = 1000000
 local FALLBACK_REACH = 40
+
+-- Theme definitions for the panel
+local THEMES = {
+	Default = nil, -- nil means use ctx.C
+	Dark = {
+		bg = Color3.fromRGB(12, 13, 17),
+		panel = Color3.fromRGB(21, 23, 28),
+		card = Color3.fromRGB(27, 29, 35),
+		accent = Color3.fromRGB(230, 45, 55),
+		text = Color3.fromRGB(245, 245, 248),
+		subtext = Color3.fromRGB(145, 149, 160),
+		border = Color3.fromRGB(75, 78, 88),
+	},
+	Midnight = {
+		bg = Color3.fromRGB(10, 12, 22),
+		panel = Color3.fromRGB(18, 20, 35),
+		card = Color3.fromRGB(24, 27, 44),
+		accent = Color3.fromRGB(100, 80, 255),
+		text = Color3.fromRGB(240, 240, 255),
+		subtext = Color3.fromRGB(130, 135, 170),
+		border = Color3.fromRGB(60, 65, 100),
+	},
+	Crimson = {
+		bg = Color3.fromRGB(18, 10, 10),
+		panel = Color3.fromRGB(30, 16, 16),
+		card = Color3.fromRGB(40, 22, 22),
+		accent = Color3.fromRGB(220, 30, 30),
+		text = Color3.fromRGB(255, 240, 240),
+		subtext = Color3.fromRGB(170, 130, 130),
+		border = Color3.fromRGB(100, 50, 50),
+	},
+	Ocean = {
+		bg = Color3.fromRGB(8, 14, 20),
+		panel = Color3.fromRGB(14, 24, 36),
+		card = Color3.fromRGB(20, 32, 48),
+		accent = Color3.fromRGB(0, 150, 220),
+		text = Color3.fromRGB(230, 245, 255),
+		subtext = Color3.fromRGB(120, 150, 180),
+		border = Color3.fromRGB(40, 70, 100),
+	},
+	Emerald = {
+		bg = Color3.fromRGB(8, 16, 12),
+		panel = Color3.fromRGB(14, 28, 20),
+		card = Color3.fromRGB(20, 38, 28),
+		accent = Color3.fromRGB(40, 200, 120),
+		text = Color3.fromRGB(230, 255, 240),
+		subtext = Color3.fromRGB(120, 170, 140),
+		border = Color3.fromRGB(40, 80, 60),
+	},
+	Sakura = {
+		bg = Color3.fromRGB(18, 10, 16),
+		panel = Color3.fromRGB(30, 18, 28),
+		card = Color3.fromRGB(42, 24, 38),
+		accent = Color3.fromRGB(230, 100, 160),
+		text = Color3.fromRGB(255, 240, 248),
+		subtext = Color3.fromRGB(170, 130, 155),
+		border = Color3.fromRGB(90, 55, 80),
+	},
+}
+local THEME_ORDER = { "Default", "Dark", "Midnight", "Crimson", "Ocean", "Emerald", "Sakura" }
+
+local SETTINGS_FILE = "CHILLZ/reanim_settings.json"
+local panelSettings = { theme = "Default", transparency = 0 }
+
+local function loadPanelSettings()
+	local ok, raw = pcall(readfile, SETTINGS_FILE)
+	if ok and raw and raw ~= "" then
+		local ok2, data = pcall(function() return HttpService:JSONDecode(raw) end)
+		if ok2 and type(data) == "table" then
+			if type(data.theme) == "string" then panelSettings.theme = data.theme end
+			if type(data.transparency) == "number" then panelSettings.transparency = math.clamp(data.transparency, 0, 90) end
+		end
+	end
+end
+
+local function savePanelSettings()
+	pcall(function()
+		if not isfolder("CHILLZ") then makefolder("CHILLZ") end
+		writefile(SETTINGS_FILE, HttpService:JSONEncode(panelSettings))
+	end)
+end
+
+local applyTheme -- forward declaration; defined after UI creation
 
 -- Emote registry. Each entry: { id, title, caption, file, custom, userAdded, localPath, managed }
 -- where file is relative to the repo root. The live list is pulled from emotes/manifest.lua by
@@ -298,6 +382,38 @@ railPad.PaddingTop = UDim.new(0, 8)
 railPad.Parent = rail
 
 local railButtons = {}
+
+applyTheme = function()
+	local themeName = panelSettings.theme or "Default"
+	local t = THEMES[themeName]
+	if t then
+		WHITE = t.text
+		SUB = t.subtext
+		CARD = t.card
+		PANEL = t.bg
+		ACCENT = t.accent
+		OFF = t.border
+	else
+		WHITE = C.text
+		SUB = C.subtext
+		CARD = C.panel
+		PANEL = C.bg
+		ACCENT = C.accent
+		OFF = C.border
+	end
+	local alpha = math.clamp((panelSettings.transparency or 0) / 100, 0, 0.9)
+	win.BackgroundColor3 = PANEL
+	win.BackgroundTransparency = minimized and 1 or alpha
+	rail.BackgroundColor3 = t and t.panel or C.panel
+	winStroke.Color = OFF
+	winStroke.Transparency = 0.2 + alpha * 0.3
+	titleText.TextColor3 = WHITE
+	closeBtn.BackgroundColor3 = CARD
+	closeBtn.TextColor3 = SUB
+	minBtn.BackgroundColor3 = CARD
+	minBtn.TextColor3 = SUB
+	titleDivider.BackgroundColor3 = OFF
+end
 
 local layout = Instance.new("UIListLayout")
 layout.Padding = UDim.new(0, 6)
@@ -744,10 +860,27 @@ local function renderItem(def)
 		label(f, { Size = UDim2.new(1, 0, 0, 0), AutomaticSize = Enum.AutomaticSize.Y, Text = tostring(resolve(def.text) or "") })
 	elseif def.type == "toggle" then
 		local f = card(52)
-		titleAndDesc(f, def.name, def.desc, 110)
+		titleAndDesc(f, def.name, def.desc, 70)
 		local on = resolve(def.get) and true or false
-		local b = pill(f, on and "On" or "Off", on and ACCENT or OFF)
-		b.MouseButton1Click:Connect(function()
+
+		local switch = Instance.new("TextButton")
+		switch.AnchorPoint = Vector2.new(1, 0.5)
+		switch.Position = UDim2.new(1, -10, 0.5, 0)
+		switch.Size = UDim2.fromOffset(44, 24)
+		switch.BackgroundColor3 = on and ACCENT or OFF
+		switch.AutoButtonColor = false
+		switch.Text = ""
+		switch.Parent = f
+		corner(switch, 12)
+
+		local knob = Instance.new("Frame")
+		knob.Size = UDim2.fromOffset(18, 18)
+		knob.Position = on and UDim2.new(1, -21, 0, 3) or UDim2.fromOffset(3, 3)
+		knob.BackgroundColor3 = WHITE
+		knob.Parent = switch
+		corner(knob, 9)
+
+		switch.MouseButton1Click:Connect(function()
 			def.set(not on)
 			rebuild()
 		end)
@@ -2102,7 +2235,235 @@ local function renderEmotes()
 	end
 end
 
+local function renderSettings()
+	header("Appearance")
+
+	-- Transparency slider
+	local transCard = card(72)
+	label(transCard, {
+		Position = UDim2.fromOffset(12, 8),
+		Size = UDim2.new(0.6, 0, 0, 16),
+		Text = "Panel transparency",
+		Font = Enum.Font.GothamBold,
+		TextColor3 = WHITE,
+		TextSize = 13,
+	})
+	local transVal = label(transCard, {
+		Position = UDim2.new(1, -58, 0, 8),
+		Size = UDim2.fromOffset(44, 16),
+		Text = tostring(math.floor(panelSettings.transparency)) .. "%",
+		TextSize = 11,
+		TextXAlignment = Enum.TextXAlignment.Right,
+		TextColor3 = SUB,
+	})
+	label(transCard, {
+		Position = UDim2.fromOffset(12, 26),
+		Size = UDim2.new(1, -20, 0, 14),
+		Text = "How see-through the window background is",
+		TextSize = 10,
+	})
+
+	local transTrack = Instance.new("Frame")
+	transTrack.Position = UDim2.new(0, 14, 0, 48)
+	transTrack.Size = UDim2.new(1, -28, 0, 6)
+	transTrack.BackgroundColor3 = Color3.fromRGB(50, 50, 60)
+	transTrack.BorderSizePixel = 0
+	transTrack.Parent = transCard
+	corner(transTrack, 3)
+
+	local transFrac = math.clamp(panelSettings.transparency / 90, 0, 1)
+	local transFill = Instance.new("Frame")
+	transFill.Size = UDim2.new(transFrac, 0, 1, 0)
+	transFill.BackgroundColor3 = ACCENT
+	transFill.BorderSizePixel = 0
+	transFill.Parent = transTrack
+	corner(transFill, 3)
+
+	local transThumb = Instance.new("Frame")
+	transThumb.AnchorPoint = Vector2.new(0.5, 0.5)
+	transThumb.Size = UDim2.fromOffset(16, 16)
+	transThumb.Position = UDim2.new(transFrac, 0, 0.5, 0)
+	transThumb.BackgroundColor3 = WHITE
+	transThumb.BorderSizePixel = 0
+	transThumb.ZIndex = 2
+	transThumb.Parent = transTrack
+	corner(transThumb, 8)
+
+	local transHit = Instance.new("TextButton")
+	transHit.BackgroundTransparency = 1
+	transHit.Text = ""
+	transHit.AutoButtonColor = false
+	transHit.Size = UDim2.new(1, 0, 0, 28)
+	transHit.Position = UDim2.new(0, 0, 0.5, -14)
+	transHit.ZIndex = 3
+	transHit.Parent = transTrack
+
+	local transDragging = false
+	local function setTransFromX(x)
+		local width = math.max(transTrack.AbsoluteSize.X, 1)
+		local frac = math.clamp((x - transTrack.AbsolutePosition.X) / width, 0, 1)
+		local value = math.floor(frac * 90 + 0.5)
+		panelSettings.transparency = value
+		transFill.Size = UDim2.new(frac, 0, 1, 0)
+		transThumb.Position = UDim2.new(frac, 0, 0.5, 0)
+		transVal.Text = tostring(value) .. "%"
+		applyTheme()
+	end
+
+	transHit.InputBegan:Connect(function(input)
+		if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+			transDragging = true
+			setTransFromX(input.Position.X)
+		end
+	end)
+	ctx.bind(UIS.InputChanged, function(input)
+		if transDragging and (input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch) then
+			setTransFromX(input.Position.X)
+		end
+	end)
+	ctx.bind(UIS.InputEnded, function(input)
+		if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+			if transDragging then
+				transDragging = false
+				savePanelSettings()
+			end
+		end
+	end)
+
+	-- Theme selector
+	header("Theme")
+	label(body, {
+		Size = UDim2.new(1, 0, 0, 16),
+		Text = "Pick a color style for the reanimate panel",
+		TextSize = 10,
+		LayoutOrder = nextOrder(),
+	})
+
+	local currentTheme = panelSettings.theme or "Default"
+	for _, themeName in ipairs(THEME_ORDER) do
+		local isSelected = currentTheme == themeName
+		local t = THEMES[themeName]
+		local preview = t or { bg = C.bg, accent = C.accent, panel = C.panel, text = C.text, border = C.border }
+
+		local row = card(50)
+
+		-- Color preview swatch
+		local swatch = Instance.new("Frame")
+		swatch.Position = UDim2.fromOffset(12, 10)
+		swatch.Size = UDim2.fromOffset(30, 30)
+		swatch.BackgroundColor3 = preview.accent
+		swatch.BorderSizePixel = 0
+		swatch.Parent = row
+		corner(swatch, 8)
+
+		local swatchInner = Instance.new("Frame")
+		swatchInner.Position = UDim2.fromOffset(4, 4)
+		swatchInner.Size = UDim2.fromOffset(22, 22)
+		swatchInner.BackgroundColor3 = preview.bg
+		swatchInner.BorderSizePixel = 0
+		swatchInner.Parent = swatch
+		corner(swatchInner, 6)
+
+		label(row, {
+			Position = UDim2.fromOffset(52, 8),
+			Size = UDim2.new(1, -120, 0, 16),
+			Text = themeName,
+			Font = Enum.Font.GothamBold,
+			TextColor3 = isSelected and ACCENT or WHITE,
+			TextSize = 13,
+		})
+		label(row, {
+			Position = UDim2.fromOffset(52, 26),
+			Size = UDim2.new(1, -120, 0, 14),
+			Text = isSelected and "Active" or "Tap to apply",
+			TextSize = 10,
+			TextColor3 = isSelected and Color3.fromRGB(80, 220, 80) or SUB,
+		})
+
+		if isSelected then
+			local check = Instance.new("TextLabel")
+			check.AnchorPoint = Vector2.new(1, 0.5)
+			check.Position = UDim2.new(1, -14, 0.5, 0)
+			check.Size = UDim2.fromOffset(24, 24)
+			check.BackgroundTransparency = 1
+			check.Font = Enum.Font.GothamBold
+			check.Text = "✓"
+			check.TextColor3 = ACCENT
+			check.TextSize = 18
+			check.Parent = row
+		end
+
+		local btn = Instance.new("TextButton")
+		btn.Size = UDim2.fromScale(1, 1)
+		btn.BackgroundTransparency = 1
+		btn.Text = ""
+		btn.ZIndex = 2
+		btn.Parent = row
+		local tn = themeName
+		ctx.bind(btn.Activated, function()
+			panelSettings.theme = tn
+			savePanelSettings()
+			applyTheme()
+			rebuild()
+		end)
+	end
+
+	-- Preview card
+	local gap = Instance.new("Frame")
+	gap.Size = UDim2.new(1, 0, 0, 4)
+	gap.BackgroundTransparency = 1
+	gap.LayoutOrder = nextOrder()
+	gap.Parent = body
+
+	header("Preview")
+	local previewCard = card(60)
+	local previewAccent = Instance.new("Frame")
+	previewAccent.Position = UDim2.fromOffset(12, 12)
+	previewAccent.Size = UDim2.new(1, -24, 0, 4)
+	previewAccent.BackgroundColor3 = ACCENT
+	previewAccent.BorderSizePixel = 0
+	previewAccent.Parent = previewCard
+	corner(previewAccent, 2)
+
+	label(previewCard, {
+		Position = UDim2.fromOffset(12, 24),
+		Size = UDim2.new(1, -24, 0, 16),
+		Text = "Theme: " .. (panelSettings.theme or "Default") .. "  |  Opacity: " .. tostring(100 - math.floor(panelSettings.transparency)) .. "%",
+		Font = Enum.Font.GothamBold,
+		TextColor3 = WHITE,
+		TextSize = 12,
+	})
+	label(previewCard, {
+		Position = UDim2.fromOffset(12, 42),
+		Size = UDim2.new(1, -24, 0, 14),
+		Text = "Settings are saved between sessions",
+		TextSize = 10,
+	})
+
+	-- Reset button
+	local resetCard = card(44)
+	local resetBtn = Instance.new("TextButton")
+	resetBtn.Position = UDim2.new(0, 14, 0, 7)
+	resetBtn.Size = UDim2.new(1, -28, 0, 30)
+	resetBtn.BackgroundColor3 = OFF
+	resetBtn.Font = Enum.Font.GothamBold
+	resetBtn.Text = "Reset to default"
+	resetBtn.TextColor3 = WHITE
+	resetBtn.TextSize = 12
+	resetBtn.AutoButtonColor = true
+	resetBtn.Parent = resetCard
+	corner(resetBtn, 8)
+	ctx.bind(resetBtn.Activated, function()
+		panelSettings.theme = "Default"
+		panelSettings.transparency = 0
+		savePanelSettings()
+		applyTheme()
+		rebuild()
+	end)
+end
+
 rebuild = function()
+	applyTheme()
 	for _, ch in ipairs(body:GetChildren()) do
 		if not ch:IsA("UIListLayout") and not ch:IsA("UIPadding") then
 			ch:Destroy()
@@ -2119,6 +2480,10 @@ rebuild = function()
 	end
 	if group.emotes then
 		renderEmotes()
+		return
+	end
+	if group.settings then
+		renderSettings()
 		return
 	end
 	local page = ctx.reanimDef
@@ -2153,22 +2518,46 @@ rebuild = function()
 	end
 end
 
--- Builds the icon rail buttons
+-- Builds the icon rail buttons with tweened switching
 for i, g in ipairs(GROUPS) do
 	local b = Instance.new("TextButton")
 	b.LayoutOrder = i
 	b.Size = UDim2.fromOffset(34, 34)
-	b.BackgroundColor3 = CARD
-	b.AutoButtonColor = true
+	b.BackgroundColor3 = g.id == selectedGroup and ACCENT or CARD
+	b.AutoButtonColor = false
 	b.Font = Enum.Font.GothamBold
 	b.Text = g.tag
-	b.TextColor3 = WHITE
+	b.TextColor3 = g.id == selectedGroup and WHITE or SUB
 	b.TextSize = 17
 	b.Parent = rail
 	corner(b, 12)
+
+	local stroke = Instance.new("UIStroke")
+	stroke.Color = g.id == selectedGroup and ACCENT or OFF
+	stroke.Thickness = 1
+	stroke.Transparency = g.id == selectedGroup and 0.3 or 0.7
+	stroke.Parent = b
+
 	railButtons[g.id] = b
+	b.MouseEnter:Connect(function()
+		if g.id ~= selectedGroup then
+			TweenService:Create(b, TweenInfo.new(0.15, Enum.EasingStyle.Quart), { BackgroundColor3 = Color3.fromRGB(55, 55, 65) }):Play()
+		end
+	end)
+	b.MouseLeave:Connect(function()
+		if g.id ~= selectedGroup then
+			TweenService:Create(b, TweenInfo.new(0.15, Enum.EasingStyle.Quart), { BackgroundColor3 = CARD }):Play()
+		end
+	end)
 	b.MouseButton1Click:Connect(function()
 		releaseReach()
+		for id, btn in pairs(railButtons) do
+			local active = id == g.id
+			TweenService:Create(btn, TweenInfo.new(0.2, Enum.EasingStyle.Quart), {
+				BackgroundColor3 = active and ACCENT or CARD,
+			}):Play()
+			btn.TextColor3 = active and WHITE or SUB
+		end
 		selectedGroup = g.id
 		rebuild()
 	end)
@@ -2222,8 +2611,9 @@ local function restore()
 	win.Visible = true
 	tabHandle.hide()
 	if windowTween then windowTween:Cancel() end
+	local targetAlpha = math.clamp((panelSettings.transparency or 0) / 100, 0, 0.9)
 	windowTween = TweenService:Create(win, TweenInfo.new(0.22, Enum.EasingStyle.Quint, Enum.EasingDirection.Out), {
-		BackgroundTransparency = 0,
+		BackgroundTransparency = targetAlpha,
 		Position = WIN_SHOWN,
 	})
 	windowTween:Play()
@@ -2244,8 +2634,9 @@ function M.open()
 	win.BackgroundTransparency = 1
 	win.Position = UDim2.new(0.96, 18, 0.5, 0)
 	if windowTween then windowTween:Cancel() end
+	local openAlpha = math.clamp((panelSettings.transparency or 0) / 100, 0, 0.9)
 	windowTween = TweenService:Create(win, TweenInfo.new(0.18, Enum.EasingStyle.Quint, Enum.EasingDirection.Out), {
-		BackgroundTransparency = 0,
+		BackgroundTransparency = openAlpha,
 		Position = WIN_SHOWN,
 	})
 	windowTween:Play()
@@ -2283,6 +2674,8 @@ ctx.bind(closeBtn.MouseButton1Click, function()
 end)
 ctx.bind(minBtn.MouseButton1Click, minimize)
 
+loadPanelSettings()
+applyTheme()
 loadUserEmotes()
 loadManifestEmotes()
 ctx.reanimPanel = M
