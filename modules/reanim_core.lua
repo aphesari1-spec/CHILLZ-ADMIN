@@ -208,6 +208,46 @@ local require = env.require
         stalkie.puppet.active = false
     end
 
+    -- Carry games (Mic Up and the like) weld your HumanoidRootPart to the carrier. That weld is
+    -- cloned onto the puppet and pins the real body, so the reanimate clone can't move. Break any
+    -- weld / constraint that links one of these characters' parts to something OUTSIDE it (the
+    -- carrier), leaving each character's own joints and accessory welds (both sides internal) intact.
+    local function releaseCarry(chars)
+        local ours = {}
+        for _, ch in chars do
+            if ch then
+                for _, d in ch:GetDescendants() do
+                    if d:IsA("BasePart") then ours[d] = true end
+                end
+            end
+        end
+        if next(ours) == nil then return end
+        local function sweep(root)
+            for _, d in root:GetDescendants() do
+                if d:IsA("Weld") or d:IsA("WeldConstraint") or d:IsA("Motor6D") then
+                    local aOurs = d.Part0 ~= nil and ours[d.Part0] == true
+                    local bOurs = d.Part1 ~= nil and ours[d.Part1] == true
+                    if aOurs ~= bOurs then -- exactly one side is ours -> it ties us to the carrier
+                        pcall(function() d:Destroy() end)
+                    end
+                end
+            end
+        end
+        for _, ch in chars do
+            if ch then sweep(ch) end
+        end
+        for _, pl in stalkie.services.players:GetPlayers() do
+            local ch = pl.Character
+            if ch then
+                local mine = false
+                for _, our in chars do
+                    if our == ch then mine = true break end
+                end
+                if not mine then sweep(ch) end
+            end
+        end
+    end
+
     local function noclipRestore()
         for part in stalkie.noclip.was do
             if part.Parent then pcall(function() part.CanCollide = true end) end
@@ -476,6 +516,9 @@ local require = env.require
             if typeof(cloned_char) == "string" then return cloned_char end
             if not cloned_char:FindFirstChild("Humanoid") then return "Cloned character failed to create or is missing a Humanoid." end
             stalkie.clones[player] = cloned_char
+            -- If you were being carried (Mic Up etc.), free the real body and the fresh clone from the
+            -- carrier's weld so the puppet can actually move; do it before the player.Character swap.
+            pcall(releaseCarry, { real_char, cloned_char })
             set_model_transparency(cloned_char, 1)
             local player_gui = player:FindFirstChildWhichIsA("PlayerGui")
             local _guisFlipped = {}
