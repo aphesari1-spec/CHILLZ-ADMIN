@@ -762,4 +762,21 @@ function M.isOpen()
 	return panel and panel.Visible
 end
 
+if ctx.config and ctx.config.onThemeChanged then
+	ctx.config.onThemeChanged(function(newC)
+		PANEL_TOP = newC.bg
+		PANEL_BOT = newC.bg
+		CARD_BG = newC.panel
+		WHITE = newC.text
+		GRAY = newC.subtext
+		DIVIDER = newC.border
+		SW_OFF = newC.border
+		EDGE = newC.accent
+		GREEN = newC.accent
+		if panel and panel.Parent then
+			panel.BackgroundColor3 = PANEL_TOP
+		end
+	end)
+end
+
 ctx.espPanel = M

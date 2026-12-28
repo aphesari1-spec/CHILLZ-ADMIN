@@ -1025,13 +1025,23 @@ UI.registerPage({
 				get = function() return cfg.panelH or 1 end,
 				set = function(v) cfg.panelH = v UI.layout() ctx.config.autosave() end,
 			}),
+			sliderOf("Panel transparency", "Make the floating panels see-through", {
+				min = 0, max = 90, step = 5,
+				keywords = "transparent opacity glass see through",
+				format = function(v) return math.floor(v) .. "%" end,
+				get = function() return cfg.panelTransparency or 0 end,
+				set = function(v)
+					cfg.panelTransparency = v
+					ctx.config.autosave()
+				end,
+			}),
 			{
 				type = "button",
 				name = "Reset layout",
-				desc = "Scale and panel size back to default",
+				desc = "Scale, panel size and transparency back to default",
 				keywords = "appearance size",
 				run = function()
-					cfg.uiScale, cfg.panelW, cfg.panelH = nil, nil, nil
+					cfg.uiScale, cfg.panelW, cfg.panelH, cfg.panelTransparency = nil, nil, nil, nil
 					UI.layout()
 					UI.refresh()
 					ctx.config.autosave()
