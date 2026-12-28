@@ -650,11 +650,11 @@ local lastGroundCF = nil
 local AV_GROUND_CHECK = 12 -- studs below root that still count as standing on ground
 local AV_DROP = 50 -- teleport back once we fall this many studs below the last safe spot
 
-local function avRaycastDown(from, dist, char)
+local function avRaycastDown(from, dist, exclude)
 	local params = RaycastParams.new()
 	params.FilterType = Enum.RaycastFilterType.Exclude
 	params.IgnoreWater = true
-	if char then params.FilterDescendantsInstances = { char } end
+	if exclude then params.FilterDescendantsInstances = exclude end
 	return workspace:Raycast(from, Vector3.new(0, -dist, 0), params)
 end
 
@@ -672,10 +672,24 @@ local function antivoidTick()
 	if not antivoidOn or S.fly then return end
 	local root, hum = getRoot(), getHumanoid()
 	if not root or not hum then return end
-	local char = getChar()
+	-- Exclude every player body, the reanim clone AND your real puppet body from the ground ray.
+	-- While reanimated you control an invisible clone and your visible real body follows it right
+	-- under the controlled root, so the ray used to hit your own body and read "grounded" forever --
+	-- antivoid then never fired. Excluding both makes the ray read the real floor (or the void).
+	local exclude = {}
+	for _, pl in ipairs(Players:GetPlayers()) do
+		if pl.Character then exclude[#exclude + 1] = pl.Character end
+	end
+	local re = ctx.reanim
+	if re then
+		local okc, clone = pcall(function() return re.get_clone and re.get_clone(LP) end)
+		if okc and typeof(clone) == "Instance" then exclude[#exclude + 1] = clone end
+		local okr, realc = pcall(function() return re.get_real_character and re.get_real_character(LP) end)
+		if okr and typeof(realc) == "Instance" then exclude[#exclude + 1] = realc end
+	end
 
 	-- Standing on solid ground and not falling -> remember this as the safe spot.
-	local grounded = avRaycastDown(root.Position, AV_GROUND_CHECK, char) ~= nil
+	local grounded = avRaycastDown(root.Position, AV_GROUND_CHECK, exclude) ~= nil
 	local vy = 0
 	pcall(function() vy = root.AssemblyLinearVelocity.Y end)
 	local st = hum:GetState()
