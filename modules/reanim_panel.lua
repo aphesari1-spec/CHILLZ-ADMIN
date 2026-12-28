@@ -1247,13 +1247,6 @@ end
 
 local emoteQuery = ""
 local emoteFilter = "all"
--- UGC catalog emotes (Roblox animation IDs from emotes/ugc_emotes.json). Separate from the keyframe
--- emotes above: these play as real Roblox animations on your character, not on the reanim puppet.
-local ugcEmotes = nil     -- list of { n = name, i = itemId, c = creator }, nil until loaded
-local ugcQuery = ""
-local UGC_RENDER_CAP = 60  -- most rows drawn at once so the menu stays snappy; search narrows the rest
-local playingUGCTrack = nil
-local playingUGCId = nil
 local favoriteEmotes = {}
 local EMOTE_BASE_URL = "https://raw.githubusercontent.com/aphesari1-spec/CHILLZ-ADMIN/refs/heads/claude/dreamy-meitner-gsnrai/"
 
@@ -1301,22 +1294,6 @@ local function loadManifestEmotes()
 			table.insert(EMOTES, 1, managed[i])
 		end
 		if rebuild then pcall(rebuild) end
-	end)
-end
-
-local UGC_EMOTES_URL = EMOTE_BASE_URL .. "emotes/ugc_emotes.json"
-
--- Pulls the slimmed UGC catalog list (emotes/ugc_emotes.json: name + Roblox item id + creator). It's
--- a subset, not all ~59k, so the client never chokes; the panel renders a capped slice and searches
--- the rest. Fetched once per script load.
-local function loadUGCEmotes()
-	task.spawn(function()
-		local ok, src = pcall(function() return game:HttpGet(UGC_EMOTES_URL) end)
-		if not ok or type(src) ~= "string" or src == "" then return end
-		local okD, list = pcall(function() return HttpService:JSONDecode(src) end)
-		if not okD or type(list) ~= "table" then return end
-		ugcEmotes = list
-		if rebuild and selectedGroup == "emotes" then pcall(rebuild) end
 	end)
 end
 
@@ -1464,155 +1441,6 @@ local function renderEmoteRow(emote)
 		playEmote(emote)
 	end)
 	return row
-end
-
-local function stopUGC()
-	if playingUGCTrack then pcall(function() playingUGCTrack:Stop(0.1) end) end
-	playingUGCTrack = nil
-	playingUGCId = nil
-end
-
--- Plays a UGC catalog emote as a real Roblox animation on your current character. Tries the item id
--- as an animation directly first; if that won't load (bundle-type emotes), it resolves the catalog
--- asset to the Animation inside it. Plays on whatever LP.Character is (normal body, or the reanim
--- clone if you're reanimated), after stopping any keyframe emote so they don't fight.
-local function playUGC(entry)
-	if playingUGCId == entry.i then
-		stopUGC()
-		rebuild()
-		return
-	end
-	stopUGC()
-	stopEmote()
-	local char = LP.Character
-	local hum = char and char:FindFirstChildOfClass("Humanoid")
-	if not hum then
-		ctx.notify("UGC Emotes", "No character to play on", 3)
-		return
-	end
-	local animator = hum:FindFirstChildOfClass("Animator") or hum
-	local function tryPlay(assetId)
-		if type(assetId) ~= "string" or assetId == "" then return nil end
-		local anim = Instance.new("Animation")
-		anim.AnimationId = assetId
-		local okL, track = pcall(function() return animator:LoadAnimation(anim) end)
-		if not okL or not track then return nil end
-		local okP = pcall(function() track:Play(0.1) end)
-		if not okP then return nil end
-		return track
-	end
-	local track = tryPlay("rbxassetid://" .. tostring(entry.i))
-	-- Fallback for bundle-type catalog emotes: pull the Animation out of the asset.
-	if not track and type(game.GetObjects) == "function" then
-		local okG, objs = pcall(function() return game:GetObjects("rbxassetid://" .. tostring(entry.i)) end)
-		if okG and type(objs) == "table" then
-			for _, o in ipairs(objs) do
-				local a = (o:IsA("Animation") and o) or o:FindFirstChildWhichIsA("Animation", true)
-				if a and a.AnimationId ~= "" then
-					track = tryPlay(a.AnimationId)
-					if track then break end
-				end
-			end
-		end
-	end
-	if not track then
-		ctx.notify("UGC Emotes", "Couldn't load \"" .. tostring(entry.n) .. "\" (may need ownership)", 4)
-		return
-	end
-	pcall(function() track:AdjustSpeed(emoteSpeed) end)
-	playingUGCTrack = track
-	playingUGCId = entry.i
-	rebuild()
-end
-
--- The UGC catalog browser inside the Emotes tab: a search box plus a capped, scrollable list.
-local function renderUGCSection()
-	label(body, { Size = UDim2.new(1, 0, 0, 18), Text = "UGC CATALOG EMOTES", Font = Enum.Font.GothamBold, TextColor3 = ACCENT, TextSize = 12 })
-	if ugcEmotes == nil then
-		label(body, { Size = UDim2.new(1, 0, 0, 0), AutomaticSize = Enum.AutomaticSize.Y, Text = "Loading catalog\xE2\x80\xA6" })
-		return
-	end
-	if #ugcEmotes == 0 then
-		label(body, { Size = UDim2.new(1, 0, 0, 0), AutomaticSize = Enum.AutomaticSize.Y, Text = "Catalog unavailable." })
-		return
-	end
-
-	local sc = card(40)
-	local sb = Instance.new("TextBox")
-	sb.Position = UDim2.fromOffset(10, 6)
-	sb.Size = UDim2.new(1, -20, 0, 28)
-	sb.BackgroundColor3 = PANEL
-	sb.BorderSizePixel = 0
-	sb.ClearTextOnFocus = false
-	sb.Font = Enum.Font.Gotham
-	sb.PlaceholderText = "Search UGC emotes (" .. #ugcEmotes .. ")"
-	sb.PlaceholderColor3 = Color3.fromRGB(110, 116, 128)
-	sb.Text = ugcQuery
-	sb.TextColor3 = WHITE
-	sb.TextSize = 12
-	sb.TextXAlignment = Enum.TextXAlignment.Left
-	sb.Parent = sc
-	corner(sb, 8)
-	local sp = Instance.new("UIPadding")
-	sp.PaddingLeft = UDim.new(0, 8)
-	sp.PaddingRight = UDim.new(0, 8)
-	sp.Parent = sb
-	tapToFocus(sb)
-	sb.FocusLost:Connect(function()
-		ugcQuery = sb.Text
-		rebuild()
-	end)
-
-	if playingUGCId then
-		local stopC = card(32)
-		local sbtn = Instance.new("TextButton")
-		sbtn.BackgroundColor3 = Color3.fromRGB(200, 60, 60)
-		sbtn.Size = UDim2.new(1, -12, 1, -6)
-		sbtn.Position = UDim2.fromOffset(6, 3)
-		sbtn.AutoButtonColor = true
-		sbtn.Font = Enum.Font.GothamBold
-		sbtn.Text = "Stop UGC emote"
-		sbtn.TextColor3 = WHITE
-		sbtn.TextSize = 12
-		sbtn.Parent = stopC
-		corner(sbtn, 6)
-		ctx.bind(sbtn.Activated, function()
-			stopUGC()
-			rebuild()
-		end)
-	end
-
-	local q = string.lower((ugcQuery or ""):gsub("^%s+", ""):gsub("%s+$", ""))
-	local shown = 0
-	for _, e in ipairs(ugcEmotes) do
-		if shown >= UGC_RENDER_CAP then break end
-		if q == "" or (type(e.n) == "string" and string.find(string.lower(e.n), q, 1, true)) then
-			shown += 1
-			local isPlaying = playingUGCId == e.i
-			local rc = card(34)
-			local b = Instance.new("TextButton")
-			b.BackgroundColor3 = isPlaying and ACCENT or PANEL
-			b.Size = UDim2.new(1, -12, 1, -6)
-			b.Position = UDim2.fromOffset(6, 3)
-			b.AutoButtonColor = true
-			b.Font = Enum.Font.GothamBold
-			b.Text = ""
-			b.TextColor3 = WHITE
-			b.Parent = rc
-			corner(b, 6)
-			label(b, { Position = UDim2.fromOffset(10, 0), Size = UDim2.new(1, -92, 1, 0), Text = tostring(e.n), Font = Enum.Font.GothamBold, TextColor3 = WHITE, TextSize = 12, TextXAlignment = Enum.TextXAlignment.Left, TextTruncate = Enum.TextTruncate.AtEnd })
-			label(b, { AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, -10, 0, 0), Size = UDim2.new(0, 78, 1, 0), Text = isPlaying and "Playing" or tostring(e.c or ""), TextColor3 = isPlaying and WHITE or SUB, TextSize = 10, TextXAlignment = Enum.TextXAlignment.Right, TextTruncate = Enum.TextTruncate.AtEnd })
-			local entry = e
-			ctx.bind(b.Activated, function()
-				playUGC(entry)
-			end)
-		end
-	end
-	if shown == 0 then
-		label(body, { Size = UDim2.new(1, 0, 0, 0), AutomaticSize = Enum.AutomaticSize.Y, Text = "No UGC emote matches that." })
-	elseif q == "" then
-		label(body, { Size = UDim2.new(1, 0, 0, 14), Text = "Showing " .. shown .. " of " .. #ugcEmotes .. "  \xE2\x80\xA2  search to find more", TextSize = 10 })
-	end
 end
 
 local function renderEmotes()
@@ -1975,7 +1803,8 @@ local function renderEmotes()
 	end
 
 	if #EMOTES == 0 then
-		label(body, { Size = UDim2.new(1, 0, 0, 0), AutomaticSize = Enum.AutomaticSize.Y, Text = "No keyframe emotes added yet." })
+		label(body, { Size = UDim2.new(1, 0, 0, 0), AutomaticSize = Enum.AutomaticSize.Y, Text = "No emotes added yet." })
+		return
 	end
 	local shown = 0
 	for _, emote in ipairs(EMOTES) do
@@ -2010,9 +1839,6 @@ local function renderEmotes()
 			msg = "No custom emotes yet."
 		end
 		label(body, { Size = UDim2.new(1, 0, 0, 0), AutomaticSize = Enum.AutomaticSize.Y, Text = msg })
-	end
-	if emoteFilter == "all" then
-		renderUGCSection()
 	end
 end
 
@@ -2199,7 +2025,6 @@ ctx.bind(minBtn.MouseButton1Click, minimize)
 
 loadUserEmotes()
 loadManifestEmotes()
-loadUGCEmotes()
 ctx.reanimPanel = M
 return M
 
