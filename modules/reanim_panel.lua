@@ -157,6 +157,7 @@ local pointerActive = false
 local warned = false
 local windowTween = nil
 local windowGeneration = 0
+local isAnimating = false
 
 local function corner(parent, r)
 	local c = Instance.new("UICorner")
@@ -2264,12 +2265,18 @@ local function resetInput()
 	releaseReach()
 end
 
+local function startAnim(dur)
+	isAnimating = true
+	task.delay(dur + 0.02, function() isAnimating = false end)
+end
+
 local function minimize()
-	if minimized or not gui.Enabled then return end
+	if isAnimating or minimized or not gui.Enabled then return end
 	minimized = true
 	windowGeneration += 1
 	local generation = windowGeneration
 	if windowTween then windowTween:Cancel() end
+	startAnim(0.2)
 	windowTween = TweenService:Create(win, TweenInfo.new(0.2, Enum.EasingStyle.Quint, Enum.EasingDirection.In), {
 		BackgroundTransparency = 1,
 		Position = WIN_HIDDEN,
@@ -2284,12 +2291,13 @@ local function minimize()
 end
 
 local function restore()
-	if not minimized then return end
+	if isAnimating or not minimized then return end
 	minimized = false
 	windowGeneration += 1
 	win.Visible = true
 	tabHandle.hide()
 	if windowTween then windowTween:Cancel() end
+	startAnim(0.22)
 	local targetAlpha = math.clamp((ctx.cfg.panelTransparency or 0) / 100, 0, 0.9)
 	windowTween = TweenService:Create(win, TweenInfo.new(0.22, Enum.EasingStyle.Quint, Enum.EasingDirection.Out), {
 		BackgroundTransparency = targetAlpha,
@@ -2301,6 +2309,7 @@ end
 tabHandle.onRestore = restore
 
 function M.open()
+	if isAnimating then return end
 	if minimized then
 		restore()
 		return
@@ -2313,6 +2322,7 @@ function M.open()
 	win.BackgroundTransparency = 1
 	win.Position = UDim2.new(0.96, 18, 0.5, 0)
 	if windowTween then windowTween:Cancel() end
+	startAnim(0.18)
 	local openAlpha = math.clamp((ctx.cfg.panelTransparency or 0) / 100, 0, 0.9)
 	windowTween = TweenService:Create(win, TweenInfo.new(0.18, Enum.EasingStyle.Quint, Enum.EasingDirection.Out), {
 		BackgroundTransparency = openAlpha,
@@ -2326,12 +2336,14 @@ function M.minimize()
 end
 
 function M.close()
+	if isAnimating then return end
 	windowGeneration += 1
 	local generation = windowGeneration
 	minimized = false
 	tabHandle.hide()
 	resetInput()
 	if windowTween then windowTween:Cancel() end
+	startAnim(0.14)
 	windowTween = TweenService:Create(win, TweenInfo.new(0.14, Enum.EasingStyle.Quad, Enum.EasingDirection.In), {
 		BackgroundTransparency = 1,
 		Position = UDim2.new(0.96, 18, 0.5, 0),

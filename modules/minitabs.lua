@@ -31,7 +31,13 @@ local handles = {}
 local activeDrag = nil
 local stackX = -14
 
-local DEFAULT_START_Y = 220
+local function defaultStartY()
+	local vp = gui.AbsoluteSize
+	if vp.Y > 1 then
+		return math.floor(vp.Y * 0.55)
+	end
+	return 380
+end
 
 local navRef = nil
 local function getNav()
@@ -58,7 +64,7 @@ local function clampY(y)
 end
 
 local function nextSlotY()
-	local y = DEFAULT_START_Y
+	local y = defaultStartY()
 	for _, h in ipairs(handles) do
 		if h.shown then
 			local bottom = h.posY + TAB_H + GAP
@@ -77,7 +83,7 @@ function M.create(def)
 	btn.Name = "MiniTab_" .. tostring(def.label or "")
 	btn.AnchorPoint = Vector2.new(1, 0)
 	btn.Size = UDim2.fromOffset(TAB_W, TAB_H)
-	btn.Position = UDim2.new(1, OFF_X, 0, DEFAULT_START_Y)
+	btn.Position = UDim2.new(1, OFF_X, 0, defaultStartY())
 	btn.BackgroundColor3 = C.bg
 	btn.AutoButtonColor = false
 	btn.BorderSizePixel = 0
@@ -121,7 +127,7 @@ function M.create(def)
 	lbl.TextTruncate = Enum.TextTruncate.AtEnd
 	lbl.Parent = btn
 
-	local handle = { button = btn, shown = false, onRestore = def.onRestore, posY = DEFAULT_START_Y }
+	local handle = { button = btn, shown = false, onRestore = def.onRestore, posY = defaultStartY() }
 
 	function handle.show()
 		if handle.shown then return end
