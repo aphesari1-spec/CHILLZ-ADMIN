@@ -1452,6 +1452,9 @@ local function setOpen(open)
 	openToken += 1
 	local token = openToken
 	if open then
+		local alpha = math.clamp((ctx.cfg.panelTransparency or 0) / 100, 0, 0.9)
+		panel.BackgroundTransparency = alpha
+		if nav then nav.BackgroundTransparency = alpha end
 		panel.Visible = true
 		tween(panel, SMOOTH, { Position = PANEL_OPEN })
 	else
@@ -2139,6 +2142,13 @@ if ctx.config and ctx.config.onThemeChanged then
 			end
 		end
 		themed = alive
+		local alpha = math.clamp((ctx.cfg.panelTransparency or 0) / 100, 0, 0.9)
+		if panel and panel.Parent then
+			tween(panel, TweenInfo.new(0.3), { BackgroundTransparency = alpha })
+		end
+		if nav and nav.Parent then
+			tween(nav, TweenInfo.new(0.3), { BackgroundTransparency = alpha })
+		end
 		if screenGui.Parent then
 			paintTabs()
 			UI.refresh()

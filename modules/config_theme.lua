@@ -105,12 +105,19 @@ function saveConfig()
 	return ok
 end
 
+local function fireListeners()
+	for _, fn in ipairs(themeListeners) do
+		pcall(fn, ctx.C)
+	end
+end
+
 local ConfigTheme = {
 	THEMES = THEMES,
 	load = loadConfig,
 	save = saveConfig,
 	autosave = autosave,
 	applyTheme = applyTheme,
+	fireListeners = fireListeners,
 	onThemeChanged = function(fn)
 		table.insert(themeListeners, fn)
 	end,
