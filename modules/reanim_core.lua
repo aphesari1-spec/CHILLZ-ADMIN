@@ -208,42 +208,40 @@ local require = env.require
         stalkie.puppet.active = false
     end
 
-    -- Carry games (Mic Up and the like) weld your HumanoidRootPart to the carrier. That weld is
-    -- cloned onto the puppet and pins the real body, so the reanimate clone can't move. Break any
-    -- weld / constraint that links one of these characters' parts to something OUTSIDE it (the
-    -- carrier), leaving each character's own joints and accessory welds (both sides internal) intact.
-    local function releaseCarry(chars)
-        local ours = {}
-        for _, ch in chars do
-            if ch then
-                for _, d in ch:GetDescendants() do
-                    if d:IsA("BasePart") then ours[d] = true end
-                end
+    -- Carry games (Mic Up and the like) weld your HumanoidRootPart to the carrier. Reanimate makes an
+    -- invisible clone you control and leaves your real body as the VISIBLE puppet that follows it. If
+    -- the carrier keeps holding the real body, it fights the puppet (jitter / torn off / killed). So
+    -- move the carry weld onto the matching clone part: the carrier then holds the invisible clone,
+    -- the real body follows it as usual, and you stay carried without the fight. Internal joints and
+    -- accessory welds (both sides inside the real body) are left untouched.
+    local function reparentCarryToClone(real_char, cloned_char)
+        local realParts = {}
+        for _, d in real_char:GetDescendants() do
+            if d:IsA("BasePart") then realParts[d] = true end
+        end
+        if next(realParts) == nil then return end
+        local function cloneEquiv(p)
+            local c = cloned_char:FindFirstChild(p.Name, true)
+            return (c and c:IsA("BasePart")) and c or nil
+        end
+        local function fix(d)
+            if not (d:IsA("Weld") or d:IsA("WeldConstraint") or d:IsA("Motor6D")) then return end
+            local aReal = d.Part0 ~= nil and realParts[d.Part0] == true
+            local bReal = d.Part1 ~= nil and realParts[d.Part1] == true
+            if aReal == bReal then return end -- both internal, or neither ours -> not a carry weld
+            if aReal then
+                local ce = cloneEquiv(d.Part0)
+                if ce then pcall(function() d.Part0 = ce end) end
+            else
+                local ce = cloneEquiv(d.Part1)
+                if ce then pcall(function() d.Part1 = ce end) end
             end
         end
-        if next(ours) == nil then return end
-        local function sweep(root)
-            for _, d in root:GetDescendants() do
-                if d:IsA("Weld") or d:IsA("WeldConstraint") or d:IsA("Motor6D") then
-                    local aOurs = d.Part0 ~= nil and ours[d.Part0] == true
-                    local bOurs = d.Part1 ~= nil and ours[d.Part1] == true
-                    if aOurs ~= bOurs then -- exactly one side is ours -> it ties us to the carrier
-                        pcall(function() d:Destroy() end)
-                    end
-                end
-            end
-        end
-        for _, ch in chars do
-            if ch then sweep(ch) end
-        end
+        for _, d in real_char:GetDescendants() do fix(d) end
         for _, pl in stalkie.services.players:GetPlayers() do
             local ch = pl.Character
-            if ch then
-                local mine = false
-                for _, our in chars do
-                    if our == ch then mine = true break end
-                end
-                if not mine then sweep(ch) end
+            if ch and ch ~= real_char and ch ~= cloned_char then
+                for _, d in ch:GetDescendants() do fix(d) end
             end
         end
     end
@@ -516,9 +514,9 @@ local require = env.require
             if typeof(cloned_char) == "string" then return cloned_char end
             if not cloned_char:FindFirstChild("Humanoid") then return "Cloned character failed to create or is missing a Humanoid." end
             stalkie.clones[player] = cloned_char
-            -- If you were being carried (Mic Up etc.), free the real body and the fresh clone from the
-            -- carrier's weld so the puppet can actually move; do it before the player.Character swap.
-            pcall(releaseCarry, { real_char, cloned_char })
+            -- If you were being carried (Mic Up etc.), hand the carry weld to the invisible clone so the
+            -- carrier holds it while your real body follows as the puppet -- you stay carried, no fight.
+            pcall(reparentCarryToClone, real_char, cloned_char)
             set_model_transparency(cloned_char, 1)
             local player_gui = player:FindFirstChildWhichIsA("PlayerGui")
             local _guisFlipped = {}
