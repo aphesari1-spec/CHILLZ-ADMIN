@@ -251,20 +251,27 @@ local function shouldShow(plr)
 end
 
 -- Places every tag over its player's head each frame, and switches pill / circle by distance
+local RESPAWN_GRACE = 3 -- seconds to hold a tag at its last spot while the char respawns
 RunService.RenderStepped:Connect(function()
 	if not running then
 		return
 	end
 	local cam = workspace.CurrentCamera
+	local now = os.clock()
 	for plr, t in pairs(tags) do
 		local char = plr.Character
+		-- Fall back to the root if the Head hasn't replicated yet (right after a respawn the Head
+		-- loads last), so the tag keeps following the body instead of blinking off.
 		local head = char and char:FindFirstChild("Head")
-		if cam and head and shouldShow(plr) then
-			local worldPos = head.Position + Vector3.new(0, 2.8, 0)
+		local anchor = head or (char and char:FindFirstChild("HumanoidRootPart"))
+		if cam and anchor and shouldShow(plr) then
+			local worldPos = anchor.Position + Vector3.new(0, head and 2.8 or 4.3, 0)
 			local screenPos, onScreen = cam:WorldToViewportPoint(worldPos)
 			if onScreen then
 				t.frame.Visible = true
 				t.frame.Position = UDim2.fromOffset(screenPos.X, screenPos.Y)
+				t.lastDraw = now
+				t.lastPos = t.frame.Position
 				local distance = (cam.CFrame.Position - worldPos).Magnitude
 				local far = distance > CONFIG.MINIMIZE_DISTANCE
 				t.pill.Visible = not far
@@ -272,6 +279,13 @@ RunService.RenderStepped:Connect(function()
 			else
 				t.frame.Visible = false
 			end
+		elseif shouldShow(plr) and t.lastPos and (now - (t.lastDraw or 0)) < RESPAWN_GRACE then
+			-- No part to anchor to for a moment (the char is mid-respawn). Keep the tag where it
+			-- last was for a short grace instead of blinking it off; it snaps to the new body once
+			-- that loads. PlayerRemoving still destroys the tag outright, so a player who truly
+			-- left never lingers here.
+			t.frame.Visible = true
+			t.frame.Position = t.lastPos
 		else
 			t.frame.Visible = false
 		end
