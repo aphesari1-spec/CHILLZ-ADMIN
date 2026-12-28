@@ -215,11 +215,12 @@ local require = env.require
     -- the real body follows it as usual, and you stay carried without the fight. Internal joints and
     -- accessory welds (both sides inside the real body) are left untouched.
     local function reparentCarryToClone(real_char, cloned_char)
+        local moved = {}
         local realParts = {}
         for _, d in real_char:GetDescendants() do
             if d:IsA("BasePart") then realParts[d] = true end
         end
-        if next(realParts) == nil then return end
+        if next(realParts) == nil then return moved end
         local function cloneEquiv(p)
             local c = cloned_char:FindFirstChild(p.Name, true)
             return (c and c:IsA("BasePart")) and c or nil
@@ -229,13 +230,15 @@ local require = env.require
             local aReal = d.Part0 ~= nil and realParts[d.Part0] == true
             local bReal = d.Part1 ~= nil and realParts[d.Part1] == true
             if aReal == bReal then return end -- both internal, or neither ours -> not a carry weld
+            local ok
             if aReal then
                 local ce = cloneEquiv(d.Part0)
-                if ce then pcall(function() d.Part0 = ce end) end
+                if ce then ok = pcall(function() d.Part0 = ce end) end
             else
                 local ce = cloneEquiv(d.Part1)
-                if ce then pcall(function() d.Part1 = ce end) end
+                if ce then ok = pcall(function() d.Part1 = ce end) end
             end
+            if ok then moved[#moved + 1] = d end
         end
         for _, d in real_char:GetDescendants() do fix(d) end
         for _, pl in stalkie.services.players:GetPlayers() do
@@ -244,6 +247,7 @@ local require = env.require
                 for _, d in ch:GetDescendants() do fix(d) end
             end
         end
+        return moved
     end
 
     local function noclipRestore()
@@ -516,7 +520,8 @@ local require = env.require
             stalkie.clones[player] = cloned_char
             -- If you were being carried (Mic Up etc.), hand the carry weld to the invisible clone so the
             -- carrier holds it while your real body follows as the puppet -- you stay carried, no fight.
-            pcall(reparentCarryToClone, real_char, cloned_char)
+            local carryWelds = {}
+            pcall(function() carryWelds = reparentCarryToClone(real_char, cloned_char) or {} end)
             set_model_transparency(cloned_char, 1)
             local player_gui = player:FindFirstChildWhichIsA("PlayerGui")
             local _guisFlipped = {}
@@ -543,7 +548,15 @@ local require = env.require
             local _camHum = cloned_char:WaitForChild("Humanoid", 6)
             if _camHum then stalkie.services.workspace.CurrentCamera.CameraSubject = _camHum end
             local _animS2 = cloned_char:WaitForChild("Animate", 6)
-            if _animS2 then _animS2.Disabled = true ; _animS2.Disabled = false end
+            -- While carried, keep the clone's Animate off so it holds the pose it was cloned in (the
+            -- carried/sitting pose). Otherwise the default Animate plays your idle/walk and the puppet
+            -- mirrors that instead of looking carried. The heartbeat re-enables it once you're dropped.
+            local _carried = #carryWelds > 0
+            if _animS2 then
+                _animS2.Disabled = true
+                if not _carried then _animS2.Disabled = false end
+            end
+            stalkie.carry = { welds = carryWelds, animate = _animS2, active = _carried }
             local anim_body = (not remote) and real_char or cloned_char
             stalkie.animation.body = anim_body
             table.clear(stalkie.animation.original_motor_c0s)
@@ -633,6 +646,20 @@ local require = env.require
                     end
                     if not real_char or not real_char.Parent or not cloned_char or not cloned_char.Parent then
                         API.reanimate(false, remote, args); return
+                    end
+                    -- Carried + reanimated: once the carrier drops you (the re-pointed weld is gone),
+                    -- turn the clone's Animate back on so you move and animate normally again.
+                    if stalkie.carry and stalkie.carry.active then
+                        local stillCarried = false
+                        for _, w in stalkie.carry.welds do
+                            if w and w.Parent and w.Part0 and w.Part1 then stillCarried = true break end
+                        end
+                        if not stillCarried then
+                            stalkie.carry.active = false
+                            if stalkie.carry.animate then
+                                pcall(function() stalkie.carry.animate.Disabled = false end)
+                            end
+                        end
                     end
                     local mouse_behavior = stalkie.services.user_input_service.MouseBehavior
                     local is_panning = stalkie.services.user_input_service:IsMouseButtonPressed(Enum.UserInputType.MouseButton2)

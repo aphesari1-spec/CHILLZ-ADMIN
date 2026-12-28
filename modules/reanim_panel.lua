@@ -154,6 +154,27 @@ local function corner(parent, r)
 	c.Parent = parent
 end
 
+-- On mobile a direct tap on a TextBox inside the scrolling panel is often eaten by the scroll /
+-- live-reach gesture before it can focus (the "click-through" search). A transparent button laid
+-- over the box catches the tap and focuses the box programmatically, which always opens the keyboard.
+local function tapToFocus(box)
+	local hit = Instance.new("TextButton")
+	hit.Name = "TapToFocus"
+	hit.BackgroundTransparency = 1
+	hit.Text = ""
+	hit.Size = UDim2.new(1, 0, 1, 0)
+	hit.Position = UDim2.fromScale(0, 0)
+	hit.ZIndex = (box.ZIndex or 1) + 5
+	hit.AutoButtonColor = false
+	hit.Active = true
+	hit.Selectable = false
+	hit.Parent = box
+	hit.Activated:Connect(function()
+		pcall(function() box:CaptureFocus() end)
+	end)
+	return box
+end
+
 local gui = Instance.new("ScreenGui")
 gui.Name = "CHILLZ_ReanimPanel"
 gui.ResetOnSpawn = false
@@ -624,6 +645,7 @@ local function renderPlayerSearch(def)
 	boxPad.PaddingLeft = UDim.new(0, 8)
 	boxPad.PaddingRight = UDim.new(0, 8)
 	boxPad.Parent = box
+	tapToFocus(box)
 
 	local goBtn = Instance.new("TextButton")
 	goBtn.AnchorPoint = Vector2.new(1, 0)
@@ -1053,6 +1075,7 @@ local function renderAttach(items)
 	searchBox.TextXAlignment = Enum.TextXAlignment.Left
 	searchBox.Parent = searchRow
 	corner(searchBox, 8)
+	tapToFocus(searchBox)
 	local sbPad = Instance.new("UIPadding")
 	sbPad.PaddingLeft = UDim.new(0, 8)
 	sbPad.PaddingRight = UDim.new(0, 8)
@@ -1191,6 +1214,7 @@ local function renderSearch(items)
 	box.TextXAlignment = Enum.TextXAlignment.Left
 	box.Parent = f
 	corner(box, 8)
+	tapToFocus(box)
 	box.FocusLost:Connect(function()
 		searchText = box.Text
 		rebuild()
