@@ -1,6 +1,3 @@
--- Shared minimized-tab system. Each tab is independently draggable up/down (X stays locked at the
--- right edge). A quick tap restores its panel. Tabs start below the navbar, stacked vertically;
--- once dragged, each remembers its own Y position.
 local ctx = ...
 assert(type(ctx) == "table", "modules/minitabs.lua expected context table")
 
@@ -11,7 +8,7 @@ local C = ctx.C
 local TAB_W = 92
 local TAB_H = 26
 local GAP = 6
-local OFF_X = TAB_W + 60
+local MARGIN_R = 4
 local DRAG_THRESHOLD = 6
 
 local EASE_OUT = TweenInfo.new(0.2, Enum.EasingStyle.Quint, Enum.EasingDirection.Out)
@@ -29,32 +26,23 @@ gui.Parent = PlayerGui
 
 local handles = {}
 local activeDrag = nil
-local stackX = -14
+
+local function getNavBottom()
+	local root = PlayerGui:FindFirstChild("ModularUI_Gui")
+	if not root then return nil end
+	local nav = root:FindFirstChild("NavBar", true)
+	if nav and nav.AbsoluteSize.Y > 1 then
+		return nav.AbsolutePosition.Y + nav.AbsoluteSize.Y
+	end
+	return nil
+end
 
 local function defaultStartY()
+	local nb = getNavBottom()
+	if nb then return math.floor(nb + GAP) end
 	local vp = gui.AbsoluteSize
-	if vp.Y > 1 then
-		return math.floor(vp.Y * 0.55)
-	end
+	if vp.Y > 1 then return math.floor(vp.Y * 0.55) end
 	return 380
-end
-
-local navRef = nil
-local function getNav()
-	if navRef and navRef.Parent then return navRef end
-	local root = PlayerGui:FindFirstChild("ModularUI_Gui")
-	if root then navRef = root:FindFirstChild("NavBar", true) end
-	return navRef
-end
-
-local function computeX()
-	local vp = gui.AbsoluteSize
-	if vp.X < 1 then return stackX end
-	local nav = getNav()
-	if nav and nav.AbsoluteSize.Y > 1 then
-		return nav.AbsolutePosition.X - 8 - vp.X
-	end
-	return -70
 end
 
 local function clampY(y)
@@ -83,7 +71,7 @@ function M.create(def)
 	btn.Name = "MiniTab_" .. tostring(def.label or "")
 	btn.AnchorPoint = Vector2.new(1, 0)
 	btn.Size = UDim2.fromOffset(TAB_W, TAB_H)
-	btn.Position = UDim2.new(1, OFF_X, 0, defaultStartY())
+	btn.Position = UDim2.new(1, TAB_W + 60, 0, 0)
 	btn.BackgroundColor3 = C.bg
 	btn.AutoButtonColor = false
 	btn.BorderSizePixel = 0
@@ -127,17 +115,16 @@ function M.create(def)
 	lbl.TextTruncate = Enum.TextTruncate.AtEnd
 	lbl.Parent = btn
 
-	local handle = { button = btn, shown = false, onRestore = def.onRestore, posY = defaultStartY() }
+	local handle = { button = btn, shown = false, onRestore = def.onRestore, posY = 0 }
 
 	function handle.show()
 		if handle.shown then return end
 		handle.shown = true
 		handles[#handles + 1] = handle
 		btn.Visible = true
-		stackX = computeX()
 		handle.posY = clampY(nextSlotY())
-		btn.Position = UDim2.new(1, OFF_X, 0, handle.posY)
-		TweenService:Create(btn, EASE_OUT, { Position = UDim2.new(1, stackX, 0, handle.posY) }):Play()
+		btn.Position = UDim2.new(1, TAB_W + 60, 0, handle.posY)
+		TweenService:Create(btn, EASE_OUT, { Position = UDim2.new(1, -MARGIN_R, 0, handle.posY) }):Play()
 	end
 
 	function handle.hide()
@@ -149,7 +136,7 @@ function M.create(def)
 				break
 			end
 		end
-		local out = TweenService:Create(btn, EASE_IN, { Position = UDim2.new(1, OFF_X, 0, handle.posY) })
+		local out = TweenService:Create(btn, EASE_IN, { Position = UDim2.new(1, TAB_W + 60, 0, handle.posY) })
 		out:Play()
 		out.Completed:Connect(function()
 			if not handle.shown then btn.Visible = false end
@@ -176,13 +163,13 @@ UIS.InputChanged:Connect(function(inp)
 	if not activeDrag then return end
 	if inp.UserInputType == Enum.UserInputType.MouseMovement or inp.UserInputType == Enum.UserInputType.Touch then
 		local d = inp.Position - activeDrag.start
-		if math.abs(d.X) > DRAG_THRESHOLD or math.abs(d.Y) > DRAG_THRESHOLD then
+		if math.abs(d.Y) > DRAG_THRESHOLD then
 			activeDrag.moved = true
 		end
 		if activeDrag.moved then
 			local newY = clampY(activeDrag.startY + d.Y)
 			activeDrag.handle.posY = newY
-			activeDrag.handle.button.Position = UDim2.new(1, stackX, 0, newY)
+			activeDrag.handle.button.Position = UDim2.new(1, -MARGIN_R, 0, newY)
 		end
 	end
 end)
