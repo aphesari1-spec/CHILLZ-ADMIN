@@ -789,8 +789,10 @@ ctx.bind(RunService.Stepped, function(_, dt)
 		-- Only while grounded with no movement input. FloorMaterial is Air in mid-air, so jumps and
 		-- falls are left alone.
 		if root and hum.MoveDirection.Magnitude < 0.05 and hum.FloorMaterial ~= Enum.Material.Air then
-			-- Read the surface under us, excluding every player body and the reanim clone so the ray
-			-- hits the real floor, not a character part (that flicker is what jittered with reanim on).
+			-- Read the surface under us, excluding every player body, the reanim clone AND the real
+			-- puppet body (the visible model that mirrors the clone). Without the puppet excluded the
+			-- downward ray hits its CFrame-driven legs first, reads ~0 velocity, and mistakes a moving
+			-- treadmill for static ground -- that is what jittered after a respawn re-enabled reanim.
 			local params = RaycastParams.new()
 			params.FilterType = Enum.RaycastFilterType.Exclude
 			params.IgnoreWater = true
@@ -800,11 +802,20 @@ ctx.bind(RunService.Stepped, function(_, dt)
 					exclude[#exclude + 1] = pl.Character
 				end
 			end
-			local okc, clone = pcall(function()
-				return ctx.reanim and ctx.reanim.get_clone and ctx.reanim.get_clone(LP)
-			end)
-			if okc and typeof(clone) == "Instance" then
-				exclude[#exclude + 1] = clone
+			local re = ctx.reanim
+			if re then
+				local okc, clone = pcall(function()
+					return re.get_clone and re.get_clone(LP)
+				end)
+				if okc and typeof(clone) == "Instance" then
+					exclude[#exclude + 1] = clone
+				end
+				local okr, puppet = pcall(function()
+					return re.get_real_character and re.get_real_character(LP)
+				end)
+				if okr and typeof(puppet) == "Instance" then
+					exclude[#exclude + 1] = puppet
+				end
 			end
 			params.FilterDescendantsInstances = exclude
 			local hit = workspace:Raycast(root.Position, Vector3.new(0, -6, 0), params)
