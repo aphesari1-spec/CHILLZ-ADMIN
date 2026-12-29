@@ -9,7 +9,25 @@ local require = env.require
     local K = require("./keyframeRecorder")()
     local players = game:GetService("Players")
     local run = game:GetService("RunService")
+    local lp = players.LocalPlayer
     local M = {on = false}
+
+    local obj2 = setmetatable({}, { __mode = "k" })
+    local instanceHandle = getrenv and getrenv().InstanceHandle
+    local hasInstanceHandle = instanceHandle ~= nil
+
+    if type(sethiddenproperty) == "function" then
+        local originalSetHiddenProperty = sethiddenproperty
+        sethiddenproperty = function(part, property, value, ...)
+            if property == "PhysicsRepRootPart" then
+                obj2[part] = value
+                if hasInstanceHandle then
+                    pcall(originalSetHiddenProperty, part, "PhysicsRepRootRef", instanceHandle.new(value))
+                end
+            end
+            return originalSetHiddenProperty(part, property, value, ...)
+        end
+    end
 
     local function flat(cf)
         local _, _, _, r00, _, r02, _, _, _, r20, _, r22 = cf:GetComponents()
@@ -52,6 +70,9 @@ local require = env.require
         end
         if c.animScript and c.animScript.Parent then c.animScript.Enabled = c.animWas end
         if c.root and c.root.Parent then
+            if type(sethiddenproperty) == "function" then
+                pcall(sethiddenproperty, c.root, "PhysicsRepRootPart", nil)
+            end
             c.root.AssemblyLinearVelocity = Vector3.zero
             c.root.AssemblyAngularVelocity = Vector3.zero
         end
@@ -60,9 +81,6 @@ local require = env.require
 
     function M.start(plr, forceOffset)
         M.stop()
-        local lp = players.LocalPlayer
-    local PRED_MULT = 2
-    local PRED_CAP = 30
         if not (API.is_reanimated and API.is_reanimated()) then return false, "Reanimate first" end
         if not (plr and plr.Parent and plr ~= lp) then return false, "Pick a player first" end
         local char = plr.Character
@@ -124,14 +142,12 @@ local require = env.require
             end
             local ref, thrp = anchor(char, rig)
             if not ref then return nil end
-            local tvel = thrp and thrp.AssemblyLinearVelocity or Vector3.zero
-            local ping = 0
-            pcall(function() ping = lp:GetNetworkPing() end)
-            local lead = tvel * (ping * PRED_MULT)
-            if lead.Magnitude > PRED_CAP then lead = lead.Unit * PRED_CAP end
-            root.CFrame = ref * offset + lead
-            root.AssemblyLinearVelocity = tvel
-            root.AssemblyAngularVelocity = Vector3.zero
+            local targetHRP = thrp or char:FindFirstChild("HumanoidRootPart")
+            if targetHRP and type(sethiddenproperty) == "function" then
+                pcall(sethiddenproperty, root, "PhysicsRepRootPart", targetHRP)
+            end
+            root.CFrame = ref * offset
+            root.AssemblyLinearVelocity = Vector3.zero
             for _, j in rig.joints do
                 local ok, r = pcall(K.pose, j)
                 if ok and r then poses[j.name] = r end
