@@ -30,12 +30,27 @@ local require = env.require
         return flat(root.p1.CFrame * root.c1 * root.c0:Inverse()), nil
     end
 
+    local canSetHidden = type(sethiddenproperty) == "function"
+    local instHandle = canSetHidden and type(getrenv) == "function" and getrenv() and getrenv().InstanceHandle or nil
+
+    local function setPhysicsRep(myRoot, targetRoot)
+        if not canSetHidden then return end
+        pcall(sethiddenproperty, myRoot, "PhysicsRepRootPart", targetRoot)
+        if instHandle then
+            pcall(sethiddenproperty, myRoot, "PhysicsRepRootRef",
+                targetRoot and instHandle.new(targetRoot) or instHandle.new(myRoot))
+        end
+    end
+
     function M.stop(reason)
         if not M.on then return end
         M.on = false
         local c = M.ctx
         M.ctx = nil
         for _, conn in c.conns do pcall(function() conn:Disconnect() end) end
+        if c.root and c.root.Parent then
+            setPhysicsRep(c.root, nil)
+        end
         if API.blend_hold then pcall(API.blend_hold) end
         for motor, c0 in c.origC0 do
             if motor.Parent then pcall(function() motor.C0 = c0 end) end
@@ -148,6 +163,17 @@ local require = env.require
                 M.stop(why)
             end
         end)
+        if canSetHidden then
+            local theirRoot = char:FindFirstChild("HumanoidRootPart")
+            if theirRoot then setPhysicsRep(root, theirRoot) end
+            c.conns[#c.conns + 1] = run.Stepped:Connect(function()
+                if not M.on then return end
+                local thr = plr.Character and plr.Character:FindFirstChild("HumanoidRootPart")
+                if thr and root.Parent then
+                    setPhysicsRep(root, thr)
+                end
+            end)
+        end
         if acMap then
             c.conns[#c.conns + 1] = run.PreSimulation:Connect(function()
                 if not M.on then return end
