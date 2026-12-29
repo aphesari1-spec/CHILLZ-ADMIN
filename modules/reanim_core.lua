@@ -45,7 +45,7 @@ local CACHE_DIR = "CHILLZ/anim_cache"
 ----------------------------------------------------------------
 -- Engine state.  Field names are kept compatible with the
 -- sub-modules (tricks, blend, mimic, pair) that read them
--- through the env.stalkie reference.
+-- through the env.state reference.
 ----------------------------------------------------------------
 local S = {
     services = {
@@ -1596,13 +1596,13 @@ API._AC_HIERARCHY     = JOINT_TREE
 ----------------------------------------------------------------
 require("./reanimTricks")({
     API            = API,
-    stalkie        = S,
+    state          = S,
     findMotorByPart1 = motorFor,
 })
 
 require("./reanimPair")({
     API     = API,
-    stalkie = S,
+    state   = S,
     require = require,
 })
 
@@ -1613,7 +1613,7 @@ require("./reanimMimic")({
 
 require("./reanimBlend")({
     API     = API,
-    stalkie = S,
+    state   = S,
 })
 
 ----------------------------------------------------------------

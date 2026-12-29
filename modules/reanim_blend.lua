@@ -2,7 +2,7 @@
 -- mimicked pose (smooth/snappy/floaty styles).
 local env = ...
 local API = env.API
-local S = env.stalkie
+local RS = env.state
     local B = { mode = nil, source = nil, pre = nil }
     local STYLES = {
         smooth = { time = 0.4, move = true },
@@ -135,8 +135,8 @@ local S = env.stalkie
     end
 
     local function read()
-        local anim = S.animation
-        local base = S.trickBase
+        local anim = RS.animation
+        local base = RS.trickBase
         local from = {}
         if anim.ac_joint_map then
             for part, jd in anim.ac_joint_map do

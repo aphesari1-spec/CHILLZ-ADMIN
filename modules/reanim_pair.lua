@@ -3,7 +3,7 @@
 -- remote is needed.
 local env = ...
 local API = env.API
-local S = env.stalkie
+local RS = env.state
 local require = env.require
     local K = require("./keyframeRecorder")()
     local P = { MARK = 0.4375, WRAP = 32, SCALE = 0.125, LEAD = 0.35, EASE = 0.6, FRESH = 3 }
@@ -84,7 +84,7 @@ local require = env.require
         return out
     end
 
-    S.pairStep = function(real, clone, skipped)
+    RS.pairStep = function(real, clone, skipped)
         local rhrp = real:FindFirstChild("HumanoidRootPart")
         if not hosting then
             if dirty then

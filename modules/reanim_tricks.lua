@@ -3,7 +3,7 @@
 -- shim (see modules/reanim.lua).
 local env = ...
 local API = env.API
-local S = env.stalkie
+local RS = env.state
 local findMotor = env.findMotorByPart1
     local players = game:GetService("Players")
     local run = game:GetService("RunService")
@@ -56,7 +56,7 @@ local findMotor = env.findMotorByPart1
     local function instOf(key)
         return typeof(key) == "Instance" and key or key.inst
     end
-    S.trickBase = function(j, prop)
+    RS.trickBase = function(j, prop)
         local key = prop == "Transform" and poseKeys[j] or j
         if T.last[key] ~= nil and j[prop] == T.last[key] then return T.base[key] end
         return nil
@@ -74,11 +74,11 @@ local findMotor = env.findMotorByPart1
     end
     local function realChar()
         local p = me()
-        return p and S.real_chars[p] or nil
+        return p and RS.real_chars[p] or nil
     end
     local function cloneChar()
         local p = me()
-        return p and S.clones[p] or nil
+        return p and RS.clones[p] or nil
     end
     local function isR6(char)
         return char ~= nil and char:FindFirstChild("UpperTorso") == nil and char:FindFirstChild("Torso") ~= nil
@@ -139,7 +139,7 @@ local findMotor = env.findMotorByPart1
             T.layer(want, rec, function(b)
                 local rot = b.Rotation
                 if free > 0 then
-                    local rest = S.animation and S.animation.original_motor_c0s[j]
+                    local rest = RS.animation and RS.animation.original_motor_c0s[j]
                     local t = j.Transform
                     rot = rot:Lerp((rest and rest.Rotation or rot) * CFrame.new(t.Position) * t:Inverse(), free)
                 end
@@ -290,8 +290,8 @@ local findMotor = env.findMotorByPart1
         return nil
     end
     function T.taken(p)
-        if S.pole.skip[p] or S.reach.skip[p] or S.free.skip[p] then return true end
-        for _, arm in S.reach.arms do
+        if RS.pole.skip[p] or RS.reach.skip[p] or RS.free.skip[p] then return true end
+        for _, arm in RS.reach.arms do
             if arm.upper == p or arm.lower == p or arm.hand == p then return true end
         end
         return false
@@ -340,7 +340,7 @@ local findMotor = env.findMotorByPart1
         for p in moved do
             g.collide[p] = p.CanCollide
             pcall(function() p.CanCollide = false end)
-            S.free.skip[p] = true
+            RS.free.skip[p] = true
         end
         T.free[key] = g
         return g
@@ -365,7 +365,7 @@ local findMotor = env.findMotorByPart1
         end
         for p, was in g.collide do
             if p.Parent then pcall(function() p.CanCollide = was end) end
-            S.free.skip[p] = nil
+            RS.free.skip[p] = nil
         end
     end
     function T.freeStep()
@@ -415,7 +415,7 @@ local findMotor = env.findMotorByPart1
         local _, ry = croot.CFrame:ToOrientation()
         F.home = CFrame.new(croot.Position) * CFrame.Angles(0, ry, 0)
         F.cf, F.yaw, F.vel = F.home, ry, Vector3.zero
-        if S.puppet.active then
+        if RS.puppet.active then
             F.puppet = parts
         else
             local g, err = T.claim("fly", parts, true)
@@ -441,7 +441,7 @@ local findMotor = env.findMotorByPart1
             pcall(function() cam.CameraSubject = subject end)
         end
         F.on = true
-        return true, S.puppet.active and "local" or "shared"
+        return true, RS.puppet.active and "local" or "shared"
     end
     function T.flyStop()
         local F = T.fly
@@ -589,7 +589,7 @@ local findMotor = env.findMotorByPart1
             if T.taken(p) then return false, "That limb is busy" end
         end
         e.parts = parts
-        if S.puppet.active then
+        if RS.puppet.active then
             e.mode = "puppet"
         else
             local g, err = T.claim(e.key, parts, false)
@@ -653,7 +653,7 @@ local findMotor = env.findMotorByPart1
     end
     function T.restOf(r)
         if r.prop ~= "C0" then return CFrame.identity end
-        return S.animation.original_motor_c0s[r.j] or r.j.C0
+        return RS.animation.original_motor_c0s[r.j] or r.j.C0
     end
     function T.armJoints(body, side)
         local out = {}
@@ -704,7 +704,7 @@ local findMotor = env.findMotorByPart1
                         T.layer(want, r, function(b)
                             local rest = CFrame.identity
                             if r.prop == "C0" then
-                                rest = (S.animation.original_motor_c0s[r.j] or b) * r.j.Transform:Inverse()
+                                rest = (RS.animation.original_motor_c0s[r.j] or b) * r.j.Transform:Inverse()
                             end
                             return b:Lerp(rest, e)
                         end)
@@ -763,7 +763,7 @@ local findMotor = env.findMotorByPart1
     end
     local function jointFrames(rec)
         if rec.prop == "C0" or rec.motor then
-            return S.animation.original_motor_c0s[rec.j] or rec.j.C0, rec.j.C1
+            return RS.animation.original_motor_c0s[rec.j] or rec.j.C0, rec.j.C1
         end
         return rec.j.Attachment0.CFrame, rec.j.Attachment1.CFrame
     end
@@ -1230,7 +1230,7 @@ local findMotor = env.findMotorByPart1
         if next(T.want) == nil and next(T.live) == nil then return end
         T.apply(T.want)
     end
-    S.trickStep = function()
+    RS.trickStep = function()
         local ok, err = pcall(T.tick)
         if not ok and not T.warned then
             T.warned = true
@@ -1238,10 +1238,10 @@ local findMotor = env.findMotorByPart1
         end
     end
     run.RenderStepped:Connect(function()
-        if S.flags.reanimated then pcall(T.render) end
+        if RS.flags.reanimated then pcall(T.render) end
     end)
     run.Stepped:Connect(function()
-        if S.flags.reanimated then pcall(T.render) end
+        if RS.flags.reanimated then pcall(T.render) end
     end)
 
     API.trick_head = function(on, mode, free)
@@ -1317,7 +1317,7 @@ local findMotor = env.findMotorByPart1
         L.wobble = L.on and wobble == true
         if tonumber(length) then L.length = math.clamp(tonumber(length), 1.2, 8) end
         if not L.on then return true end
-        if not S.flags.reanimated then
+        if not RS.flags.reanimated then
             L.on, L.wobble = false, false
             return false, "Reanimate first"
         end
@@ -1333,7 +1333,7 @@ local findMotor = env.findMotorByPart1
         if tonumber(height) then P.height = math.clamp(tonumber(height), 0.2, 2) end
         if tonumber(span) then P.span = math.clamp(tonumber(span), 1, 25) end
         if not P.on then return true end
-        if not S.flags.reanimated then
+        if not RS.flags.reanimated then
             P.on = false
             return false, "Reanimate first"
         end
