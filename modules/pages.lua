@@ -914,45 +914,6 @@ ctx.reanimDef = {
 					redraw()
 				end,
 			},
-			{
-				type = "slider",
-				name = "Prediction strength",
-				desc = "How far ahead to lead your position for other players (reduces attach lag)",
-				keywords = "reanim mimic prediction lag attach lead",
-				min = 0, max = 5, step = 0.25,
-				get = function()
-					local cfg = R.mimic_config and R.mimic_config()
-					return cfg and cfg.predMult or 1
-				end,
-				set = function(v)
-					if R.mimic_config then R.mimic_config("predMult", v) end
-				end,
-			},
-			{
-				type = "toggle",
-				name = "Velocity match",
-				desc = "Copy target's movement speed so you don't trail behind",
-				keywords = "reanim mimic velocity match attach lag",
-				get = function()
-					local cfg = R.mimic_config and R.mimic_config()
-					return cfg and cfg.velMatch
-				end,
-				set = function(v)
-					if R.mimic_config then R.mimic_config("velMatch", v) end
-				end,
-			},
-			{
-				type = "toggle",
-				name = "Debug readout",
-				desc = "Print ping, rep status and lead distance to console",
-				keywords = "reanim mimic debug console",
-				get = function()
-					return getgenv and getgenv().CHILLZ_AS_DEBUG
-				end,
-				set = function(v)
-					if getgenv then getgenv().CHILLZ_AS_DEBUG = v end
-				end,
-			},
 
 			{ type = "section", name = "Pair with a friend" },
 			{ type = "label", text = "Both of you run Reanimate. One hosts, the other taps Follow." },

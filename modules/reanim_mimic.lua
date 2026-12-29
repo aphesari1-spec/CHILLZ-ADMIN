@@ -20,7 +20,7 @@ local require = env.require
     -- so W.rep looks active while doing nothing. When rep genuinely works your own CFrame writes are
     -- superseded and the extra lead is a no-op, so running prediction anyway is safe and fixes the
     -- common "rep set but ignored, still trailing" case. Turn it off if you ever appear AHEAD.
-    local MIMIC_CFG = { velMatch = true, predict = true, forcePredict = true, predMult = 2, velCap = 100, angCap = 30, predCap = 30 }
+    local MIMIC_CFG = { velMatch = true, predict = true, forcePredict = true, predMult = 1, velCap = 100, angCap = 30, predCap = 30 }
 
     local function flat(cf)
         local _, _, _, r00, _, r02, _, _, _, r20, _, r22 = cf:GetComponents()
