@@ -1002,81 +1002,100 @@ UI.registerPage({
 
 		local function openCard(name)
 			return function()
-				if settingsOpen == name then
-					settingsOpen = nil
-				else
-					settingsOpen = name
-				end
-				UI.refresh(true)
+				settingsOpen = name
+				UI.refresh()
 			end
 		end
 
+		local function goBack()
+			settingsOpen = nil
+			UI.refresh()
+		end
+
+		if settingsOpen == nil then
+			list[#list + 1] = {
+				type = "settings_grid",
+				cards = {
+					{
+						icon = "\xF0\x9F\x8E\xA8",
+						name = "Themes",
+						subtitle = function() return cfg.theme or "Default" end,
+						run = openCard("themes"),
+					},
+					{
+						icon = "\xF0\x9F\x96\xA5",
+						name = "Interface",
+						subtitle = function()
+							return "Scale " .. math.floor((cfg.uiScale or 1) * 100 + 0.5) .. "%"
+						end,
+						run = openCard("interface"),
+					},
+					{
+						icon = "\xF0\x9F\x94\x94",
+						name = "Notifications",
+						subtitle = function()
+							return cfg.notifications ~= false and "On" or "Off"
+						end,
+						run = openCard("notifications"),
+					},
+					{
+						icon = "\xF0\x9F\x8E\xAF",
+						name = "Click Teleport",
+						subtitle = function()
+							return ctx.cfg.clickKey or "Plain click"
+						end,
+						run = openCard("clicktp"),
+					},
+					{
+						icon = "\xF0\x9F\x8F\xB7",
+						name = "Nametags",
+						subtitle = function()
+							return ctx.nametags.get() and "On" or "Off"
+						end,
+						run = openCard("nametags"),
+					},
+					{
+						icon = "\xF0\x9F\x92\xAC",
+						name = "Commands",
+						subtitle = function()
+							return "Prefix: " .. (cfg.prefix or "!")
+						end,
+						run = openCard("commands"),
+					},
+					{
+						icon = "\xF0\x9F\x92\xBE",
+						name = "Config",
+						subtitle = "Save & reload",
+						run = openCard("config"),
+					},
+					{
+						icon = "\xE2\x9B\x94",
+						name = "Unload",
+						subtitle = "Remove script",
+						run = function() ctx.destroy() end,
+					},
+				},
+			}
+			return list
+		end
+
+		local titles = {
+			themes = "Themes",
+			interface = "Interface",
+			notifications = "Notifications",
+			clicktp = "Click Teleport",
+			nametags = "Nametags",
+			commands = "Chat Commands",
+			config = "Config",
+		}
+
 		list[#list + 1] = {
-			type = "settings_grid",
-			cards = {
-				{
-					icon = "\xF0\x9F\x8E\xA8",
-					name = "Themes",
-					subtitle = function() return cfg.theme or "Default" end,
-					run = openCard("themes"),
-				},
-				{
-					icon = "\xF0\x9F\x96\xA5",
-					name = "Interface",
-					subtitle = function()
-						return "Scale " .. math.floor((cfg.uiScale or 1) * 100 + 0.5) .. "%"
-					end,
-					run = openCard("interface"),
-				},
-				{
-					icon = "\xF0\x9F\x94\x94",
-					name = "Notifications",
-					subtitle = function()
-						return cfg.notifications ~= false and "On" or "Off"
-					end,
-					run = openCard("notifications"),
-				},
-				{
-					icon = "\xF0\x9F\x8E\xAF",
-					name = "Click Teleport",
-					subtitle = function()
-						return ctx.cfg.clickKey or "Plain click"
-					end,
-					run = openCard("clicktp"),
-				},
-				{
-					icon = "\xF0\x9F\x8F\xB7",
-					name = "Nametags",
-					subtitle = function()
-						return ctx.nametags.get() and "On" or "Off"
-					end,
-					run = openCard("nametags"),
-				},
-				{
-					icon = "\xF0\x9F\x92\xAC",
-					name = "Commands",
-					subtitle = function()
-						return "Prefix: " .. (cfg.prefix or "!")
-					end,
-					run = openCard("commands"),
-				},
-				{
-					icon = "\xF0\x9F\x92\xBE",
-					name = "Config",
-					subtitle = "Save & reload",
-					run = openCard("config"),
-				},
-				{
-					icon = "\xE2\x9B\x94",
-					name = "Unload",
-					subtitle = "Remove script",
-					run = function() ctx.destroy() end,
-				},
-			},
+			type = "settings_back",
+			name = titles[settingsOpen] or "Settings",
+			run = goBack,
 		}
 
 		if settingsOpen == "themes" then
-			list[#list + 1] = { type = "section", name = "Themes" }
 			list[#list + 1] = {
 				type = "choice",
 				name = "Theme",
@@ -1086,10 +1105,7 @@ UI.registerPage({
 				get = function() return cfg.theme end,
 				set = function(v) ctx.config.applyTheme(v) end,
 			}
-		end
-
-		if settingsOpen == "interface" then
-			list[#list + 1] = { type = "section", name = "Interface" }
+		elseif settingsOpen == "interface" then
 			list[#list + 1] = sliderOf("UI scale", "Make everything bigger or smaller", {
 				min = 0.6, max = 1.6, step = 0.05, deferred = true,
 				format = function(v) return math.floor(v * 100 + 0.5) .. "%" end,
@@ -1133,10 +1149,7 @@ UI.registerPage({
 					ctx.config.autosave()
 				end,
 			}
-		end
-
-		if settingsOpen == "notifications" then
-			list[#list + 1] = { type = "section", name = "Notifications" }
+		elseif settingsOpen == "notifications" then
 			list[#list + 1] = {
 				type = "toggle",
 				name = "Show notifications",
@@ -1148,10 +1161,7 @@ UI.registerPage({
 					ctx.config.autosave()
 				end,
 			}
-		end
-
-		if settingsOpen == "clicktp" then
-			list[#list + 1] = { type = "section", name = "Click Teleport" }
+		elseif settingsOpen == "clicktp" then
 			list[#list + 1] = {
 				type = "button",
 				name = "Click TP key",
@@ -1163,10 +1173,7 @@ UI.registerPage({
 					end)
 				end,
 			}
-		end
-
-		if settingsOpen == "nametags" then
-			list[#list + 1] = { type = "section", name = "Nametags" }
+		elseif settingsOpen == "nametags" then
 			list[#list + 1] = {
 				type = "toggle",
 				name = "Nametags",
@@ -1181,10 +1188,7 @@ UI.registerPage({
 				get = function() return ctx.nametags.getSize() end,
 				set = function(v) ctx.nametags.setSize(v) end,
 			})
-		end
-
-		if settingsOpen == "commands" then
-			list[#list + 1] = { type = "section", name = "Chat Commands" }
+		elseif settingsOpen == "commands" then
 			list[#list + 1] = {
 				type = "input",
 				name = "Command prefix",
@@ -1196,10 +1200,7 @@ UI.registerPage({
 				set = function(txt) applyPrefix(txt) end,
 				buttonRun = function(txt) applyPrefix(txt) UI.refresh() end,
 			}
-		end
-
-		if settingsOpen == "config" then
-			list[#list + 1] = { type = "section", name = "Config" }
+		elseif settingsOpen == "config" then
 			list[#list + 1] = { type = "label", text = "Settings save automatically a moment after you change them." }
 			list[#list + 1] = {
 				type = "button",

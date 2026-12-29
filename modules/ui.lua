@@ -1275,6 +1275,57 @@ function builders.section(def, sub, order)
 	UI.themed(t, { TextColor3 = "accent" })
 end
 
+function builders.settings_back(def, sub, order)
+	local holder = UI.new("Frame", {
+		Size = UDim2.new(1, 0, 0, 40),
+		BackgroundTransparency = 1,
+		LayoutOrder = order,
+		Parent = list,
+	})
+	local row = UI.new("CanvasGroup", {
+		Size = UDim2.fromScale(1, 1),
+		BorderSizePixel = 0,
+	})
+	UI.themed(row, { BackgroundColor3 = "panel" })
+	UI.corner(row, 14)
+	row.Parent = holder
+	local arrow = text(row, {
+		Position = UDim2.fromOffset(14, 0),
+		Size = UDim2.new(0, 20, 1, 0),
+		Text = "\xE2\x97\x80",
+		Font = Enum.Font.GothamBold,
+		TextSize = 14,
+		TextXAlignment = Enum.TextXAlignment.Left,
+	})
+	UI.themed(arrow, { TextColor3 = "accent" })
+	local titleL = text(row, {
+		Position = UDim2.fromOffset(36, 0),
+		Size = UDim2.new(1, -48, 1, 0),
+		Text = def.name or "Back",
+		Font = Enum.Font.GothamBold,
+		TextSize = 14,
+	})
+	UI.themed(titleL, { TextColor3 = "text" })
+	local btn = UI.new("TextButton", {
+		Size = UDim2.fromScale(1, 1),
+		BackgroundTransparency = 1,
+		Text = "",
+		ZIndex = 5,
+		Parent = row,
+	})
+	track(btn, btn.MouseButton1Down, function()
+		tween(row, QUICK, { BackgroundColor3 = C.border })
+	end)
+	local function release()
+		tween(row, QUICK, { BackgroundColor3 = C.panel })
+	end
+	track(btn, btn.MouseButton1Up, release)
+	track(btn, btn.MouseLeave, release)
+	if def.run then
+		onTap(btn, def.run)
+	end
+end
+
 function builders.settings_grid(def, sub, order)
 	local cards = def.cards or {}
 	local GAP = 8
