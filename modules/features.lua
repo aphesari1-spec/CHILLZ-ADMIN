@@ -1718,6 +1718,143 @@ local function joinFriend(p)
 	end
 end
 
+-- Pair actions: position local player relative to a target player
+local pairLoopConn = nil
+local pairTarget = nil
+
+local function stopPairAction()
+	if pairLoopConn then pairLoopConn:Disconnect(); pairLoopConn = nil end
+	pairTarget = nil
+end
+
+local function pairLoop(plr, offsetFn)
+	stopPairAction()
+	pairTarget = plr
+	pairLoopConn = RunService.Heartbeat:Connect(function()
+		local myRoot = getRoot()
+		local theirChar = plr and plr.Character
+		local theirRoot = theirChar and theirChar:FindFirstChild("HumanoidRootPart")
+		if not myRoot or not theirRoot or not plr.Parent then
+			stopPairAction()
+			return
+		end
+		myRoot.CFrame = offsetFn(theirRoot.CFrame)
+	end)
+end
+
+local function pairSnap(plr, offsetFn)
+	local myRoot = getRoot()
+	local theirChar = plr and plr.Character
+	local theirRoot = theirChar and theirChar:FindFirstChild("HumanoidRootPart")
+	if not myRoot or not theirRoot then
+		ctx.notify("Pair", "Target not found", 2)
+		return
+	end
+	myRoot.CFrame = offsetFn(theirRoot.CFrame)
+end
+
+local function runPairAction(plr, actionId)
+	if not plr or not plr.Character then
+		ctx.notify("Pair", "Player not found", 2)
+		return
+	end
+	-- If same action on same target, toggle off
+	if pairTarget == plr and pairLoopConn then
+		stopPairAction()
+		ctx.notify("Pair", "Stopped", 1)
+		return
+	end
+
+	if actionId == "kiss" then
+		pairLoop(plr, function(cf) return cf * CFrame.new(0, 0, -2.5) * CFrame.Angles(0, math.pi, 0) end)
+	elseif actionId == "hug" then
+		pairLoop(plr, function(cf) return cf * CFrame.new(0, 0, -1.8) * CFrame.Angles(0, math.pi, 0) end)
+	elseif actionId == "back_hug" then
+		pairLoop(plr, function(cf) return cf * CFrame.new(0, 0, 1.5) end)
+	elseif actionId == "quick_kiss" then
+		pairSnap(plr, function(cf) return cf * CFrame.new(0, 0, -2.5) * CFrame.Angles(0, math.pi, 0) end)
+	elseif actionId == "quick_hug" then
+		pairSnap(plr, function(cf) return cf * CFrame.new(0, 0, -1.8) * CFrame.Angles(0, math.pi, 0) end)
+	elseif actionId == "buddy_left" then
+		pairLoop(plr, function(cf) return cf * CFrame.new(-2.5, 0, 0) end)
+	elseif actionId == "buddy_right" then
+		pairLoop(plr, function(cf) return cf * CFrame.new(2.5, 0, 0) end)
+
+	elseif actionId == "piggyback" then
+		pairLoop(plr, function(cf) return cf * CFrame.new(0, 1.8, 1) end)
+	elseif actionId == "piggyback2" then
+		pairLoop(plr, function(cf) return cf * CFrame.new(0, 2.2, 0.8) end)
+	elseif actionId == "backpack" then
+		pairLoop(plr, function(cf) return cf * CFrame.new(0, 0, 1.5) end)
+	elseif actionId == "carry" then
+		pairLoop(plr, function(cf) return cf * CFrame.new(2, 1, 0) end)
+	elseif actionId == "carry_high" then
+		pairLoop(plr, function(cf) return cf * CFrame.new(0, 4, 0) end)
+	elseif actionId == "shoulder_sit" then
+		pairLoop(plr, function(cf) return cf * CFrame.new(1.5, 2.5, 0) end)
+
+	elseif actionId == "sit_on_head" then
+		pairLoop(plr, function(cf) return cf * CFrame.new(0, 3.5, 0) end)
+	elseif actionId == "headstand" then
+		pairLoop(plr, function(cf) return cf * CFrame.new(0, 4, 0) * CFrame.Angles(math.pi, 0, 0) end)
+	elseif actionId == "orbit" then
+		local t0 = tick()
+		pairLoop(plr, function(cf)
+			local angle = (tick() - t0) * 2
+			return cf * CFrame.Angles(0, angle, 0) * CFrame.new(0, 0, -5)
+		end)
+	elseif actionId == "spin" then
+		local t0 = tick()
+		pairLoop(plr, function(cf)
+			local angle = (tick() - t0) * 8
+			return cf * CFrame.new(0, 0, -2) * CFrame.Angles(0, angle, 0)
+		end)
+	elseif actionId == "upside_down" then
+		pairLoop(plr, function(cf) return cf * CFrame.new(0, 0, -2) * CFrame.Angles(math.pi, math.pi, 0) end)
+	elseif actionId == "cross" then
+		pairLoop(plr, function(cf) return cf * CFrame.new(0, 0, -1) * CFrame.Angles(0, math.pi, 0) * CFrame.Angles(math.pi / 2, 0, 0) end)
+	elseif actionId == "ghost" then
+		pairLoop(plr, function(cf) return cf * CFrame.new(0, 0, -4) * CFrame.Angles(0, math.pi, 0) end)
+	elseif actionId == "block_view" then
+		pairLoop(plr, function(cf) return cf * CFrame.new(0, 0, -3) * CFrame.Angles(0, math.pi, 0) end)
+	elseif actionId == "block_jump" then
+		pairLoop(plr, function(cf) return cf * CFrame.new(0, 5, 0) end)
+	elseif actionId == "headbutt" then
+		pairSnap(plr, function(cf) return cf * CFrame.new(0, 0, -1.5) * CFrame.Angles(0, math.pi, 0) end)
+	elseif actionId == "slap" then
+		pairSnap(plr, function(cf) return cf * CFrame.new(-1.5, 0, -1) * CFrame.Angles(0, math.pi * 0.75, 0) end)
+	elseif actionId == "jumpscare" then
+		pairSnap(plr, function(cf) return cf * CFrame.new(0, 0, -2) * CFrame.Angles(0, math.pi, 0) end)
+
+	elseif actionId == "licking" then
+		pairLoop(plr, function(cf) return cf * CFrame.new(0, -2, -1.5) * CFrame.Angles(0, math.pi, 0) end)
+	elseif actionId == "sucking" then
+		pairLoop(plr, function(cf) return cf * CFrame.new(0, -2, -1.5) * CFrame.Angles(0, math.pi, 0) end)
+	elseif actionId == "suck_it" then
+		pairLoop(plr, function(cf) return cf * CFrame.new(0, -1.5, -2) * CFrame.Angles(0, math.pi, 0) end)
+	elseif actionId == "facefuck" then
+		pairLoop(plr, function(cf) return cf * CFrame.new(0, -1.5, -1.5) * CFrame.Angles(0, math.pi, 0) end)
+	elseif actionId == "backshots" then
+		pairLoop(plr, function(cf) return cf * CFrame.new(0, 0, 2) end)
+	elseif actionId == "backshots2" then
+		pairLoop(plr, function(cf) return cf * CFrame.new(0, -0.5, 2) end)
+	elseif actionId == "doggy" then
+		pairLoop(plr, function(cf) return cf * CFrame.new(0, 0, 2) end)
+	elseif actionId == "lay" then
+		pairLoop(plr, function(cf) return cf * CFrame.new(0, 0, -2) * CFrame.Angles(0, math.pi, 0) * CFrame.Angles(math.pi / 2, 0, 0) end)
+	elseif actionId == "spread" then
+		pairLoop(plr, function(cf) return cf * CFrame.new(0, 0, -2) * CFrame.Angles(0, math.pi, 0) end)
+	elseif actionId == "thrust" then
+		local t0 = tick()
+		pairLoop(plr, function(cf)
+			local pulse = math.sin((tick() - t0) * 6) * 0.3
+			return cf * CFrame.new(0, 0, 2 + pulse)
+		end)
+	else
+		ctx.notify("Pair", "Unknown action: " .. tostring(actionId), 2)
+	end
+end
+
 local Features = {
 	S = S,
 	F = F,
@@ -1772,6 +1909,10 @@ local Features = {
 	unhidePlayer = unhidePlayer,
 	hushPlayer = hushPlayer,
 	unhushPlayer = unhushPlayer,
+	runPairAction = runPairAction,
+	stopPairAction = stopPairAction,
+	isPairActive = function() return pairLoopConn ~= nil end,
+	pairTarget = function() return pairTarget end,
 }
 
 ctx.S = S

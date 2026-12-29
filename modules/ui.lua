@@ -889,12 +889,10 @@ function builders.player_card(def, sub, order, idx)
 	local quickCount = def.quickActions and #def.quickActions or 0
 	local COLLAPSED_H = 54
 	local COLS = 3
-	local BTN_H = 44
-	local BTN_GAP = 6
-	local actionCount = def.actions and #def.actions or 0
-	local rows = math.ceil(math.max(actionCount, 1) / COLS)
-	local GRID_H = rows * BTN_H + math.max(0, rows - 1) * BTN_GAP
-	local EXPANDED_H = COLLAPSED_H + 8 + GRID_H + 8
+	local CAT_BTN_H = 44
+	local CAT_BTN_GAP = 6
+	local TAB_BAR_H = 32
+	local TAB_GAP = 6
 
 	local QUICK_ICONS = {
 		eye = { on = "\xF0\x9F\x91\x81", off = "\xF0\x9F\x91\x81" },
@@ -906,7 +904,30 @@ function builders.player_card(def, sub, order, idx)
 
 	local cardKey = def.userId
 	local wasExpanded = expandedCards[cardKey] or false
-	local holder, row = makeRow(wasExpanded and EXPANDED_H or COLLAPSED_H, order, idx)
+	local selectedCatKey = cardKey .. "_cat"
+	local selectedCat = expandedCards[selectedCatKey] or 1
+
+	local categories = nil
+	for _, qa in ipairs(def.quickActions or {}) do
+		if qa.expandsMenu and qa.categories then
+			categories = qa.categories
+			break
+		end
+	end
+
+	local function catGridH(catIdx)
+		if not categories or not categories[catIdx] then return 0 end
+		local n = #categories[catIdx].items
+		local r = math.ceil(n / COLS)
+		return r * CAT_BTN_H + math.max(0, r - 1) * CAT_BTN_GAP
+	end
+
+	local function expandedH()
+		if not categories then return COLLAPSED_H + 60 end
+		return COLLAPSED_H + TAB_GAP + TAB_BAR_H + TAB_GAP + catGridH(selectedCat) + 10
+	end
+
+	local holder, row = makeRow(wasExpanded and expandedH() or COLLAPSED_H, order, idx)
 	row.ClipsDescendants = true
 	local expanded = wasExpanded
 
@@ -941,14 +962,130 @@ function builders.player_card(def, sub, order, idx)
 	})
 	UI.themed(userT, { TextColor3 = "subtext" })
 
-	local actionsFrame
+	local menuFrame = UI.new("Frame", {
+		Position = UDim2.new(0, 8, 0, COLLAPSED_H + TAB_GAP),
+		Size = UDim2.new(1, -16, 0, 0),
+		BackgroundTransparency = 1,
+		Visible = wasExpanded,
+		ZIndex = 3,
+		Parent = row,
+	})
+
+	local tabBar = UI.new("Frame", {
+		Position = UDim2.fromOffset(0, 0),
+		Size = UDim2.new(1, 0, 0, TAB_BAR_H),
+		BackgroundTransparency = 1,
+		ZIndex = 4,
+		Parent = menuFrame,
+	})
+
+	local gridContainer = UI.new("Frame", {
+		Position = UDim2.fromOffset(0, TAB_BAR_H + TAB_GAP),
+		Size = UDim2.new(1, 0, 0, catGridH(selectedCat)),
+		BackgroundTransparency = 1,
+		ZIndex = 4,
+		Parent = menuFrame,
+	})
+
+	local tabBtns = {}
+
+	local function renderCatGrid(catIdx)
+		for _, ch in ipairs(gridContainer:GetChildren()) do ch:Destroy() end
+		selectedCat = catIdx
+		expandedCards[selectedCatKey] = catIdx
+		if not categories or not categories[catIdx] then return end
+		local cat = categories[catIdx]
+		local gh = catGridH(catIdx)
+		gridContainer.Size = UDim2.new(1, 0, 0, gh)
+		menuFrame.Size = UDim2.new(1, -16, 0, TAB_BAR_H + TAB_GAP + gh)
+		holder.Size = UDim2.new(1, 0, 0, expandedH())
+		for ti, tb in ipairs(tabBtns) do
+			tb.BackgroundColor3 = ti == catIdx and C.accent or C.border
+			tb.TextColor3 = ti == catIdx and Color3.new(1, 1, 1) or C.subtext
+		end
+		for i, item in ipairs(cat.items) do
+			local col = (i - 1) % COLS
+			local gridRow = math.floor((i - 1) / COLS)
+			local xPos = col * (1 / COLS)
+			local xPad = col > 0 and CAT_BTN_GAP / 2 or 0
+			local xPadRight = col < COLS - 1 and CAT_BTN_GAP / 2 or 0
+			local yPos = gridRow * (CAT_BTN_H + CAT_BTN_GAP)
+			local btn = UI.new("TextButton", {
+				Position = UDim2.new(xPos, xPad, 0, yPos),
+				Size = UDim2.new(1 / COLS, -(xPad + xPadRight), 0, CAT_BTN_H),
+				BackgroundColor3 = C.border,
+				BorderSizePixel = 0,
+				AutoButtonColor = false,
+				Text = "",
+				ZIndex = 5,
+				Parent = gridContainer,
+			})
+			UI.corner(btn, 10)
+			UI.new("TextLabel", {
+				Position = UDim2.new(0.5, 0, 0, 4),
+				Size = UDim2.new(1, 0, 0, 18),
+				AnchorPoint = Vector2.new(0.5, 0),
+				BackgroundTransparency = 1,
+				Text = item.icon or "",
+				TextSize = 15,
+				Font = Enum.Font.GothamBold,
+				TextColor3 = C.text,
+				ZIndex = 6,
+				Parent = btn,
+			})
+			UI.new("TextLabel", {
+				Position = UDim2.new(0.5, 0, 1, -16),
+				Size = UDim2.new(1, -4, 0, 14),
+				AnchorPoint = Vector2.new(0.5, 0),
+				BackgroundTransparency = 1,
+				Text = item.label or "",
+				TextSize = 9,
+				Font = Enum.Font.GothamBold,
+				TextColor3 = C.subtext,
+				TextTruncate = Enum.TextTruncate.AtEnd,
+				ZIndex = 6,
+				Parent = btn,
+			})
+			onTap(btn, function()
+				local feat = ctx.features
+				if feat and feat.runPairAction and def.player then
+					feat.runPairAction(def.player, item.id)
+				end
+			end)
+		end
+	end
+
+	if categories then
+		local tabW = 1 / #categories
+		for ci, cat in ipairs(categories) do
+			local tb = UI.new("TextButton", {
+				Position = UDim2.new((ci - 1) * tabW, ci > 1 and 2 or 0, 0, 0),
+				Size = UDim2.new(tabW, ci > 1 and -4 or -2, 1, 0),
+				BackgroundColor3 = ci == selectedCat and C.accent or C.border,
+				BorderSizePixel = 0,
+				AutoButtonColor = false,
+				Text = cat.name,
+				TextSize = 11,
+				Font = Enum.Font.GothamBold,
+				TextColor3 = ci == selectedCat and Color3.new(1, 1, 1) or C.subtext,
+				ZIndex = 5,
+				Parent = tabBar,
+			})
+			UI.corner(tb, 8)
+			tabBtns[#tabBtns + 1] = tb
+			onTap(tb, function()
+				renderCatGrid(ci)
+			end)
+		end
+		renderCatGrid(selectedCat)
+	end
+
 	local liveQuickBtns = {}
 
 	for i, qa in ipairs(def.quickActions or {}) do
 		local xOff = quickCount - i
 		local isActive = qa.active and qa.active() or false
 		local iconSet = QUICK_ICONS[qa.icon] or { on = "?", off = "?" }
-
 		local qBtn = UI.new("TextButton", {
 			AnchorPoint = Vector2.new(1, 0.5),
 			Position = UDim2.new(1, -(8 + xOff * (ICON_SIZE + ICON_GAP)), 0.5, 0),
@@ -964,16 +1101,14 @@ function builders.player_card(def, sub, order, idx)
 			Parent = row,
 		})
 		UI.corner(qBtn, ICON_SIZE / 2)
-
 		local entry = { btn = qBtn, qa = qa, iconSet = iconSet }
 		liveQuickBtns[#liveQuickBtns + 1] = entry
-
 		if qa.expandsMenu then
 			onTap(qBtn, function()
 				expanded = not expanded
 				expandedCards[cardKey] = expanded or nil
-				actionsFrame.Visible = expanded
-				tween(holder, QUICK, { Size = UDim2.new(1, 0, 0, expanded and EXPANDED_H or COLLAPSED_H) })
+				menuFrame.Visible = expanded
+				tween(holder, QUICK, { Size = UDim2.new(1, 0, 0, expanded and expandedH() or COLLAPSED_H) })
 			end)
 		elseif qa.run then
 			onTap(qBtn, function()
@@ -988,88 +1123,6 @@ function builders.player_card(def, sub, order, idx)
 				end
 			end)
 		end
-	end
-
-	actionsFrame = UI.new("Frame", {
-		Position = UDim2.new(0, 10, 0, COLLAPSED_H + 4),
-		Size = UDim2.new(1, -20, 0, GRID_H),
-		BackgroundTransparency = 1,
-		Visible = wasExpanded,
-		ZIndex = 3,
-		Parent = row,
-	})
-
-	local liveCardActions = {}
-
-	for i, act in ipairs(def.actions or {}) do
-		local col = (i - 1) % COLS
-		local gridRow = math.floor((i - 1) / COLS)
-		local xPos = col * (1 / COLS)
-		local xPad = col > 0 and BTN_GAP / 2 or 0
-		local xPadRight = col < COLS - 1 and BTN_GAP / 2 or 0
-		local yPos = gridRow * (BTN_H + BTN_GAP)
-
-		local btn = UI.new("TextButton", {
-			Position = UDim2.new(xPos, xPad, 0, yPos),
-			Size = UDim2.new(1 / COLS, -(xPad + xPadRight), 0, BTN_H),
-			BackgroundColor3 = C.border,
-			BorderSizePixel = 0,
-			AutoButtonColor = false,
-			Text = "",
-			ZIndex = 4,
-			Parent = actionsFrame,
-		})
-		UI.corner(btn, 10)
-
-		local lbl = type(act.label) == "function" and act.label() or act.label
-		local isActive = act.active and act.active() or false
-
-		local iconLbl = UI.new("TextLabel", {
-			Position = UDim2.new(0.5, 0, 0, 4),
-			Size = UDim2.new(1, 0, 0, 18),
-			AnchorPoint = Vector2.new(0.5, 0),
-			BackgroundTransparency = 1,
-			Text = act.icon or "",
-			TextSize = 15,
-			Font = Enum.Font.GothamBold,
-			TextColor3 = isActive and Color3.new(1, 1, 1) or C.text,
-			ZIndex = 5,
-			Parent = btn,
-		})
-
-		local txtLbl = UI.new("TextLabel", {
-			Position = UDim2.new(0.5, 0, 1, -16),
-			Size = UDim2.new(1, 0, 0, 14),
-			AnchorPoint = Vector2.new(0.5, 0),
-			BackgroundTransparency = 1,
-			Text = lbl or "",
-			TextSize = 10,
-			Font = Enum.Font.GothamBold,
-			TextColor3 = isActive and Color3.new(1, 1, 1) or C.subtext,
-			ZIndex = 5,
-			Parent = btn,
-		})
-
-		local cardEntry = { btn = btn, act = act, iconLbl = iconLbl, txtLbl = txtLbl }
-		liveCardActions[#liveCardActions + 1] = cardEntry
-
-		if isActive then
-			btn.BackgroundColor3 = C.accent
-		end
-
-		onTap(btn, function()
-			act.run()
-			for _, e in ipairs(liveCardActions) do
-				local newLabel = type(e.act.label) == "function" and e.act.label() or e.act.label
-				local newActive = e.act.active and e.act.active() or false
-				e.txtLbl.Text = newLabel or ""
-				tween(e.btn, QUICK, {
-					BackgroundColor3 = newActive and C.accent or C.border,
-				})
-				e.iconLbl.TextColor3 = newActive and Color3.new(1, 1, 1) or C.text
-				e.txtLbl.TextColor3 = newActive and Color3.new(1, 1, 1) or C.subtext
-			end
-		end)
 	end
 end
 
