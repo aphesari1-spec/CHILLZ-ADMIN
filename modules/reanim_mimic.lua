@@ -10,6 +10,13 @@ local require = env.require
     local players = game:GetService("Players")
     local run = game:GetService("RunService")
     local M = {on = false}
+    -- Attach replication tuning (used by velocity-match + ping-prediction in step). Exposed through
+    -- API.mimic_config(key, value) for runtime tuning; call with no args to read the table.
+    --   velMatch  : match the target's velocity so others don't see you trail a moving target
+    --   predict   : lead your sent position by target velocity x ping (only when rep isn't carrying it)
+    --   forcePredict: apply prediction even when W.rep is set (for games that ignore PhysicsRepRootPart)
+    --   *Cap      : safety clamps (studs/s, rad/s, studs)
+    local MIMIC_CFG = { velMatch = true, predict = true, forcePredict = false, predMult = 1, velCap = 100, angCap = 30, predCap = 30 }
 
     local function flat(cf)
         local _, _, _, r00, _, r02, _, _, _, r20, _, r22 = cf:GetComponents()
@@ -174,11 +181,35 @@ local require = env.require
             end
             local ref, thrp = anchor(char, rig)
             if not ref then return nil end
+            local velSrc = thrp or char:FindFirstChild("HumanoidRootPart")
+            local tvel = velSrc and velSrc.AssemblyLinearVelocity or Vector3.zero
+            local tang = velSrc and velSrc.AssemblyAngularVelocity or Vector3.zero
+            local cf = ref * offset
             weldPre()
-            root.CFrame = ref * offset
-            root.AssemblyLinearVelocity = thrp and thrp.AssemblyLinearVelocity or Vector3.zero
-            root.AssemblyAngularVelocity = Vector3.zero
+            root.CFrame = cf
+            -- Velocity match: other clients extrapolate your position from your replicated velocity
+            -- between network samples, so matching the target's (capped) keeps you from trailing a
+            -- moving target on their screens. Zeroing it is the old behaviour.
+            if MIMIC_CFG.velMatch then
+                local tv = tvel.Magnitude > MIMIC_CFG.velCap and tvel.Unit * MIMIC_CFG.velCap or tvel
+                local tw = tang.Magnitude > MIMIC_CFG.angCap and tang.Unit * MIMIC_CFG.angCap or tang
+                root.AssemblyLinearVelocity = tv
+                root.AssemblyAngularVelocity = tw
+            else
+                root.AssemblyLinearVelocity = Vector3.zero
+                root.AssemblyAngularVelocity = Vector3.zero
+            end
             weldPost(root, char:FindFirstChild("HumanoidRootPart"), "rep")
+            -- Ping prediction: lead your sent position by target velocity x your ping, so where the
+            -- server/others place you lands on the target instead of behind it. Skipped while the rep
+            -- path is really carrying it (W.rep set), unless forcePredict is on for games that ignore it.
+            if MIMIC_CFG.predict and (MIMIC_CFG.forcePredict or not W.rep) then
+                local ping = 0
+                pcall(function() ping = lp:GetNetworkPing() end)
+                local off = tvel * (ping * (MIMIC_CFG.predMult or 1))
+                if off.Magnitude > MIMIC_CFG.predCap then off = off.Unit * MIMIC_CFG.predCap end
+                root.CFrame = cf + off
+            end
             for _, j in rig.joints do
                 local ok, r = pcall(K.pose, j)
                 if ok and r then poses[j.name] = r end
@@ -222,3 +253,8 @@ local require = env.require
     API.mimic_active = function() return M.on end
     API.mimic_target = function() return M.on and M.plr or nil end
     API.mimic_on_stop = function(fn) M.onStop = fn end
+    API.mimic_config = function(k, v)
+        if k == nil then return MIMIC_CFG end
+        if MIMIC_CFG[k] ~= nil and v ~= nil then MIMIC_CFG[k] = v end
+        return MIMIC_CFG
+    end
