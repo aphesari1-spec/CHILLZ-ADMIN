@@ -884,14 +884,16 @@ function UI.hasExpandedCards()
 end
 
 function builders.player_card(def, sub, order, idx)
-	local ICON_SIZE = 28
-	local ICON_GAP = 6
+	local ICON_SIZE = 26
+	local ICON_GAP = 8
 	local quickCount = def.quickActions and #def.quickActions or 0
-	local COLLAPSED_H = 54
+	local NAME_ROW_H = 44
+	local ICONS_ROW_H = 36
+	local COLLAPSED_H = NAME_ROW_H + ICONS_ROW_H
 	local COLS = 3
 	local CAT_BTN_H = 44
 	local CAT_BTN_GAP = 6
-	local TAB_BAR_H = 32
+	local TAB_BAR_H = 30
 	local TAB_GAP = 6
 
 	local QUICK_ICONS = {
@@ -932,19 +934,19 @@ function builders.player_card(def, sub, order, idx)
 	local expanded = wasExpanded
 
 	local avatar = UI.new("ImageLabel", {
-		Position = UDim2.fromOffset(10, 10),
-		Size = UDim2.fromOffset(34, 34),
+		Position = UDim2.fromOffset(10, 8),
+		Size = UDim2.fromOffset(30, 30),
 		BackgroundColor3 = C.border,
 		BorderSizePixel = 0,
 		Image = "rbxthumb://type=AvatarHeadShot&id=" .. tostring(def.userId) .. "&w=48&h=48",
 		ZIndex = 2,
 		Parent = row,
 	})
-	UI.corner(avatar, 17)
+	UI.corner(avatar, 15)
 
 	local nameT = text(row, {
-		Position = UDim2.fromOffset(52, 8),
-		Size = UDim2.new(1, -(60 + quickCount * (ICON_SIZE + ICON_GAP) + 8), 0, 18),
+		Position = UDim2.fromOffset(48, 6),
+		Size = UDim2.new(1, -58, 0, 16),
 		Text = def.name or "",
 		Font = Enum.Font.GothamBold,
 		TextSize = 13,
@@ -954,13 +956,21 @@ function builders.player_card(def, sub, order, idx)
 	UI.themed(nameT, { TextColor3 = "text" })
 
 	local userT = text(row, {
-		Position = UDim2.fromOffset(52, 28),
-		Size = UDim2.new(1, -(60 + quickCount * (ICON_SIZE + ICON_GAP) + 8), 0, 14),
+		Position = UDim2.fromOffset(48, 24),
+		Size = UDim2.new(1, -58, 0, 14),
 		Text = def.username or "",
 		TextSize = 10,
 		ZIndex = 2,
 	})
 	UI.themed(userT, { TextColor3 = "subtext" })
+
+	local iconsRow = UI.new("Frame", {
+		Position = UDim2.new(0, 10, 0, NAME_ROW_H),
+		Size = UDim2.new(1, -20, 0, ICONS_ROW_H),
+		BackgroundTransparency = 1,
+		ZIndex = 3,
+		Parent = row,
+	})
 
 	local menuFrame = UI.new("Frame", {
 		Position = UDim2.new(0, 8, 0, COLLAPSED_H + TAB_GAP),
@@ -1081,24 +1091,26 @@ function builders.player_card(def, sub, order, idx)
 	end
 
 	local liveQuickBtns = {}
+	local totalIconsW = quickCount * ICON_SIZE + math.max(0, quickCount - 1) * ICON_GAP
+	local iconsStartX = math.floor((iconsRow.AbsoluteSize.X - totalIconsW) / 2)
+	if iconsStartX < 0 then iconsStartX = 0 end
 
 	for i, qa in ipairs(def.quickActions or {}) do
-		local xOff = quickCount - i
+		local xPos = (i - 1) * (ICON_SIZE + ICON_GAP)
 		local isActive = qa.active and qa.active() or false
 		local iconSet = QUICK_ICONS[qa.icon] or { on = "?", off = "?" }
 		local qBtn = UI.new("TextButton", {
-			AnchorPoint = Vector2.new(1, 0.5),
-			Position = UDim2.new(1, -(8 + xOff * (ICON_SIZE + ICON_GAP)), 0.5, 0),
+			Position = UDim2.fromOffset(xPos, 4),
 			Size = UDim2.fromOffset(ICON_SIZE, ICON_SIZE),
 			BackgroundColor3 = isActive and C.accent or C.border,
 			BorderSizePixel = 0,
 			AutoButtonColor = false,
 			Text = isActive and iconSet.on or iconSet.off,
-			TextSize = 14,
+			TextSize = 13,
 			Font = Enum.Font.GothamBold,
 			TextColor3 = isActive and Color3.new(1, 1, 1) or C.subtext,
-			ZIndex = 3,
-			Parent = row,
+			ZIndex = 4,
+			Parent = iconsRow,
 		})
 		UI.corner(qBtn, ICON_SIZE / 2)
 		local entry = { btn = qBtn, qa = qa, iconSet = iconSet }

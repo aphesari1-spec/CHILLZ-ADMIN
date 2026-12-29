@@ -1722,9 +1722,62 @@ end
 local pairLoopConn = nil
 local pairTarget = nil
 local buddyAutoReanim = false
+local pairAnimTrack = nil
+
+local PAIR_ANIMS = {
+	kiss = "rbxassetid://10714448515",
+	hug = "rbxassetid://10714448515",
+	back_hug = "rbxassetid://10714448515",
+	piggyback = "rbxassetid://10921155160",
+	piggyback2 = "rbxassetid://10921155160",
+	carry = "rbxassetid://10921155160",
+	carry_high = "rbxassetid://10921155160",
+	sit_on_head = "rbxassetid://2506281703",
+	headstand = "rbxassetid://2506281703",
+	orbit = "rbxassetid://5917459365",
+	spin = "rbxassetid://5917459365",
+	cross = "rbxassetid://2506281703",
+	licking = "rbxassetid://10714448515",
+	sucking = "rbxassetid://10714448515",
+	backshots = "rbxassetid://10714448515",
+	backshots2 = "rbxassetid://10714448515",
+	doggy = "rbxassetid://10714448515",
+	thrust = "rbxassetid://10714448515",
+}
+
+local function playPairAnim(animId)
+	pcall(function()
+		if pairAnimTrack then pairAnimTrack:Stop(); pairAnimTrack = nil end
+		if not animId then return end
+		local char = getChar()
+		if not char then return end
+		local hum = char:FindFirstChildOfClass("Humanoid")
+		local animator = hum and hum:FindFirstChildOfClass("Animator")
+		if not animator then
+			animator = Instance.new("Animator")
+			animator.Parent = hum
+		end
+		local anim = Instance.new("Animation")
+		anim.AnimationId = animId
+		local track = animator:LoadAnimation(anim)
+		track.Looped = true
+		track.Priority = Enum.AnimationPriority.Action4
+		track:Play()
+		pairAnimTrack = track
+		anim:Destroy()
+	end)
+end
+
+local function stopPairAnim()
+	if pairAnimTrack then
+		pcall(function() pairAnimTrack:Stop() end)
+		pairAnimTrack = nil
+	end
+end
 
 local function stopPairAction()
 	if pairLoopConn then pairLoopConn:Disconnect(); pairLoopConn = nil end
+	stopPairAnim()
 	pairTarget = nil
 end
 
@@ -1891,6 +1944,11 @@ local function runPairAction(plr, actionId)
 		end)
 	else
 		ctx.notify("Pair", "Unknown action: " .. tostring(actionId), 2)
+		return
+	end
+	local animUrl = PAIR_ANIMS[actionId]
+	if animUrl and pairLoopConn then
+		playPairAnim(animUrl)
 	end
 end
 
