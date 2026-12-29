@@ -1721,6 +1721,7 @@ end
 -- Pair actions: position local player relative to a target player
 local pairLoopConn = nil
 local pairTarget = nil
+local buddyAutoReanim = false
 
 local function stopPairAction()
 	if pairLoopConn then pairLoopConn:Disconnect(); pairLoopConn = nil end
@@ -1775,32 +1776,46 @@ local function runPairAction(plr, actionId)
 		pairSnap(plr, function(cf) return cf * CFrame.new(0, 0, -2.5) * CFrame.Angles(0, math.pi, 0) end)
 	elseif actionId == "quick_hug" then
 		pairSnap(plr, function(cf) return cf * CFrame.new(0, 0, -1.8) * CFrame.Angles(0, math.pi, 0) end)
-	elseif actionId == "buddy_left" then
+	elseif actionId == "buddy_left" or actionId == "buddy_right" then
 		local R = ctx.reanim
-		if R and R.mimic_start then
-			if R.mimic_active and R.mimic_active() and R.mimic_target and R.mimic_target() == plr then
-				R.mimic_stop("Stopped")
-				ctx.notify("Pair", "Stopped", 1)
-			else
-				local ok, err = R.mimic_start(plr, CFrame.new(-3, 0, 0))
-				if not ok then ctx.notify("Pair", err or "Failed", 2) end
-			end
-		else
-			pairLoop(plr, function(cf) return cf * CFrame.new(-3, 0, 0) end)
+		if not R or not R.mimic_start then
+			local xOff = actionId == "buddy_left" and -3 or 3
+			pairLoop(plr, function(cf) return cf * CFrame.new(xOff, 0, 0) end)
+			return
 		end
-		return
-	elseif actionId == "buddy_right" then
-		local R = ctx.reanim
-		if R and R.mimic_start then
-			if R.mimic_active and R.mimic_active() and R.mimic_target and R.mimic_target() == plr then
-				R.mimic_stop("Stopped")
-				ctx.notify("Pair", "Stopped", 1)
-			else
-				local ok, err = R.mimic_start(plr, CFrame.new(3, 0, 0))
-				if not ok then ctx.notify("Pair", err or "Failed", 2) end
+		if R.mimic_active and R.mimic_active() and R.mimic_target and R.mimic_target() == plr then
+			R.mimic_stop("Stopped")
+			if buddyAutoReanim then
+				buddyAutoReanim = false
+				pcall(R.reanimate, false)
+			end
+			ctx.notify("Pair", "Stopped", 1)
+			return
+		end
+		local wasOff = not (R.is_reanimated and R.is_reanimated())
+		if wasOff then
+			local rok, rerr = pcall(R.reanimate, true)
+			if not rok or (type(rerr) == "string" and rerr ~= "") then
+				ctx.notify("Pair", "Could not start reanim", 2)
+				return
+			end
+			task.wait(0.15)
+		end
+		local xOff = actionId == "buddy_left" and -3 or 3
+		local ok, err = R.mimic_start(plr, CFrame.new(xOff, 0, 0))
+		if ok then
+			buddyAutoReanim = wasOff
+			if wasOff then
+				R.mimic_on_stop(function()
+					if buddyAutoReanim then
+						buddyAutoReanim = false
+						pcall(R.reanimate, false)
+					end
+				end)
 			end
 		else
-			pairLoop(plr, function(cf) return cf * CFrame.new(3, 0, 0) end)
+			ctx.notify("Pair", err or "Failed", 2)
+			if wasOff then pcall(R.reanimate, false) end
 		end
 		return
 
