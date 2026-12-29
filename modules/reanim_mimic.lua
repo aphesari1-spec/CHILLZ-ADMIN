@@ -61,6 +61,8 @@ local require = env.require
     function M.start(plr, forceOffset)
         M.stop()
         local lp = players.LocalPlayer
+    local PRED_MULT = 2
+    local PRED_CAP = 30
         if not (API.is_reanimated and API.is_reanimated()) then return false, "Reanimate first" end
         if not (plr and plr.Parent and plr ~= lp) then return false, "Pick a player first" end
         local char = plr.Character
@@ -122,8 +124,13 @@ local require = env.require
             end
             local ref, thrp = anchor(char, rig)
             if not ref then return nil end
-            root.CFrame = ref * offset
-            root.AssemblyLinearVelocity = thrp and thrp.AssemblyLinearVelocity or Vector3.zero
+            local tvel = thrp and thrp.AssemblyLinearVelocity or Vector3.zero
+            local ping = 0
+            pcall(function() ping = lp:GetNetworkPing() end)
+            local lead = tvel * (ping * PRED_MULT)
+            if lead.Magnitude > PRED_CAP then lead = lead.Unit * PRED_CAP end
+            root.CFrame = ref * offset + lead
+            root.AssemblyLinearVelocity = tvel
             root.AssemblyAngularVelocity = Vector3.zero
             for _, j in rig.joints do
                 local ok, r = pcall(K.pose, j)
