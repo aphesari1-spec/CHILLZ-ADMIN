@@ -989,6 +989,8 @@ ctx.reanimDef = {
 	end,
 }
 
+local settingsOpen = nil
+
 UI.registerPage({
 	id = "settings",
 	group = 5,
@@ -996,9 +998,86 @@ UI.registerPage({
 	title = "Settings",
 	subtitle = "Theme and config",
 	items = function()
-		return {
-			{ type = "section", name = "Appearance" },
-			{
+		local list = {}
+
+		local function openCard(name)
+			return function()
+				if settingsOpen == name then
+					settingsOpen = nil
+				else
+					settingsOpen = name
+				end
+				UI.refresh(true)
+			end
+		end
+
+		list[#list + 1] = {
+			type = "settings_grid",
+			cards = {
+				{
+					icon = "\xF0\x9F\x8E\xA8",
+					name = "Themes",
+					subtitle = function() return cfg.theme or "Default" end,
+					run = openCard("themes"),
+				},
+				{
+					icon = "\xF0\x9F\x96\xA5",
+					name = "Interface",
+					subtitle = function()
+						return "Scale " .. math.floor((cfg.uiScale or 1) * 100 + 0.5) .. "%"
+					end,
+					run = openCard("interface"),
+				},
+				{
+					icon = "\xF0\x9F\x94\x94",
+					name = "Notifications",
+					subtitle = function()
+						return cfg.notifications ~= false and "On" or "Off"
+					end,
+					run = openCard("notifications"),
+				},
+				{
+					icon = "\xF0\x9F\x8E\xAF",
+					name = "Click Teleport",
+					subtitle = function()
+						return ctx.cfg.clickKey or "Plain click"
+					end,
+					run = openCard("clicktp"),
+				},
+				{
+					icon = "\xF0\x9F\x8F\xB7",
+					name = "Nametags",
+					subtitle = function()
+						return ctx.nametags.get() and "On" or "Off"
+					end,
+					run = openCard("nametags"),
+				},
+				{
+					icon = "\xF0\x9F\x92\xAC",
+					name = "Commands",
+					subtitle = function()
+						return "Prefix: " .. (cfg.prefix or "!")
+					end,
+					run = openCard("commands"),
+				},
+				{
+					icon = "\xF0\x9F\x92\xBE",
+					name = "Config",
+					subtitle = "Save & reload",
+					run = openCard("config"),
+				},
+				{
+					icon = "\xE2\x9B\x94",
+					name = "Unload",
+					subtitle = "Remove script",
+					run = function() ctx.destroy() end,
+				},
+			},
+		}
+
+		if settingsOpen == "themes" then
+			list[#list + 1] = { type = "section", name = "Themes" }
+			list[#list + 1] = {
 				type = "choice",
 				name = "Theme",
 				desc = "Accent and surface colors",
@@ -1006,26 +1085,30 @@ UI.registerPage({
 				options = themeNames(),
 				get = function() return cfg.theme end,
 				set = function(v) ctx.config.applyTheme(v) end,
-			},
-			sliderOf("UI scale", "Make everything bigger or smaller", {
+			}
+		end
+
+		if settingsOpen == "interface" then
+			list[#list + 1] = { type = "section", name = "Interface" }
+			list[#list + 1] = sliderOf("UI scale", "Make everything bigger or smaller", {
 				min = 0.6, max = 1.6, step = 0.05, deferred = true,
 				format = function(v) return math.floor(v * 100 + 0.5) .. "%" end,
 				get = function() return cfg.uiScale or 1 end,
 				set = function(v) cfg.uiScale = v UI.layout() ctx.config.autosave() end,
-			}),
-			sliderOf("Panel width", "Share of the available width", {
+			})
+			list[#list + 1] = sliderOf("Panel width", "Share of the available width", {
 				min = 0.5, max = 1, step = 0.05, deferred = true,
 				format = function(v) return math.floor(v * 100 + 0.5) .. "%" end,
 				get = function() return cfg.panelW or 1 end,
 				set = function(v) cfg.panelW = v UI.layout() ctx.config.autosave() end,
-			}),
-			sliderOf("Panel height", "Share of the screen height", {
+			})
+			list[#list + 1] = sliderOf("Panel height", "Share of the screen height", {
 				min = 0.5, max = 1, step = 0.05, deferred = true,
 				format = function(v) return math.floor(v * 100 + 0.5) .. "%" end,
 				get = function() return cfg.panelH or 1 end,
 				set = function(v) cfg.panelH = v UI.layout() ctx.config.autosave() end,
-			}),
-			sliderOf("Panel transparency", "Make the floating panels see-through", {
+			})
+			list[#list + 1] = sliderOf("Panel transparency", "Make the floating panels see-through", {
 				min = 0, max = 90, step = 5,
 				keywords = "transparent opacity glass see through",
 				format = function(v) return math.floor(v) .. "%" end,
@@ -1037,8 +1120,8 @@ UI.registerPage({
 						ctx.config.fireTransparency()
 					end
 				end,
-			}),
-			{
+			})
+			list[#list + 1] = {
 				type = "button",
 				name = "Reset layout",
 				desc = "Scale, panel size and transparency back to default",
@@ -1049,9 +1132,12 @@ UI.registerPage({
 					UI.refresh()
 					ctx.config.autosave()
 				end,
-			},
-			{ type = "section", name = "Notifications" },
-			{
+			}
+		end
+
+		if settingsOpen == "notifications" then
+			list[#list + 1] = { type = "section", name = "Notifications" }
+			list[#list + 1] = {
 				type = "toggle",
 				name = "Show notifications",
 				desc = "Toast popups for actions and status updates",
@@ -1061,9 +1147,12 @@ UI.registerPage({
 					cfg.notifications = v
 					ctx.config.autosave()
 				end,
-			},
-			{ type = "section", name = "Click teleport" },
-			{
+			}
+		end
+
+		if settingsOpen == "clicktp" then
+			list[#list + 1] = { type = "section", name = "Click Teleport" }
+			list[#list + 1] = {
 				type = "button",
 				name = "Click TP key",
 				desc = "Current: " .. (ctx.cfg.clickKey or "none, plain click") .. " · PC only · tap to change",
@@ -1073,24 +1162,30 @@ UI.registerPage({
 						UI.refresh()
 					end)
 				end,
-			},
-			{ type = "section", name = "Nametags" },
-			{
+			}
+		end
+
+		if settingsOpen == "nametags" then
+			list[#list + 1] = { type = "section", name = "Nametags" }
+			list[#list + 1] = {
 				type = "toggle",
 				name = "Nametags",
 				desc = "Show a pill over players also running this script",
 				keywords = "nametag pill tag teleport",
 				get = function() return ctx.nametags.get() end,
 				set = function(v) ctx.nametags.set(v) end,
-			},
-			sliderOf("Nametag size", "Pill size, as a percentage", {
+			}
+			list[#list + 1] = sliderOf("Nametag size", "Pill size, as a percentage", {
 				min = 50, max = 200, step = 5, keywords = "nametag pill size",
 				format = function(v) return math.floor(v) .. "%" end,
 				get = function() return ctx.nametags.getSize() end,
 				set = function(v) ctx.nametags.setSize(v) end,
-			}),
-			{ type = "section", name = "Chat commands" },
-			{
+			})
+		end
+
+		if settingsOpen == "commands" then
+			list[#list + 1] = { type = "section", name = "Chat Commands" }
+			list[#list + 1] = {
 				type = "input",
 				name = "Command prefix",
 				desc = "The symbol before a chat command. Default is !",
@@ -1100,10 +1195,13 @@ UI.registerPage({
 				get = function() return cfg.prefix or "!" end,
 				set = function(txt) applyPrefix(txt) end,
 				buttonRun = function(txt) applyPrefix(txt) UI.refresh() end,
-			},
-			{ type = "section", name = "Config" },
-			{ type = "label", text = "Settings save automatically a moment after you change them." },
-			{
+			}
+		end
+
+		if settingsOpen == "config" then
+			list[#list + 1] = { type = "section", name = "Config" }
+			list[#list + 1] = { type = "label", text = "Settings save automatically a moment after you change them." }
+			list[#list + 1] = {
 				type = "button",
 				name = "Save config",
 				desc = "Force an immediate save",
@@ -1111,8 +1209,8 @@ UI.registerPage({
 					local ok = ctx.config.save()
 					ctx.notify("Config", ok and "Saved." or "writefile unavailable.", 2)
 				end,
-			},
-			{
+			}
+			list[#list + 1] = {
 				type = "button",
 				name = "Reload config",
 				desc = "Read settings from disk",
@@ -1120,18 +1218,10 @@ UI.registerPage({
 					ctx.config.load()
 					ctx.notify("Config", "Reloaded.", 2)
 				end,
-			},
-			{
-				type = "button",
-				name = "Unload",
-				desc = "Remove the UI and stop all features",
-				keywords = "destroy close exit",
-				glyph = "×",
-				run = function()
-					ctx.destroy()
-				end,
-			},
-		}
+			}
+		end
+
+		return list
 	end,
 })
 

@@ -1275,6 +1275,76 @@ function builders.section(def, sub, order)
 	UI.themed(t, { TextColor3 = "accent" })
 end
 
+function builders.settings_grid(def, sub, order)
+	local cards = def.cards or {}
+	local GAP = 8
+	local CARD_H = 100
+	local rows = math.ceil(#cards / 2)
+	local totalH = rows * CARD_H + (rows - 1) * GAP
+	local holder = UI.new("Frame", {
+		Size = UDim2.new(1, 0, 0, totalH),
+		BackgroundTransparency = 1,
+		LayoutOrder = order,
+		Parent = list,
+	})
+	for i, card in ipairs(cards) do
+		local col = (i - 1) % 2
+		local row = math.floor((i - 1) / 2)
+		local cardFrame = UI.new("CanvasGroup", {
+			Position = UDim2.new(col * 0.5, col == 0 and 0 or (GAP / 2), 0, row * (CARD_H + GAP)),
+			Size = UDim2.new(0.5, -(GAP / 2), 0, CARD_H),
+			BorderSizePixel = 0,
+		})
+		UI.themed(cardFrame, { BackgroundColor3 = "panel" })
+		UI.corner(cardFrame, 16)
+		cardFrame.Parent = holder
+		local iconLabel = UI.new("TextLabel", {
+			Position = UDim2.fromOffset(16, 16),
+			Size = UDim2.fromOffset(28, 28),
+			BackgroundTransparency = 1,
+			Text = card.icon or "",
+			Font = Enum.Font.GothamBold,
+			TextSize = 20,
+			TextXAlignment = Enum.TextXAlignment.Left,
+			Parent = cardFrame,
+		})
+		UI.themed(iconLabel, { TextColor3 = "accent" })
+		local titleLabel = text(cardFrame, {
+			Position = UDim2.fromOffset(16, 52),
+			Size = UDim2.new(1, -32, 0, 18),
+			Text = card.name or "",
+			Font = Enum.Font.GothamBold,
+			TextSize = 13,
+		})
+		UI.themed(titleLabel, { TextColor3 = "text" })
+		local subLabel = text(cardFrame, {
+			Position = UDim2.fromOffset(16, 72),
+			Size = UDim2.new(1, -32, 0, 16),
+			Text = type(card.subtitle) == "function" and card.subtitle() or (card.subtitle or ""),
+			TextSize = 11,
+		})
+		UI.themed(subLabel, { TextColor3 = "subtext" })
+		local btn = UI.new("TextButton", {
+			Size = UDim2.fromScale(1, 1),
+			BackgroundTransparency = 1,
+			Text = "",
+			ZIndex = 5,
+			Parent = cardFrame,
+		})
+		track(btn, btn.MouseButton1Down, function()
+			tween(cardFrame, QUICK, { BackgroundColor3 = C.border })
+		end)
+		local function release()
+			tween(cardFrame, QUICK, { BackgroundColor3 = C.panel })
+		end
+		track(btn, btn.MouseButton1Up, release)
+		track(btn, btn.MouseLeave, release)
+		if card.run then
+			onTap(btn, card.run)
+		end
+	end
+end
+
 ----------------------------------------------------------------------
 -- Pages, selection and search
 ----------------------------------------------------------------------
