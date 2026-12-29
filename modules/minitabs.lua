@@ -103,14 +103,18 @@ function M.create(def)
 	lbl.TextTruncate = Enum.TextTruncate.AtEnd
 	lbl.Parent = btn
 
-	local handle = { button = btn, shown = false, onRestore = def.onRestore, posY = 0 }
+	local handle = { button = btn, shown = false, onRestore = def.onRestore, posY = 0, userDragged = false }
 
 	function handle.show()
 		if handle.shown then return end
 		handle.shown = true
 		handles[#handles + 1] = handle
 		btn.Visible = true
-		handle.posY = clampY(nextSlotY())
+		if not handle.userDragged then
+			handle.posY = clampY(nextSlotY())
+		else
+			handle.posY = clampY(handle.posY)
+		end
 		btn.Position = UDim2.new(1, TAB_W + 60, 0, handle.posY)
 		TweenService:Create(btn, EASE_OUT, { Position = UDim2.new(1, -MARGIN_R, 0, handle.posY) }):Play()
 	end
@@ -157,6 +161,7 @@ UIS.InputChanged:Connect(function(inp)
 		if activeDrag.moved then
 			local newY = clampY(activeDrag.startY + d.Y)
 			activeDrag.handle.posY = newY
+			activeDrag.handle.userDragged = true
 			activeDrag.handle.button.Position = UDim2.new(1, -MARGIN_R, 0, newY)
 		end
 	end
