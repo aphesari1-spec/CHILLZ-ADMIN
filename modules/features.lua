@@ -515,6 +515,43 @@ end)
 local mouse = LP:GetMouse()
 local clickTool
 
+local function safeTPTarget(hitCF)
+	local pos = hitCF.Position
+	local char = LP.Character
+	local exclude = {}
+	if char then table.insert(exclude, char) end
+	local params = RaycastParams.new()
+	params.FilterType = Enum.RaycastFilterType.Exclude
+	params.IgnoreWater = true
+	params.FilterDescendantsInstances = exclude
+	local down = workspace:Raycast(pos + Vector3.new(0, 5, 0), Vector3.new(0, -2000, 0), params)
+	if down then
+		return down.Position + Vector3.new(0, 3, 0)
+	end
+	local root = getRoot()
+	if not root then return nil end
+	local origin = root.Position
+	local dir = (pos - origin)
+	dir = Vector3.new(dir.X, 0, dir.Z)
+	if dir.Magnitude < 1 then return nil end
+	dir = dir.Unit
+	local best = nil
+	for dist = math.floor(dir.Magnitude), 10, -10 do
+		local probe = origin + dir * dist
+		local check = workspace:Raycast(probe + Vector3.new(0, 50, 0), Vector3.new(0, -2000, 0), params)
+		if check then
+			best = check.Position + Vector3.new(0, 3, 0)
+			break
+		end
+	end
+	if not best then
+		if ctx.notify then
+			ctx.notify("Click TP", "No solid ground found near that spot.", 2)
+		end
+	end
+	return best
+end
+
 local function removeClickTool()
 	if clickTool then
 		clickTool:Destroy()
@@ -537,7 +574,10 @@ local function giveClickTool()
 		local root = getRoot()
 		local hit = mouse.Hit
 		if root and hit then
-			root.CFrame = CFrame.new(hit.Position + Vector3.new(0, 3, 0)) * (root.CFrame - root.CFrame.Position)
+			local dest = safeTPTarget(hit)
+			if dest then
+				root.CFrame = CFrame.new(dest) * (root.CFrame - root.CFrame.Position)
+			end
 		end
 	end)
 	tool.Parent = backpack
@@ -572,7 +612,10 @@ local function startPcClick()
 		local root = getRoot()
 		local hit = mouse.Hit
 		if root and hit then
-			root.CFrame = CFrame.new(hit.Position + Vector3.new(0, 3, 0)) * (root.CFrame - root.CFrame.Position)
+			local dest = safeTPTarget(hit)
+			if dest then
+				root.CFrame = CFrame.new(dest) * (root.CFrame - root.CFrame.Position)
+			end
 		end
 	end)
 end
