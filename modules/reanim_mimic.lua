@@ -31,14 +31,26 @@ local require = env.require
     end
 
     local canSetHidden = type(sethiddenproperty) == "function"
-    local instHandle = canSetHidden and type(getrenv) == "function" and getrenv() and getrenv().InstanceHandle or nil
+    -- Resolve the executor's InstanceHandle once: prefer getrenv(), fall back to a plain global.
+    -- Guarded so a missing/renamed helper just leaves instHandle nil (ref path is then skipped).
+    local instHandle
+    if canSetHidden then
+        local ok, h = pcall(function()
+            return (type(getrenv) == "function" and getrenv() and getrenv().InstanceHandle)
+                or rawget(getfenv(), "InstanceHandle")
+        end)
+        if ok and type(h) == "table" and type(h.new) == "function" then instHandle = h end
+    end
 
+    -- Aim our physics root at a part (or clear with nil) without ever hooking sethiddenproperty
+    -- globally. Both hidden props are set directly and each call is guarded; on clear the ref is
+    -- pointed back at our own root so we are handed back to ourselves cleanly.
     local function setPhysicsRep(myRoot, targetRoot)
-        if not canSetHidden then return end
+        if not (canSetHidden and myRoot) then return end
         pcall(sethiddenproperty, myRoot, "PhysicsRepRootPart", targetRoot)
         if instHandle then
             pcall(sethiddenproperty, myRoot, "PhysicsRepRootRef",
-                targetRoot and instHandle.new(targetRoot) or instHandle.new(myRoot))
+                instHandle.new(targetRoot or myRoot))
         end
     end
 
@@ -166,7 +178,10 @@ local require = env.require
         if canSetHidden then
             local theirRoot = char:FindFirstChild("HumanoidRootPart")
             if theirRoot then setPhysicsRep(root, theirRoot) end
-            c.conns[#c.conns + 1] = run.Stepped:Connect(function()
+            -- Dedicated pre-physics connection: the rep must be set before the physics step so the
+            -- server sees our root mapped to the target that same frame (the pose copy runs on
+            -- Heartbeat, after physics, so it stays its own connection).
+            c.conns[#c.conns + 1] = run.PreSimulation:Connect(function()
                 if not M.on then return end
                 local thr = plr.Character and plr.Character:FindFirstChild("HumanoidRootPart")
                 if thr and root.Parent then
