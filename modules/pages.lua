@@ -628,13 +628,13 @@ ctx.reanimDef = {
 				desc = desc,
 				keywords = "reanim fly " .. groupName,
 				get = function()
-					local active = _G._nv_reanimFlyParts
+					local active = _G._chillzReanimFlyParts
 					return active ~= nil and active[groupName] == true
 				end,
 				set = function(v)
-					local active = _G._nv_reanimFlyParts or {}
+					local active = _G._chillzReanimFlyParts or {}
 					active[groupName] = v or nil
-					_G._nv_reanimFlyParts = active
+					_G._chillzReanimFlyParts = active
 					local any = next(active) ~= nil
 					R.trick_fly(any, active, S.flySpeed)
 					redraw()
@@ -767,9 +767,9 @@ ctx.reanimDef = {
 				name = "Head follows camera",
 				desc = "Head turns to face where you look",
 				keywords = "reanim head look",
-				get = function() return _G._nv_reanimHeadOn == true end,
+				get = function() return _G._chillzReanimHeadOn == true end,
 				set = function(v)
-					_G._nv_reanimHeadOn = v
+					_G._chillzReanimHeadOn = v
 					R.trick_head(v, "camera", false)
 				end,
 			},
@@ -778,9 +778,9 @@ ctx.reanimDef = {
 				name = "Torso follows camera",
 				desc = "Lean and turn your torso with the camera",
 				keywords = "reanim torso lean",
-				get = function() return _G._nv_reanimTorsoOn == true end,
+				get = function() return _G._chillzReanimTorsoOn == true end,
 				set = function(v)
-					_G._nv_reanimTorsoOn = v
+					_G._chillzReanimTorsoOn = v
 					R.trick_torso(v, 1, false)
 				end,
 			},
@@ -789,9 +789,9 @@ ctx.reanimDef = {
 				name = "Stretch legs",
 				desc = "Grow your legs taller",
 				keywords = "reanim legs stretch stilts",
-				get = function() return _G._nv_reanimLegsOn == true end,
+				get = function() return _G._chillzReanimLegsOn == true end,
 				set = function(v)
-					_G._nv_reanimLegsOn = v
+					_G._chillzReanimLegsOn = v
 					local ok, err = R.trick_legs(v, false, S.legLength)
 					if not ok and err then ctx.notify("Reanimate", tostring(err), 3) end
 					redraw()
@@ -803,7 +803,7 @@ ctx.reanimDef = {
 				get = function() return S.legLength end,
 				set = function(v)
 					S.legLength = v
-					R.trick_legs(_G._nv_reanimLegsOn == true, false, v)
+					R.trick_legs(_G._chillzReanimLegsOn == true, false, v)
 				end,
 			}),
 			{
@@ -811,9 +811,9 @@ ctx.reanimDef = {
 				name = "Spider legs",
 				desc = "Walk on four stretched, ground-seeking legs",
 				keywords = "reanim spider legs",
-				get = function() return _G._nv_reanimSpiderOn == true end,
+				get = function() return _G._chillzReanimSpiderOn == true end,
 				set = function(v)
-					_G._nv_reanimSpiderOn = v
+					_G._chillzReanimSpiderOn = v
 					local ok, err = R.trick_spider(v, S.spiderHeight, S.spiderSpan)
 					if not ok and err then ctx.notify("Reanimate", tostring(err), 3) end
 					redraw()
@@ -824,7 +824,7 @@ ctx.reanimDef = {
 				get = function() return S.spiderSpan end,
 				set = function(v)
 					S.spiderSpan = v
-					R.trick_spider(_G._nv_reanimSpiderOn == true, S.spiderHeight, v)
+					R.trick_spider(_G._chillzReanimSpiderOn == true, S.spiderHeight, v)
 				end,
 			}),
 

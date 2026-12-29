@@ -17,25 +17,10 @@ local function shimRequire(path)
 	return ctx.loadFactory(relPath)
 end
 
-local function createInstance(className, props)
-	local inst = Instance.new(className)
-	if props then
-		local parent = props.Parent
-		for k, v in props do
-			if k ~= "Parent" then inst[k] = v end
-		end
-		if parent then inst.Parent = parent end
-	end
-	return inst
-end
-
 local env = {
-	_nvAny = next,
-	_nvL = { notify = ctx.notify },
-	_safeLoadstring = loadstring,
-	createInstance = createInstance,
-	saveSettings = ctx.config and ctx.config.autosave,
-	require = shimRequire,
+	notify    = ctx.notify,
+	loadstring = loadstring,
+	require   = shimRequire,
 }
 
 local coreFactory = ctx.loadFactory("modules/reanim_core.lua")

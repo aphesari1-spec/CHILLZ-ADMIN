@@ -87,7 +87,7 @@ local findMotor = env.findMotorByPart1
         return out
     end
     local function busy(name)
-        local f = _G._nv_reanimLiveBusy
+        local f = _G._chillzReanimLiveBusy
         return type(f) == "function" and f(name) == true
     end
 
