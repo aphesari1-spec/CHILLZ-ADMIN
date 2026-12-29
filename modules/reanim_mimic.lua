@@ -16,7 +16,11 @@ local require = env.require
     --   predict   : lead your sent position by target velocity x ping (only when rep isn't carrying it)
     --   forcePredict: apply prediction even when W.rep is set (for games that ignore PhysicsRepRootPart)
     --   *Cap      : safety clamps (studs/s, rad/s, studs)
-    local MIMIC_CFG = { velMatch = true, predict = true, forcePredict = false, predMult = 1, velCap = 100, angCap = 30, predCap = 30 }
+    -- forcePredict defaults ON: many games accept sethiddenproperty but ignore PhysicsRepRootPart,
+    -- so W.rep looks active while doing nothing. When rep genuinely works your own CFrame writes are
+    -- superseded and the extra lead is a no-op, so running prediction anyway is safe and fixes the
+    -- common "rep set but ignored, still trailing" case. Turn it off if you ever appear AHEAD.
+    local MIMIC_CFG = { velMatch = true, predict = true, forcePredict = true, predMult = 1, velCap = 100, angCap = 30, predCap = 30 }
 
     local function flat(cf)
         local _, _, _, r00, _, r02, _, _, _, r20, _, r22 = cf:GetComponents()
@@ -165,6 +169,7 @@ local require = env.require
             if offset.Position.Magnitude > 12 then offset = CFrame.new(3, 0, 0) end
         end
         local poses = {}
+        local lastDbg = 0
         local function step()
             if not (API.is_reanimated and API.is_reanimated()) then return "Reanimation stopped" end
             if not plr.Parent then return plr.DisplayName .. " left" end
@@ -206,9 +211,18 @@ local require = env.require
             if MIMIC_CFG.predict and (MIMIC_CFG.forcePredict or not W.rep) then
                 local ping = 0
                 pcall(function() ping = lp:GetNetworkPing() end)
-                local off = tvel * (ping * (MIMIC_CFG.predMult or 1))
+                local mult = tonumber(_G._chillzMimicPredMult) or MIMIC_CFG.predMult or 1
+                local off = tvel * (ping * mult)
                 if off.Magnitude > MIMIC_CFG.predCap then off = off.Unit * MIMIC_CFG.predCap end
                 root.CFrame = cf + off
+                if getgenv and getgenv().CHILLZ_AS_DEBUG then
+                    local now = os.clock()
+                    if now - lastDbg > 1 then
+                        lastDbg = now
+                        print(("[mimic] ping=%.3fs rep=%s mult=%.2f lead=%.2f vel=%.1f")
+                            :format(ping, tostring(W.rep ~= nil), mult, off.Magnitude, tvel.Magnitude))
+                    end
+                end
             end
             for _, j in rig.joints do
                 local ok, r = pcall(K.pose, j)
