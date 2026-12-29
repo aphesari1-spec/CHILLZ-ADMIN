@@ -55,12 +55,70 @@ local playingEmote = nil -- id of the currently playing emote, or nil
 
 local USER_EMOTE_FOLDER = "CHILLZ/emotes"
 local USER_EMOTE_INDEX = "CHILLZ/emotes/index.json"
+local EMOTE_BINDS_PATH = "CHILLZ/emote_binds.json"
+local EMOTE_FAVS_PATH = "CHILLZ/emote_favs.json"
+
+local emoteBinds = {}
+local capturingBindFor = nil
 
 local function ensureEmoteFolder()
 	pcall(function()
 		if not isfolder("CHILLZ") then makefolder("CHILLZ") end
 		if not isfolder(USER_EMOTE_FOLDER) then makefolder(USER_EMOTE_FOLDER) end
 	end)
+end
+
+local function loadEmoteBinds()
+	local ok, raw = pcall(readfile, EMOTE_BINDS_PATH)
+	if ok and raw and raw ~= "" then
+		local ok2, data = pcall(function() return HttpService:JSONDecode(raw) end)
+		if ok2 and type(data) == "table" then emoteBinds = data end
+	end
+end
+
+local function saveEmoteBinds()
+	pcall(function()
+		ensureEmoteFolder()
+		writefile(EMOTE_BINDS_PATH, HttpService:JSONEncode(emoteBinds))
+	end)
+end
+
+local function loadEmoteFavs()
+	local ok, raw = pcall(readfile, EMOTE_FAVS_PATH)
+	if ok and raw and raw ~= "" then
+		local ok2, data = pcall(function() return HttpService:JSONDecode(raw) end)
+		if ok2 and type(data) == "table" then
+			for k, v in pairs(data) do favoriteEmotes[k] = v end
+		end
+	end
+end
+
+local function saveEmoteFavs()
+	pcall(function()
+		ensureEmoteFolder()
+		writefile(EMOTE_FAVS_PATH, HttpService:JSONEncode(favoriteEmotes))
+	end)
+end
+
+local function findEmoteById(id)
+	for _, e in ipairs(EMOTES) do
+		if e.id == id then return e end
+	end
+	for _, oe in ipairs(onlineEmotes) do
+		local oid = "online_" .. string.gsub(string.lower(oe.name), "[^%w]", "_")
+		if oid == id then
+			return { id = oid, title = oe.name, url = oe.url, online = true }
+		end
+	end
+	return nil
+end
+
+local function keyNameShort(keyName)
+	if not keyName then return "?" end
+	local s = keyName
+	s = s:gsub("^Key", "")
+	s = s:gsub("Numpad", "Num")
+	return s
 end
 
 local function loadUserEmoteIndex()
@@ -357,6 +415,41 @@ end)
 ctx.bind(UIS.InputEnded, function(input)
 	if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
 		dragging = false
+	end
+end)
+
+ctx.bind(UIS.InputBegan, function(input, gameProcessed)
+	if input.UserInputType ~= Enum.UserInputType.Keyboard then return end
+	local keyName = input.KeyCode.Name
+	if keyName == "Unknown" then return end
+
+	if capturingBindFor then
+		if keyName == "Escape" then
+			capturingBindFor = nil
+			rebuild()
+			return
+		end
+		if keyName == "Backspace" then
+			emoteBinds[capturingBindFor] = nil
+			capturingBindFor = nil
+			saveEmoteBinds()
+			rebuild()
+			return
+		end
+		emoteBinds[capturingBindFor] = keyName
+		capturingBindFor = nil
+		saveEmoteBinds()
+		rebuild()
+		return
+	end
+
+	if gameProcessed then return end
+	for emoteId, boundKey in pairs(emoteBinds) do
+		if boundKey == keyName then
+			local emote = findEmoteById(emoteId)
+			if emote then playEmote(emote) end
+			break
+		end
 	end
 end)
 
@@ -1292,6 +1385,8 @@ end
 local emoteQuery = ""
 local emoteFilter = "all"
 local favoriteEmotes = {}
+loadEmoteFavs()
+loadEmoteBinds()
 local EMOTE_BASE_URL = "https://raw.githubusercontent.com/aphesari1-spec/CHILLZ-ADMIN/refs/heads/claude/dreamy-meitner-gsnrai/"
 
 local ONLINE_INDEX_URL = EMOTE_BASE_URL .. "emotes/online_index.lua"
@@ -1467,6 +1562,8 @@ local function playEmote(emote)
 			return
 		end
 		err = R.play_keyframes(data, emote.title, emoteSpeed)
+	elseif emote.online and emote.url then
+		err = R.play_animation(emote.url, emoteSpeed)
 	else
 		err = R.play_animation(EMOTE_BASE_URL .. emote.file, emoteSpeed)
 	end
@@ -1492,14 +1589,14 @@ local function renderEmoteRow(emote)
 
 	local play = Instance.new("TextButton")
 	play.BackgroundTransparency = 1
-	play.Size = UDim2.new(1, -52, 1, 0)
+	play.Size = UDim2.new(1, -110, 1, 0)
 	play.Text = ""
 	play.ZIndex = 2
 	play.Parent = row
 
 	label(row, {
 		Position = UDim2.fromOffset(14, 9),
-		Size = UDim2.new(1, -60, 0, 18),
+		Size = UDim2.new(1, -116, 0, 18),
 		Font = Enum.Font.GothamBold,
 		Text = emote.title,
 		TextColor3 = isPlaying and ACCENT or WHITE,
@@ -1508,30 +1605,65 @@ local function renderEmoteRow(emote)
 	})
 	label(row, {
 		Position = UDim2.fromOffset(14, 29),
-		Size = UDim2.new(1, -60, 0, 14),
+		Size = UDim2.new(1, -116, 0, 14),
 		Text = isPlaying and "Playing" or (emote.caption or ""),
 		TextSize = 11,
 	})
 
 	local star = Instance.new("TextButton")
 	star.AnchorPoint = Vector2.new(1, 0.5)
-	star.Position = UDim2.new(1, -10, 0.5, 0)
-	star.Size = UDim2.fromOffset(30, 30)
+	star.Position = UDim2.new(1, -86, 0.5, 0)
+	star.Size = UDim2.fromOffset(24, 24)
 	star.BackgroundTransparency = 1
 	star.Font = Enum.Font.GothamBold
 	star.Text = isFav and "★" or "☆"
 	star.TextColor3 = isFav and ACCENT or SUB
-	star.TextSize = 18
+	star.TextSize = 16
 	star.ZIndex = 3
 	star.Parent = row
 
 	local id = emote.id
+
+	local boundKey = emoteBinds[id]
+	local bindBtn = Instance.new("TextButton")
+	bindBtn.AnchorPoint = Vector2.new(1, 0.5)
+	bindBtn.Position = UDim2.new(1, -44, 0.5, 0)
+	bindBtn.Size = UDim2.fromOffset(40, 22)
+	bindBtn.BackgroundColor3 = boundKey and ACCENT or Color3.fromRGB(50, 54, 68)
+	bindBtn.BackgroundTransparency = 0
+	bindBtn.Font = Enum.Font.GothamBold
+	bindBtn.Text = boundKey and keyNameShort(boundKey) or "..."
+	bindBtn.TextColor3 = boundKey and Color3.new(0, 0, 0) or SUB
+	bindBtn.TextSize = 10
+	bindBtn.ZIndex = 3
+	bindBtn.AutoButtonColor = false
+	bindBtn.Parent = row
+	corner(bindBtn, 6)
+	if capturingBindFor == id then
+		bindBtn.Text = "press key"
+		bindBtn.BackgroundColor3 = Color3.fromRGB(220, 180, 60)
+		bindBtn.TextColor3 = Color3.new(0, 0, 0)
+	end
+
+	ctx.bind(bindBtn.Activated, function()
+		if capturingBindFor == id then
+			emoteBinds[id] = nil
+			capturingBindFor = nil
+			saveEmoteBinds()
+			rebuild()
+			return
+		end
+		capturingBindFor = id
+		rebuild()
+	end)
+
 	ctx.bind(star.Activated, function()
 		if favoriteEmotes[id] then
 			favoriteEmotes[id] = nil
 		else
 			favoriteEmotes[id] = true
 		end
+		saveEmoteFavs()
 		rebuild()
 	end)
 	ctx.bind(play.Activated, function()
@@ -1983,7 +2115,7 @@ local function renderEmotes()
 
 			local playBtn = Instance.new("TextButton")
 			playBtn.BackgroundTransparency = 1
-			playBtn.Size = UDim2.new(1, -52, 1, 0)
+			playBtn.Size = UDim2.new(1, -110, 1, 0)
 			playBtn.Text = ""
 			playBtn.ZIndex = 2
 			playBtn.Parent = row
@@ -1993,7 +2125,7 @@ local function renderEmotes()
 
 			label(row, {
 				Position = UDim2.fromOffset(14, 8),
-				Size = UDim2.new(1, -60, 0, 16),
+				Size = UDim2.new(1, -116, 0, 16),
 				Font = Enum.Font.GothamBold,
 				Text = oe.name,
 				TextColor3 = isPlaying and ACCENT or WHITE,
@@ -2002,15 +2134,15 @@ local function renderEmotes()
 			})
 			label(row, {
 				Position = UDim2.fromOffset(14, 26),
-				Size = UDim2.new(1, -60, 0, 14),
+				Size = UDim2.new(1, -116, 0, 14),
 				Text = isPlaying and "Playing" or (catTag ~= "" and catTag or "Online emote"),
 				TextSize = 10,
 			})
 
 			local star = Instance.new("TextButton")
 			star.AnchorPoint = Vector2.new(1, 0.5)
-			star.Position = UDim2.new(1, -10, 0.5, 0)
-			star.Size = UDim2.fromOffset(28, 28)
+			star.Position = UDim2.new(1, -86, 0.5, 0)
+			star.Size = UDim2.fromOffset(24, 24)
 			star.BackgroundTransparency = 1
 			star.Font = Enum.Font.GothamBold
 			star.Text = isFav and "★" or "☆"
@@ -2023,12 +2155,44 @@ local function renderEmotes()
 			local capturedUrl = oe.url
 			local capturedName = oe.name
 
+			local oBoundKey = emoteBinds[onlineId]
+			local oBindBtn = Instance.new("TextButton")
+			oBindBtn.AnchorPoint = Vector2.new(1, 0.5)
+			oBindBtn.Position = UDim2.new(1, -44, 0.5, 0)
+			oBindBtn.Size = UDim2.fromOffset(40, 22)
+			oBindBtn.BackgroundColor3 = oBoundKey and ACCENT or Color3.fromRGB(50, 54, 68)
+			oBindBtn.Font = Enum.Font.GothamBold
+			oBindBtn.Text = oBoundKey and keyNameShort(oBoundKey) or "..."
+			oBindBtn.TextColor3 = oBoundKey and Color3.new(0, 0, 0) or SUB
+			oBindBtn.TextSize = 10
+			oBindBtn.ZIndex = 3
+			oBindBtn.AutoButtonColor = false
+			oBindBtn.Parent = row
+			corner(oBindBtn, 6)
+			if capturingBindFor == onlineId then
+				oBindBtn.Text = "press key"
+				oBindBtn.BackgroundColor3 = Color3.fromRGB(220, 180, 60)
+				oBindBtn.TextColor3 = Color3.new(0, 0, 0)
+			end
+			ctx.bind(oBindBtn.Activated, function()
+				if capturingBindFor == capturedId then
+					emoteBinds[capturedId] = nil
+					capturingBindFor = nil
+					saveEmoteBinds()
+					rebuild()
+					return
+				end
+				capturingBindFor = capturedId
+				rebuild()
+			end)
+
 			ctx.bind(star.Activated, function()
 				if favoriteEmotes[capturedId] then
 					favoriteEmotes[capturedId] = nil
 				else
 					favoriteEmotes[capturedId] = true
 				end
+				saveEmoteFavs()
 				rebuild()
 			end)
 
