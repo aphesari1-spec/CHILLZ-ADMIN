@@ -1855,7 +1855,16 @@ UI.new("UIListLayout", {
 })
 
 local toastCount = 0
+local function dismissToast(toast, holder)
+	if not toast or not toast.Parent then return end
+	local t = tween(toast, QUICK, { GroupTransparency = 1, Position = UDim2.new(0, 0, 0, -16) })
+	t.Completed:Connect(function()
+		if holder and holder.Parent then holder:Destroy() end
+	end)
+end
+
 function UI.notify(title, message, duration)
+	if ctx.cfg.notifications == false then return end
 	local life = duration or 2.5
 	toastCount += 1
 
@@ -1909,16 +1918,19 @@ function UI.notify(title, message, duration)
 		TextTruncate = Enum.TextTruncate.AtEnd,
 	})
 
+	local tapBtn = Instance.new("TextButton")
+	tapBtn.Size = UDim2.fromScale(1, 1)
+	tapBtn.BackgroundTransparency = 1
+	tapBtn.Text = ""
+	tapBtn.ZIndex = 10
+	tapBtn.Parent = toast
+	tapBtn.MouseButton1Click:Connect(function()
+		dismissToast(toast, holder)
+	end)
+
 	tween(toast, SMOOTH, { GroupTransparency = 0, Position = UDim2.new(0, 0, 0, 0) })
 	task.delay(life, function()
-		if toast.Parent then
-			local t = tween(toast, QUICK, { GroupTransparency = 1, Position = UDim2.new(0, 0, 0, -16) })
-			t.Completed:Connect(function()
-				if holder.Parent then
-					holder:Destroy()
-				end
-			end)
-		end
+		dismissToast(toast, holder)
 	end)
 end
 

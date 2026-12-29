@@ -1050,6 +1050,18 @@ UI.registerPage({
 					ctx.config.autosave()
 				end,
 			},
+			{ type = "section", name = "Notifications" },
+			{
+				type = "toggle",
+				name = "Show notifications",
+				desc = "Toast popups for actions and status updates",
+				keywords = "notifications toasts alerts popups",
+				get = function() return cfg.notifications ~= false end,
+				set = function(v)
+					cfg.notifications = v
+					ctx.config.autosave()
+				end,
+			},
 			{ type = "section", name = "Click teleport" },
 			{
 				type = "button",
