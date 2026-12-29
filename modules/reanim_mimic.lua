@@ -42,15 +42,42 @@ local require = env.require
         if ok and type(h) == "table" and type(h.new) == "function" then instHandle = h end
     end
 
-    -- Aim our physics root at a part (or clear with nil) without ever hooking sethiddenproperty
-    -- globally. Both hidden props are set directly and each call is guarded; on clear the ref is
-    -- pointed back at our own root so we are handed back to ourselves cleanly.
-    local function setPhysicsRep(myRoot, targetRoot)
-        if not (canSetHidden and myRoot) then return end
-        pcall(sethiddenproperty, myRoot, "PhysicsRepRootPart", targetRoot)
-        if instHandle then
-            pcall(sethiddenproperty, myRoot, "PhysicsRepRootRef",
-                instHandle.new(targetRoot or myRoot))
+    -- Weld/replication system, taken from the KL-rOSAD attach-weld section. Only the replicated
+    -- hidden-property path (rep) is live: the local physics WeldConstraint was removed there because
+    -- against another player's network-owned root it dragged that root back and caused target lag /
+    -- rubber-banding. unweld()/weldPre() and the W.weld fields are kept exactly as in the source for
+    -- parity. The source used env.InstanceHandle, where env is that script's executor environment;
+    -- in this module env is the module context, so IH points at the handle resolved above instead.
+    local W = { weld = nil, rep = nil }
+    local function unweld()
+        local w, root, prio = W.weld, W.root, W.prio
+        W.weld, W.root, W.prio = nil, nil, nil
+        if w then pcall(function() w:Destroy() end) end
+        if root and prio ~= nil then pcall(function() root.RootPriority = prio end) end
+    end
+    local function weldClear()
+        unweld()
+        local r = W.rep
+        W.rep = nil
+        if r and r.Parent and sethiddenproperty then
+            pcall(sethiddenproperty, r, "PhysicsRepRootPart", nil)
+            local IH = instHandle
+            if IH and IH.new then pcall(function() sethiddenproperty(r, "PhysicsRepRootRef", IH.new(r)) end) end
+        end
+    end
+    local function weldPre() -- before the loop moves your root: a live weld would drag the target, so open it
+        if W.weld then W.weld.Enabled = false end
+    end
+    local function weldPost(r, tr, mode) -- after the loop moved your root onto the target
+        if W.weld then unweld() end
+        local rep = (mode == "rep" or mode == "both") and sethiddenproperty ~= nil
+        if rep then
+            pcall(sethiddenproperty, r, "PhysicsRepRootPart", tr)
+            local IH = instHandle
+            if IH and IH.new then pcall(function() sethiddenproperty(r, "PhysicsRepRootRef", IH.new(tr)) end) end
+            W.rep = r
+        elseif W.rep then
+            weldClear()
         end
     end
 
@@ -60,9 +87,7 @@ local require = env.require
         local c = M.ctx
         M.ctx = nil
         for _, conn in c.conns do pcall(function() conn:Disconnect() end) end
-        if c.root and c.root.Parent then
-            setPhysicsRep(c.root, nil)
-        end
+        weldClear()
         if API.blend_hold then pcall(API.blend_hold) end
         for motor, c0 in c.origC0 do
             if motor.Parent then pcall(function() motor.C0 = c0 end) end
@@ -149,9 +174,11 @@ local require = env.require
             end
             local ref, thrp = anchor(char, rig)
             if not ref then return nil end
+            weldPre()
             root.CFrame = ref * offset
             root.AssemblyLinearVelocity = thrp and thrp.AssemblyLinearVelocity or Vector3.zero
             root.AssemblyAngularVelocity = Vector3.zero
+            weldPost(root, char:FindFirstChild("HumanoidRootPart"), "rep")
             for _, j in rig.joints do
                 local ok, r = pcall(K.pose, j)
                 if ok and r then poses[j.name] = r end
@@ -175,20 +202,6 @@ local require = env.require
                 M.stop(why)
             end
         end)
-        if canSetHidden then
-            local theirRoot = char:FindFirstChild("HumanoidRootPart")
-            if theirRoot then setPhysicsRep(root, theirRoot) end
-            -- Dedicated pre-physics connection: the rep must be set before the physics step so the
-            -- server sees our root mapped to the target that same frame (the pose copy runs on
-            -- Heartbeat, after physics, so it stays its own connection).
-            c.conns[#c.conns + 1] = run.PreSimulation:Connect(function()
-                if not M.on then return end
-                local thr = plr.Character and plr.Character:FindFirstChild("HumanoidRootPart")
-                if thr and root.Parent then
-                    setPhysicsRep(root, thr)
-                end
-            end)
-        end
         if acMap then
             c.conns[#c.conns + 1] = run.PreSimulation:Connect(function()
                 if not M.on then return end
