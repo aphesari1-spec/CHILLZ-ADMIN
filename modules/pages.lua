@@ -189,46 +189,10 @@ local function playerRow(plr)
 		username = "@" .. plr.Name,
 		userId = plr.UserId,
 		keywords = "player teleport view spectate friend hide hush mute",
-		actions = {
+		quickActions = {
 			{
-				icon = "⊕",
-				label = "TP",
-				run = function() ctx.features.gotoPlayer(plr) end,
-			},
-			{
-				icon = "👁",
-				label = function()
-					return ctx.features.isViewing(plr) and "Stop" or "View"
-				end,
-				active = function() return ctx.features.isViewing(plr) end,
-				run = function()
-					if ctx.features.isViewing(plr) then
-						ctx.features.viewPlayer(nil)
-					else
-						ctx.features.viewPlayer(plr)
-					end
-				end,
-			},
-			{
-				icon = "★",
-				label = function()
-					local ok, friends = pcall(ctx.features.isFriendsWith, plr)
-					return (ok and friends) and "Unfriend" or "Friend"
-				end,
-				run = function()
-					local ok, friends = pcall(ctx.features.isFriendsWith, plr)
-					if ok and friends then
-						pcall(ctx.features.unfriendPlayer, plr)
-					else
-						pcall(ctx.features.friendPlayer, plr)
-					end
-				end,
-			},
-			{
-				icon = "⊘",
-				label = function()
-					return hiddenPlayers[plr.UserId] and "Unhide" or "Hide"
-				end,
+				icon = "eye",
+				tooltip = "Hide",
 				active = function() return hiddenPlayers[plr.UserId] end,
 				run = function()
 					if hiddenPlayers[plr.UserId] then
@@ -241,10 +205,8 @@ local function playerRow(plr)
 				end,
 			},
 			{
-				icon = "🔇",
-				label = function()
-					return hushedPlayers[plr.UserId] and "Unhush" or "Hush"
-				end,
+				icon = "sound",
+				tooltip = "Mute",
 				active = function() return hushedPlayers[plr.UserId] end,
 				run = function()
 					if hushedPlayers[plr.UserId] then
@@ -253,6 +215,45 @@ local function playerRow(plr)
 					else
 						pcall(ctx.features.hushPlayer, plr)
 						hushedPlayers[plr.UserId] = true
+					end
+				end,
+			},
+			{
+				icon = "waypoint",
+				tooltip = "TP",
+				run = function() ctx.features.gotoPlayer(plr) end,
+			},
+			{
+				icon = "star",
+				tooltip = "Emotes",
+				expandsMenu = true,
+			},
+			{
+				icon = "camera",
+				tooltip = "View",
+				active = function() return ctx.features.isViewing(plr) end,
+				run = function()
+					if ctx.features.isViewing(plr) then
+						ctx.features.viewPlayer(nil)
+					else
+						ctx.features.viewPlayer(plr)
+					end
+				end,
+			},
+		},
+		actions = {
+			{
+				icon = "★",
+				label = function()
+					local ok, friends = pcall(ctx.features.isFriendsWith, plr)
+					return (ok and friends) and "Unfriend" or "Friend"
+				end,
+				run = function()
+					local ok, friends = pcall(ctx.features.isFriendsWith, plr)
+					if ok and friends then
+						pcall(ctx.features.unfriendPlayer, plr)
+					else
+						pcall(ctx.features.friendPlayer, plr)
 					end
 				end,
 			},

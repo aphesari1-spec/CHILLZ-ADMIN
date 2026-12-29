@@ -884,14 +884,25 @@ function UI.hasExpandedCards()
 end
 
 function builders.player_card(def, sub, order, idx)
+	local ICON_SIZE = 28
+	local ICON_GAP = 6
+	local quickCount = def.quickActions and #def.quickActions or 0
 	local COLLAPSED_H = 54
 	local COLS = 3
 	local BTN_H = 44
 	local BTN_GAP = 6
 	local actionCount = def.actions and #def.actions or 0
-	local rows = math.ceil(actionCount / COLS)
+	local rows = math.ceil(math.max(actionCount, 1) / COLS)
 	local GRID_H = rows * BTN_H + math.max(0, rows - 1) * BTN_GAP
 	local EXPANDED_H = COLLAPSED_H + 8 + GRID_H + 8
+
+	local QUICK_ICONS = {
+		eye = { on = "\xF0\x9F\x91\x81", off = "\xF0\x9F\x91\x81" },
+		sound = { on = "\xF0\x9F\x94\x87", off = "\xF0\x9F\x94\x8A" },
+		waypoint = { on = "\xF0\x9F\x93\x8D", off = "\xF0\x9F\x93\x8D" },
+		star = { on = "\xE2\xAD\x90", off = "\xE2\xAD\x90" },
+		camera = { on = "\xF0\x9F\x8E\xA5", off = "\xF0\x9F\x8E\xA5" },
+	}
 
 	local cardKey = def.userId
 	local wasExpanded = expandedCards[cardKey] or false
@@ -899,56 +910,87 @@ function builders.player_card(def, sub, order, idx)
 	row.ClipsDescendants = true
 	local expanded = wasExpanded
 
-	local headerBtn = UI.new("TextButton", {
-		Size = UDim2.new(1, 0, 0, COLLAPSED_H),
-		BackgroundTransparency = 1,
-		Text = "",
-		ZIndex = 2,
-		Parent = row,
-	})
-
 	local avatar = UI.new("ImageLabel", {
 		Position = UDim2.fromOffset(10, 10),
 		Size = UDim2.fromOffset(34, 34),
 		BackgroundColor3 = C.border,
 		BorderSizePixel = 0,
 		Image = "rbxthumb://type=AvatarHeadShot&id=" .. tostring(def.userId) .. "&w=48&h=48",
-		Parent = headerBtn,
+		ZIndex = 2,
+		Parent = row,
 	})
 	UI.corner(avatar, 17)
 
-	local nameT = text(headerBtn, {
+	local nameT = text(row, {
 		Position = UDim2.fromOffset(52, 8),
-		Size = UDim2.new(1, -64, 0, 18),
+		Size = UDim2.new(1, -(60 + quickCount * (ICON_SIZE + ICON_GAP) + 8), 0, 18),
 		Text = def.name or "",
 		Font = Enum.Font.GothamBold,
-		TextSize = 14,
+		TextSize = 13,
 		TextTruncate = Enum.TextTruncate.AtEnd,
+		ZIndex = 2,
 	})
 	UI.themed(nameT, { TextColor3 = "text" })
 
-	local userT = text(headerBtn, {
+	local userT = text(row, {
 		Position = UDim2.fromOffset(52, 28),
-		Size = UDim2.new(1, -64, 0, 14),
+		Size = UDim2.new(1, -(60 + quickCount * (ICON_SIZE + ICON_GAP) + 8), 0, 14),
 		Text = def.username or "",
-		TextSize = 11,
+		TextSize = 10,
+		ZIndex = 2,
 	})
 	UI.themed(userT, { TextColor3 = "subtext" })
 
-	local chevron = text(headerBtn, {
-		AnchorPoint = Vector2.new(1, 0.5),
-		Position = UDim2.new(1, -10, 0, 27),
-		Size = UDim2.fromOffset(16, 16),
-		Text = "›",
-		Font = Enum.Font.GothamBold,
-		TextSize = 18,
-	})
-	UI.themed(chevron, { TextColor3 = "subtext" })
-	if wasExpanded then
-		chevron.Rotation = 90
+	local actionsFrame
+	local liveQuickBtns = {}
+
+	for i, qa in ipairs(def.quickActions or {}) do
+		local xOff = quickCount - i
+		local isActive = qa.active and qa.active() or false
+		local iconSet = QUICK_ICONS[qa.icon] or { on = "?", off = "?" }
+
+		local qBtn = UI.new("TextButton", {
+			AnchorPoint = Vector2.new(1, 0.5),
+			Position = UDim2.new(1, -(8 + xOff * (ICON_SIZE + ICON_GAP)), 0.5, 0),
+			Size = UDim2.fromOffset(ICON_SIZE, ICON_SIZE),
+			BackgroundColor3 = isActive and C.accent or C.border,
+			BorderSizePixel = 0,
+			AutoButtonColor = false,
+			Text = isActive and iconSet.on or iconSet.off,
+			TextSize = 14,
+			Font = Enum.Font.GothamBold,
+			TextColor3 = isActive and Color3.new(1, 1, 1) or C.subtext,
+			ZIndex = 3,
+			Parent = row,
+		})
+		UI.corner(qBtn, ICON_SIZE / 2)
+
+		local entry = { btn = qBtn, qa = qa, iconSet = iconSet }
+		liveQuickBtns[#liveQuickBtns + 1] = entry
+
+		if qa.expandsMenu then
+			onTap(qBtn, function()
+				expanded = not expanded
+				expandedCards[cardKey] = expanded or nil
+				actionsFrame.Visible = expanded
+				tween(holder, QUICK, { Size = UDim2.new(1, 0, 0, expanded and EXPANDED_H or COLLAPSED_H) })
+			end)
+		elseif qa.run then
+			onTap(qBtn, function()
+				qa.run()
+				for _, e in ipairs(liveQuickBtns) do
+					local newActive = e.qa.active and e.qa.active() or false
+					tween(e.btn, QUICK, {
+						BackgroundColor3 = newActive and C.accent or C.border,
+					})
+					e.btn.Text = newActive and e.iconSet.on or e.iconSet.off
+					e.btn.TextColor3 = newActive and Color3.new(1, 1, 1) or C.subtext
+				end
+			end)
+		end
 	end
 
-	local actionsFrame = UI.new("Frame", {
+	actionsFrame = UI.new("Frame", {
 		Position = UDim2.new(0, 10, 0, COLLAPSED_H + 4),
 		Size = UDim2.new(1, -20, 0, GRID_H),
 		BackgroundTransparency = 1,
@@ -1008,8 +1050,8 @@ function builders.player_card(def, sub, order, idx)
 			Parent = btn,
 		})
 
-		local entry = { btn = btn, act = act, iconLbl = iconLbl, txtLbl = txtLbl }
-		liveCardActions[#liveCardActions + 1] = entry
+		local cardEntry = { btn = btn, act = act, iconLbl = iconLbl, txtLbl = txtLbl }
+		liveCardActions[#liveCardActions + 1] = cardEntry
 
 		if isActive then
 			btn.BackgroundColor3 = C.accent
@@ -1029,14 +1071,6 @@ function builders.player_card(def, sub, order, idx)
 			end
 		end)
 	end
-
-	onTap(headerBtn, function()
-		expanded = not expanded
-		expandedCards[cardKey] = expanded or nil
-		actionsFrame.Visible = expanded
-		tween(holder, QUICK, { Size = UDim2.new(1, 0, 0, expanded and EXPANDED_H or COLLAPSED_H) })
-		tween(chevron, QUICK, { Rotation = expanded and 90 or 0 })
-	end)
 end
 
 function builders.actions(def, sub, order, idx)
