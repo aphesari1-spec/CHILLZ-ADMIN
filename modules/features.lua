@@ -1776,9 +1776,33 @@ local function runPairAction(plr, actionId)
 	elseif actionId == "quick_hug" then
 		pairSnap(plr, function(cf) return cf * CFrame.new(0, 0, -1.8) * CFrame.Angles(0, math.pi, 0) end)
 	elseif actionId == "buddy_left" then
-		pairLoop(plr, function(cf) return cf * CFrame.new(-2.5, 0, 0) end)
+		local R = ctx.reanim
+		if R and R.mimic_start then
+			if R.mimic_active and R.mimic_active() and R.mimic_target and R.mimic_target() == plr then
+				R.mimic_stop("Stopped")
+				ctx.notify("Pair", "Stopped", 1)
+			else
+				local ok, err = R.mimic_start(plr, CFrame.new(-3, 0, 0))
+				if not ok then ctx.notify("Pair", err or "Failed", 2) end
+			end
+		else
+			pairLoop(plr, function(cf) return cf * CFrame.new(-3, 0, 0) end)
+		end
+		return
 	elseif actionId == "buddy_right" then
-		pairLoop(plr, function(cf) return cf * CFrame.new(2.5, 0, 0) end)
+		local R = ctx.reanim
+		if R and R.mimic_start then
+			if R.mimic_active and R.mimic_active() and R.mimic_target and R.mimic_target() == plr then
+				R.mimic_stop("Stopped")
+				ctx.notify("Pair", "Stopped", 1)
+			else
+				local ok, err = R.mimic_start(plr, CFrame.new(3, 0, 0))
+				if not ok then ctx.notify("Pair", err or "Failed", 2) end
+			end
+		else
+			pairLoop(plr, function(cf) return cf * CFrame.new(3, 0, 0) end)
+		end
+		return
 
 	elseif actionId == "piggyback" then
 		pairLoop(plr, function(cf) return cf * CFrame.new(0, 1.8, 1) end)

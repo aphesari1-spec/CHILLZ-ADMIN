@@ -58,7 +58,7 @@ local require = env.require
         if M.onStop then pcall(M.onStop, reason) end
     end
 
-    function M.start(plr)
+    function M.start(plr, forceOffset)
         M.stop()
         local lp = players.LocalPlayer
         if not (API.is_reanimated and API.is_reanimated()) then return false, "Reanimate first" end
@@ -98,8 +98,13 @@ local require = env.require
             saved = {platform = hum and hum.PlatformStand, rotate = hum and hum.AutoRotate},
         }
         if hum then hum.PlatformStand, hum.AutoRotate = true, false end
-        local offset = base:ToObjectSpace(flat(root.CFrame))
-        if offset.Position.Magnitude > 12 then offset = CFrame.new(3, 0, 0) end
+        local offset
+        if forceOffset then
+            offset = forceOffset
+        else
+            offset = base:ToObjectSpace(flat(root.CFrame))
+            if offset.Position.Magnitude > 12 then offset = CFrame.new(3, 0, 0) end
+        end
         local poses = {}
         local function step()
             if not (API.is_reanimated and API.is_reanimated()) then return "Reanimation stopped" end
@@ -158,7 +163,7 @@ local require = env.require
         return true
     end
 
-    API.mimic_start = function(plr) return M.start(plr) end
+    API.mimic_start = function(plr, forceOffset) return M.start(plr, forceOffset) end
     API.mimic_stop = function(reason) M.stop(reason) end
     API.mimic_active = function() return M.on end
     API.mimic_target = function() return M.on and M.plr or nil end
