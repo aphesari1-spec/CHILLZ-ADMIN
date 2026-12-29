@@ -332,7 +332,7 @@ titleDivider.BackgroundColor3 = C.border
 titleDivider.BorderSizePixel = 0
 titleDivider.Parent = title
 
-local FOOTER_H = 90
+local FOOTER_H = 52
 
 local body = Instance.new("ScrollingFrame")
 body.Position = UDim2.fromOffset(RAIL_W, TITLE_H)
@@ -1541,63 +1541,47 @@ renderFooter = function()
 
 	local nowEmote = playingEmote and findEmote(playingEmote) or nil
 	local isOff = not ctx.reanim or not (ctx.reanim.is_reanimated and ctx.reanim.is_reanimated())
-	local statusText = nowEmote and (emotePaused and "Paused" or "Playing") or (isOff and "Reanimate is off" or "Nothing playing")
-
-	local avatarFrame = Instance.new("Frame")
-	avatarFrame.Position = UDim2.fromOffset(10, 10)
-	avatarFrame.Size = UDim2.fromOffset(42, 42)
-	avatarFrame.BackgroundColor3 = Color3.fromRGB(50, 55, 65)
-	avatarFrame.BorderSizePixel = 0
-	avatarFrame.Parent = footer
-	corner(avatarFrame, 21)
-	local avatarIcon = label(avatarFrame, {
-		Position = UDim2.new(0.5, 0, 0.5, 0),
-		AnchorPoint = Vector2.new(0.5, 0.5),
-		Size = UDim2.fromOffset(24, 24),
-		Text = "\xF0\x9F\x91\xA4",
-		TextSize = 18,
-		TextColor3 = Color3.fromRGB(140, 145, 155),
-		TextXAlignment = Enum.TextXAlignment.Center,
-	})
+	local statusStr = nowEmote and (emotePaused and "Paused" or "Playing") or (isOff and "Off" or "Idle")
 
 	local titleLbl = label(footer, {
-		Position = UDim2.fromOffset(60, 12),
-		Size = UDim2.new(1, -180, 0, 18),
+		Position = UDim2.fromOffset(10, 6),
+		Size = UDim2.new(1, -120, 0, 16),
 		Font = Enum.Font.GothamBold,
 		Text = nowEmote and nowEmote.title or "Nothing playing",
 		TextColor3 = WHITE,
-		TextSize = 13,
+		TextSize = 11,
 		TextTruncate = Enum.TextTruncate.AtEnd,
 	})
 	label(footer, {
-		Position = UDim2.fromOffset(60, 31),
-		Size = UDim2.new(1, -180, 0, 14),
-		Text = statusText,
-		TextSize = 11,
+		Position = UDim2.fromOffset(10, 21),
+		Size = UDim2.new(0, 40, 0, 12),
+		Text = statusStr,
+		TextSize = 9,
 	})
 
-	local btnSize = 30
-	local btnY = 14
-	local function footerBtn(symbol, xFromRight, bgColor)
+	local btnSz = 22
+	local btnY = 6
+	local gap = 4
+	local function footerBtn(symbol, idx)
 		local b = Instance.new("TextButton")
 		b.AnchorPoint = Vector2.new(1, 0)
-		b.Position = UDim2.new(1, -xFromRight, 0, btnY)
-		b.Size = UDim2.fromOffset(btnSize, btnSize)
-		b.BackgroundColor3 = bgColor or Color3.fromRGB(0, 0, 0)
-		b.BackgroundTransparency = bgColor and 0 or 1
+		b.Position = UDim2.new(1, -(8 + (btnSz + gap) * idx), 0, btnY)
+		b.Size = UDim2.fromOffset(btnSz, btnSz)
+		b.BackgroundColor3 = Color3.fromRGB(55, 60, 70)
+		b.BackgroundTransparency = 0
 		b.AutoButtonColor = true
 		b.Font = Enum.Font.GothamBold
 		b.Text = symbol
 		b.TextColor3 = WHITE
-		b.TextSize = 16
+		b.TextSize = 11
 		b.Parent = footer
-		corner(b, 6)
+		corner(b, 4)
 		return b
 	end
 
-	local skipBtn = footerBtn("\xE2\x8F\xAE", 10)
-	local stopBtn = footerBtn("\xE2\x96\xA0", 10 + btnSize + 6)
-	local playBtn = footerBtn(emotePaused and "\xE2\x96\xB6" or "\xE2\x8F\xB8", 10 + (btnSize + 6) * 2)
+	local skipBtn = footerBtn("\xE2\x8F\xAE", 0)
+	local stopBtn = footerBtn("\xE2\x96\xA0", 1)
+	local playBtn = footerBtn(emotePaused and "\xE2\x96\xB6" or "\xE2\x8F\xB8", 2)
 
 	ctx.bind(playBtn.Activated, function()
 		if not nowEmote then return end
@@ -1615,47 +1599,38 @@ renderFooter = function()
 		renderFooter()
 	end)
 
-	local speedIcon = label(footer, {
-		Position = UDim2.fromOffset(10, 60),
-		Size = UDim2.fromOffset(18, 18),
-		Text = "\xE2\x9A\x99",
-		TextSize = 14,
-		TextColor3 = SUB,
-		TextXAlignment = Enum.TextXAlignment.Center,
-	})
-
 	local speedTrack = Instance.new("Frame")
-	speedTrack.Position = UDim2.fromOffset(34, 66)
-	speedTrack.Size = UDim2.new(1, -88, 0, 6)
+	speedTrack.Position = UDim2.fromOffset(10, 36)
+	speedTrack.Size = UDim2.new(1, -60, 0, 4)
 	speedTrack.BackgroundColor3 = Color3.fromRGB(50, 50, 60)
 	speedTrack.BorderSizePixel = 0
 	speedTrack.Parent = footer
-	corner(speedTrack, 3)
+	corner(speedTrack, 2)
 
 	local speedFill = Instance.new("Frame")
 	speedFill.Size = UDim2.new(0, 0, 1, 0)
 	speedFill.BackgroundColor3 = C.accent
 	speedFill.BorderSizePixel = 0
 	speedFill.Parent = speedTrack
-	corner(speedFill, 3)
+	corner(speedFill, 2)
 
 	local speedThumb = Instance.new("Frame")
 	speedThumb.AnchorPoint = Vector2.new(0.5, 0.5)
-	speedThumb.Size = UDim2.fromOffset(14, 14)
+	speedThumb.Size = UDim2.fromOffset(10, 10)
 	speedThumb.Position = UDim2.new(0, 0, 0.5, 0)
 	speedThumb.BackgroundColor3 = WHITE
 	speedThumb.BorderSizePixel = 0
 	speedThumb.ZIndex = 2
 	speedThumb.Parent = speedTrack
-	corner(speedThumb, 7)
+	corner(speedThumb, 5)
 
 	local speedLbl = label(footer, {
-		Position = UDim2.new(1, -48, 0, 60),
-		Size = UDim2.fromOffset(38, 18),
+		Position = UDim2.new(1, -48, 0, 32),
+		Size = UDim2.fromOffset(38, 12),
 		Text = string.format("%.2gx", emoteSpeed),
-		TextSize = 12,
+		TextSize = 10,
 		Font = Enum.Font.GothamBold,
-		TextColor3 = WHITE,
+		TextColor3 = SUB,
 		TextXAlignment = Enum.TextXAlignment.Right,
 	})
 
@@ -1682,8 +1657,8 @@ renderFooter = function()
 	speedHit.BackgroundTransparency = 1
 	speedHit.Text = ""
 	speedHit.AutoButtonColor = false
-	speedHit.Size = UDim2.new(1, 0, 0, 28)
-	speedHit.Position = UDim2.new(0, 0, 0.5, -14)
+	speedHit.Size = UDim2.new(1, 0, 0, 24)
+	speedHit.Position = UDim2.new(0, 0, 0.5, -12)
 	speedHit.ZIndex = 3
 	speedHit.Parent = speedTrack
 	speedHit.InputBegan:Connect(function(input)
@@ -1694,20 +1669,6 @@ renderFooter = function()
 	end)
 
 	if emoteUpdateConn then emoteUpdateConn:Disconnect(); emoteUpdateConn = nil end
-	if nowEmote then
-		emoteUpdateConn = RunService.Heartbeat:Connect(function()
-			local R = ctx.reanim
-			if not R or not footer.Parent then
-				if emoteUpdateConn then emoteUpdateConn:Disconnect(); emoteUpdateConn = nil end
-				return
-			end
-			local ok, elapsed, total = pcall(R.get_animation_time)
-			if ok and elapsed and total and total > 0 then
-				-- no time label in this layout, just update title live if needed
-			end
-		end)
-	end
-
 	footer.Visible = true
 end
 
