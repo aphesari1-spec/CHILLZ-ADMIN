@@ -881,6 +881,11 @@ local function beginPlayback(keyframes, speed, label)
     if not body then return "No body for animation" end
     if not keyframes or #keyframes == 0 then return "Empty keyframes" end
     local anim = S.animation
+    warn("[CHILLZ-ANIM] beginPlayback label=" .. tostring(label) .. " body=" .. tostring(body) .. " body.Parent=" .. tostring(body.Parent))
+    warn("[CHILLZ-ANIM] joints count=" .. tostring(select(2, next(anim.joints)) and "has" or "empty") .. " puppet.active=" .. tostring(S.puppet.active))
+    local motorCount = 0
+    for _ in anim.joints do motorCount = motorCount + 1 end
+    warn("[CHILLZ-ANIM] Motor6D count in joints table: " .. tostring(motorCount))
     local blendFrom, blendCarried, blendSrc
     if API.blend_capture then blendFrom, blendCarried, blendSrc = API.blend_capture() end
     API.stop_animation(blendFrom ~= nil and next(blendFrom) ~= nil)
@@ -897,9 +902,11 @@ local function beginPlayback(keyframes, speed, label)
     anim.state.is_playing     = true
     anim.state.current_url    = label
     anim.state.total_duration = keyframes[#keyframes].Time
+    warn("[CHILLZ-ANIM] total_duration=" .. tostring(anim.state.total_duration) .. " kf_count=" .. tostring(#keyframes))
     if anim.state.total_duration <= 0 then API.stop_animation(); return end
     anim.state.elapsed_time   = 0
     local hasMotors = next(anim.joints) ~= nil
+    warn("[CHILLZ-ANIM] hasMotors=" .. tostring(hasMotors) .. " ac_joint_map=" .. tostring(anim.ac_joint_map ~= nil))
     if not hasMotors then
         anim.ac_joint_map = buildJointMap(body)
         if not (anim.ac_joint_map and next(anim.ac_joint_map)) then
@@ -917,15 +924,34 @@ local function beginPlayback(keyframes, speed, label)
         }
     end
     if S.callbacks.on_play then pcall(S.callbacks.on_play, anim.state.current_url) end
+    warn("[CHILLZ-ANIM] ac_joint_map after rebuild=" .. tostring(anim.ac_joint_map ~= nil) .. " using " .. (anim.ac_joint_map and "AC (PreSimulation)" or "Motor6D (Heartbeat)"))
     local animBody  = body
     local tickEvent = anim.ac_joint_map and Run.PreSimulation or Run.Heartbeat
     local animator  = anim.ac_joint_map and (function()
         local h = animBody:FindFirstChildOfClass("Humanoid") or animBody:FindFirstChildOfClass("AnimationController")
         return h and h:FindFirstChildOfClass("Animator")
     end)() or nil
+    local _dbgOnce = true
     S.connections.animation_hb = tickEvent:Connect(function(dt)
         if not anim.state.is_playing then return end
         if not animBody or not animBody.Parent then API.stop_animation(); return end
+        if _dbgOnce then
+            _dbgOnce = false
+            local applied = 0
+            if anim.ac_joint_map then
+                for pn, jd in anim.ac_joint_map do if jd.constraint and jd.constraint.Parent then applied = applied + 1 end end
+                warn("[CHILLZ-ANIM-TICK] AC mode, live constraints: " .. applied)
+            else
+                for pn, motor in anim.joints do if motor and motor.Parent then applied = applied + 1 end end
+                warn("[CHILLZ-ANIM-TICK] Motor6D mode, live motors: " .. applied)
+            end
+            local kfs = anim.state.keyframes
+            if kfs and kfs[1] then
+                local dataKeys = 0
+                if kfs[1].Data then for _ in kfs[1].Data do dataKeys = dataKeys + 1 end end
+                warn("[CHILLZ-ANIM-TICK] First frame has " .. dataKeys .. " pose entries, kf[1].Time=" .. tostring(kfs[1].Time))
+            end
+        end
         if not anim.state.paused and not anim.state.hold then
             local dir = anim.state.dir or 1
             anim.state.elapsed_time = (anim.state.elapsed_time + dt * anim.state.speed * dir) % anim.state.total_duration
