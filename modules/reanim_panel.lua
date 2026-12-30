@@ -1346,7 +1346,7 @@ local function renderAttach(items)
 			selectedAttachLimbs[lid] = not selectedAttachLimbs[lid]
 			if R and R.trick_attach and attachedPlayer and attachedPlayer.Parent then
 				if selectedAttachLimbs[lid] then
-					R.trick_attach(lid, attachedPlayer, selectedTargetPart)
+					R.trick_attach(lid, attachedPlayer)
 				else
 					R.trick_attach(lid, nil)
 				end
@@ -1391,7 +1391,7 @@ local function renderAttach(items)
 				if R and R.trick_attach and attachedPlayer and attachedPlayer.Parent then
 					for lid, sel in pairs(selectedAttachLimbs) do
 						if sel then
-							R.trick_attach(lid, attachedPlayer, selectedTargetPart)
+							R.trick_attach(lid, attachedPlayer)
 						end
 					end
 				end
@@ -1485,7 +1485,7 @@ local function renderAttach(items)
 		local errs = {}
 		for lid, sel in pairs(selectedAttachLimbs) do
 			if sel then
-				local ok, err = R.trick_attach(lid, foundPlayer, selectedTargetPart)
+				local ok, err = R.trick_attach(lid, foundPlayer)
 				if not ok and err then table.insert(errs, lid .. ": " .. err) end
 			end
 		end
