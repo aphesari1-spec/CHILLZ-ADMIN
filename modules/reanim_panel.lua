@@ -1459,33 +1459,43 @@ local function startStateAnims()
 	local Run = ctx.services.RunService
 	local lp = ctx.LP
 	local lastState = ""
-	stateAnimConn = Run.PreSimulation:Connect(function()
+	local pendingState = ""
+	local pendingTime = 0
+	local CONFIRM_TIME = 0.15
+	stateAnimConn = Run.Heartbeat:Connect(function()
 		if not stateAnimsEnabled then stopStateAnims() return end
 		local char = lp and lp.Character
 		if not char then return end
 		local hum = char:FindFirstChildOfClass("Humanoid")
 		if not hum then return end
 		local now = tick()
-		if now - lastStateSwitch < 0.2 then return end
+		local mag = hum.MoveDirection.Magnitude
 		local newState
 		if hum.FloorMaterial == Enum.Material.Air then
 			newState = "jump"
-		elseif hum.MoveDirection.Magnitude >= 0.1 then
-			newState = "walk"
+		elseif lastState == "walk" then
+			newState = mag >= 0.05 and "walk" or "idle"
 		else
-			newState = "idle"
+			newState = mag >= 0.1 and "walk" or "idle"
 		end
-		if newState == lastState then return end
+		if newState == lastState then pendingState = "" return end
+		if newState ~= pendingState then
+			pendingState = newState
+			pendingTime = now
+			return
+		end
+		if now - pendingTime < CONFIRM_TIME then return end
 		local slot = stateAnims[newState]
 		if not slot then
-			if newState == "jump" then return end
+			if newState == "jump" then pendingState = "" return end
 			slot = stateAnims["idle"]
-			if not slot then return end
+			if not slot then pendingState = "" return end
 			newState = "idle"
-			if newState == lastState then return end
+			if newState == lastState then pendingState = "" return end
 		end
 		lastState = newState
 		lastStateSwitch = now
+		pendingState = ""
 		local url = getEmoteUrl(slot)
 		if url then
 			task.spawn(function() R.play_animation(url, emoteSpeed) end)
