@@ -1116,7 +1116,7 @@ local function renderLive()
 		btn.TextColor3 = WHITE
 		btn.TextSize = 12
 		btn.Parent = limbGrid
-		UI.corner(btn, 6)
+		corner(btn, 6)
 		btn.MouseButton1Click:Connect(function()
 			local lid = limb.id
 			if selectedReachLimbs[lid] then
@@ -1184,7 +1184,7 @@ local function renderPoles()
 		btn.TextColor3 = WHITE
 		btn.TextSize = 12
 		btn.Parent = limbGrid
-		UI.corner(btn, 6)
+		corner(btn, 6)
 		btn.MouseButton1Click:Connect(function()
 			selectedPoleLimbs[limb.id] = not selectedPoleLimbs[limb.id] or nil
 			rebuild()
