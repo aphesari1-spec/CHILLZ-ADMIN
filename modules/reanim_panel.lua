@@ -59,6 +59,7 @@ local EMOTE_BINDS_PATH = "CHILLZ/emote_binds.json"
 local EMOTE_FAVS_PATH = "CHILLZ/emote_favs.json"
 
 local emoteBinds = {}
+local favoriteEmotes = {}
 local capturingBindFor = nil
 
 local function ensureEmoteFolder()
@@ -1405,7 +1406,6 @@ end
 local emoteQuery = ""
 local emoteFilter = "all"
 local emoteCategoryFilter = "all"
-local favoriteEmotes = {}
 loadEmoteFavs()
 loadEmoteBinds()
 
