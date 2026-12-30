@@ -1415,6 +1415,8 @@ local onlineLoading = false
 local onlineCategoryFilter = "all"
 local onlineScrollOffset = 0
 local ONLINE_PAGE_SIZE = 60
+local emoteScrollOffset = 0
+local EMOTE_PAGE_SIZE = 60
 
 local function loadOnlineIndex()
 	if onlineLoaded or onlineLoading then return end
@@ -1853,6 +1855,7 @@ local function renderEmotes()
 	corner(box, 8)
 	box.FocusLost:Connect(function()
 		emoteQuery = box.Text
+		emoteScrollOffset = 0
 		rebuild()
 	end)
 
@@ -1881,6 +1884,7 @@ local function renderEmotes()
 		ctx.bind(b.Activated, function()
 			emoteFilter = id
 			onlineScrollOffset = 0
+			emoteScrollOffset = 0
 			if id == "online" then loadOnlineIndex() end
 			rebuild()
 		end)
@@ -2277,32 +2281,12 @@ local function renderEmotes()
 		label(body, { Size = UDim2.new(1, 0, 0, 0), AutomaticSize = Enum.AutomaticSize.Y, Text = "No emotes added yet." })
 		return
 	end
-	local shown = 0
+	local filtered = {}
 	for _, emote in ipairs(EMOTES) do
-		if emoteMatches(emote) then
-			shown += 1
-			local row = renderEmoteRow(emote)
-
-			if emote.userAdded and row then
-				local del = Instance.new("TextButton")
-				del.BackgroundTransparency = 1
-				del.Size = UDim2.fromOffset(24, 24)
-				del.Position = UDim2.new(1, -38, 0.5, -12)
-				del.Font = Enum.Font.GothamBold
-				del.Text = "X"
-				del.TextColor3 = Color3.fromRGB(255, 80, 80)
-				del.TextSize = 14
-				del.ZIndex = 3
-				del.Parent = row
-				ctx.bind(del.Activated, function()
-					if playingEmote == emote.id then stopEmote() end
-					removeUserEmote(emote.id)
-					rebuild()
-				end)
-			end
-		end
+		if emoteMatches(emote) then filtered[#filtered + 1] = emote end
 	end
-	if shown == 0 then
+	local total = #filtered
+	if total == 0 then
 		local msg = "No emotes match that."
 		if emoteFilter == "favorites" then
 			msg = "No favorites yet. Tap the star on an emote."
@@ -2310,6 +2294,84 @@ local function renderEmotes()
 			msg = "No custom emotes yet."
 		end
 		label(body, { Size = UDim2.new(1, 0, 0, 0), AutomaticSize = Enum.AutomaticSize.Y, Text = msg })
+		return
+	end
+	if emoteScrollOffset >= total then emoteScrollOffset = 0 end
+	local startIdx = emoteScrollOffset + 1
+	local endIdx = math.min(emoteScrollOffset + EMOTE_PAGE_SIZE, total)
+
+	if total > EMOTE_PAGE_SIZE then
+		label(body, {
+			Size = UDim2.new(1, 0, 0, 16),
+			Text = startIdx .. "-" .. endIdx .. " of " .. total,
+			TextSize = 11,
+			TextColor3 = SUB,
+		})
+	end
+
+	for i = startIdx, endIdx do
+		local emote = filtered[i]
+		local row = renderEmoteRow(emote)
+
+		if emote.userAdded and row then
+			local del = Instance.new("TextButton")
+			del.BackgroundTransparency = 1
+			del.Size = UDim2.fromOffset(24, 24)
+			del.Position = UDim2.new(1, -38, 0.5, -12)
+			del.Font = Enum.Font.GothamBold
+			del.Text = "X"
+			del.TextColor3 = Color3.fromRGB(255, 80, 80)
+			del.TextSize = 14
+			del.ZIndex = 3
+			del.Parent = row
+			ctx.bind(del.Activated, function()
+				if playingEmote == emote.id then stopEmote() end
+				removeUserEmote(emote.id)
+				rebuild()
+			end)
+		end
+	end
+
+	if total > EMOTE_PAGE_SIZE then
+		local navRow = card(40)
+		local hasPrev = emoteScrollOffset > 0
+		local hasNext = endIdx < total
+
+		if hasPrev then
+			local prevBtn = Instance.new("TextButton")
+			prevBtn.Position = UDim2.new(0, 14, 0, 6)
+			prevBtn.Size = UDim2.new(0.5, -20, 0, 28)
+			prevBtn.BackgroundColor3 = CARD
+			prevBtn.Font = Enum.Font.GothamBold
+			prevBtn.Text = "< Prev"
+			prevBtn.TextColor3 = WHITE
+			prevBtn.TextSize = 12
+			prevBtn.AutoButtonColor = true
+			prevBtn.Parent = navRow
+			corner(prevBtn, 8)
+			ctx.bind(prevBtn.Activated, function()
+				emoteScrollOffset = math.max(0, emoteScrollOffset - EMOTE_PAGE_SIZE)
+				rebuild()
+			end)
+		end
+
+		if hasNext then
+			local nextBtn = Instance.new("TextButton")
+			nextBtn.Position = UDim2.new(0.5, 6, 0, 6)
+			nextBtn.Size = UDim2.new(0.5, -20, 0, 28)
+			nextBtn.BackgroundColor3 = CARD
+			nextBtn.Font = Enum.Font.GothamBold
+			nextBtn.Text = "Next >"
+			nextBtn.TextColor3 = WHITE
+			nextBtn.TextSize = 12
+			nextBtn.AutoButtonColor = true
+			nextBtn.Parent = navRow
+			corner(nextBtn, 8)
+			ctx.bind(nextBtn.Activated, function()
+				emoteScrollOffset = emoteScrollOffset + EMOTE_PAGE_SIZE
+				rebuild()
+			end)
+		end
 	end
 end
 
