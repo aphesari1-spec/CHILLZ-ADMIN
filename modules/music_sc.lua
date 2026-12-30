@@ -399,45 +399,81 @@ function SC.resolveStream(track, onProgress)
 
 	local progressiveUrl, hlsMp3Url, hlsAny = nil, nil, nil
 	local onlyProtected = false
+	local debugLog = {}
+	local function dbg(msg)
+		debugLog[#debugLog + 1] = msg
+		warn("[ChillzMusic] " .. msg)
+	end
+
 	if type(trans) == "table" then
 		onlyProtected = #trans > 0
-		for _, t in ipairs(trans) do
-			if type(t) == "table" and type(t.url) == "string" and t.url ~= "" then
+		dbg("Transcodings found: " .. #trans)
+		for i, t in ipairs(trans) do
+			if type(t) == "table" then
 				local fmt = t.format or {}
 				local proto = tostring(fmt.protocol or "")
 				local mime = tostring(fmt.mime_type or ""):lower()
+				dbg("  [" .. i .. "] proto=" .. proto .. " mime=" .. mime)
 				local isMp3 = mime:find("audio/mpeg", 1, true) ~= nil
 					and not mime:find("mpegurl", 1, true)
 				if proto == "progressive" or proto == "hls" then
 					onlyProtected = false
 				end
-				if proto == "progressive" and isMp3 then
-					progressiveUrl = progressiveUrl or t.url
-				elseif proto == "hls" and isMp3 then
-					hlsMp3Url = hlsMp3Url or t.url
-				elseif proto == "hls" then
-					hlsAny = hlsAny or t.url
+				if type(t.url) == "string" and t.url ~= "" then
+					if proto == "progressive" and isMp3 then
+						progressiveUrl = progressiveUrl or t.url
+					elseif proto == "hls" and isMp3 then
+						hlsMp3Url = hlsMp3Url or t.url
+					elseif proto == "hls" then
+						hlsAny = hlsAny or t.url
+					end
 				end
 			end
 		end
+	else
+		dbg("No transcodings table (type=" .. type(trans) .. ")")
 	end
+
+	dbg("progressive=" .. tostring(progressiveUrl ~= nil) .. " hlsMp3=" .. tostring(hlsMp3Url ~= nil) .. " hlsAny=" .. tostring(hlsAny ~= nil))
 
 	for _, pick in ipairs({{progressiveUrl, "mp3"}, {hlsMp3Url, "hls-mp3"}, {hlsAny, "hls-other"}}) do
 		if pick[1] then
+			dbg("Trying " .. pick[2] .. "...")
 			local direct = resolveTranscodingUrl({url = pick[1]}, cid)
 			if type(direct) == "string" and #direct > 0 then
+				dbg("  Stream URL resolved (" .. #direct .. " chars)")
 				local data = httpGet(direct)
 				if type(data) == "string" then
-					if data:find("#EXTM3U", 1, true) then
+					dbg("  Raw data: " .. #data .. " bytes, first4=0x" .. string.format("%02X%02X%02X%02X", data:byte(1, 4)))
+					local isHls = data:find("#EXTM3U", 1, true)
+					if isHls then
+						dbg("  HLS manifest detected, concatenating segments...")
 						data = concatHls(direct, data, 0, onProgress)
-					end
-					if type(data) == "string" and #data > 512 then
-						local cleaned = cleanAudioData(data)
-						if cleaned then
-							return cleaned, nil, pick[2]
+						if type(data) == "string" then
+							dbg("  Concat result: " .. #data .. " bytes, first4=0x" .. string.format("%02X%02X%02X%02X", data:byte(1, 4)))
+						else
+							dbg("  Concat returned nil")
 						end
 					end
+					if type(data) == "string" and #data > 512 then
+						local rawExt = extFromBody(data)
+						dbg("  extFromBody=" .. tostring(rawExt))
+						local cleaned = cleanAudioData(data)
+						if cleaned then
+							local cleanExt = extFromBody(cleaned)
+							dbg("  cleanAudioData succeeded, ext=" .. tostring(cleanExt) .. " size=" .. #cleaned)
+							return cleaned, nil, pick[2]
+						else
+							dbg("  cleanAudioData returned nil (not playable)")
+						end
+					elseif type(data) == "string" then
+						dbg("  Data too small: " .. #data .. " bytes")
+					end
+				else
+					dbg("  httpGet returned nil")
 				end
+			else
+				dbg("  resolveTranscodingUrl failed")
 			end
 		end
 	end
@@ -467,11 +503,17 @@ function SC.download(track, onProgress)
 	end
 
 	local data, err, kind = SC.resolveStream(track, onProgress)
-	if not data then return nil, err end
+	if not data then
+		warn("[ChillzMusic] resolveStream failed: " .. tostring(err))
+		return nil, err
+	end
+	warn("[ChillzMusic] resolveStream ok: kind=" .. tostring(kind) .. " size=" .. #data .. " first4=0x" .. string.format("%02X%02X%02X%02X", data:byte(1, 4)))
 	if #data < 1024 then return nil, "Audio too small (" .. #data .. " bytes)" end
 
 	local ext = extFromBody(data)
+	warn("[ChillzMusic] extFromBody=" .. tostring(ext))
 	if not ext then
+		warn("[ChillzMusic] REJECTED: data not recognized as audio. First 32 bytes: " .. data:sub(1, 32):gsub(".", function(c) return string.format("%02X ", c:byte()) end))
 		return nil, "Downloaded data is not playable audio"
 	end
 

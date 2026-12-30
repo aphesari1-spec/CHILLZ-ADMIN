@@ -66,26 +66,48 @@ local function playCurrent()
 		end
 		track.asset = asset
 		saveLibrary()
+		warn("[ChillzMusic] Asset URI: " .. tostring(asset))
 		sound:Stop()
 		if sound.SoundId == asset then
 			sound.SoundId = ""
 		end
 		sound.SoundId = asset
 		sound.Volume = state.volume
+		warn("[ChillzMusic] SoundId set, IsLoaded=" .. tostring(sound.IsLoaded))
 		if not sound.IsLoaded then
-			sound.Loaded:Wait()
+			warn("[ChillzMusic] Waiting for Loaded event...")
+			local loadOk = false
+			local loadConn
+			loadConn = sound.Loaded:Connect(function()
+				loadOk = true
+				if loadConn then loadConn:Disconnect() end
+			end)
+			local t0 = tick()
+			while not loadOk and (tick() - t0) < 15 do
+				task.wait(0.1)
+			end
+			if loadConn then pcall(function() loadConn:Disconnect() end) end
+			warn("[ChillzMusic] Loaded wait done: loadOk=" .. tostring(loadOk) .. " elapsed=" .. string.format("%.1f", tick() - t0) .. "s")
 		end
+		warn("[ChillzMusic] IsLoaded=" .. tostring(sound.IsLoaded) .. " TimeLength=" .. tostring(sound.TimeLength))
 		if state.tracks[state.index] ~= track then return end
 		if (sound.TimeLength or 0) <= 0 then
-			task.wait(0.3)
+			task.wait(0.5)
+			warn("[ChillzMusic] After 0.5s wait: TimeLength=" .. tostring(sound.TimeLength))
 		end
 		if (sound.TimeLength or 0) <= 0 then
+			task.wait(1)
+			warn("[ChillzMusic] After 1.5s total wait: TimeLength=" .. tostring(sound.TimeLength))
+		end
+		if (sound.TimeLength or 0) <= 0 then
+			warn("[ChillzMusic] FAILED: TimeLength still 0, audio not playable")
 			ctx.notify("Music", "Audio format not supported by Roblox", 3)
 			state.playing = false
 			return
 		end
 		sound.TimePosition = 0
 		sound:Play()
+		warn("[ChillzMusic] Playing! TimeLength=" .. string.format("%.1f", sound.TimeLength) .. "s")
 		task.spawn(function()
 			local art = SC.saveArt(track)
 			if art and state.tracks[state.index] == track then
