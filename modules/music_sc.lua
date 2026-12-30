@@ -496,8 +496,85 @@ function SC.resolveStream(track, onProgress)
 		return nil, "This track is DRM-protected"
 	end
 	if not progressiveUrl and not hlsMp3Url and (hlsAacUrl or hlsMpegurlUrl) then
-		dbg("Track only has AAC audio, no MP3 available")
-		return nil, "This track only has AAC audio (not supported)"
+		local aacUrl = hlsAacUrl or hlsMpegurlUrl
+		dbg("Track only has AAC audio, attempting AAC decode...")
+		local decoder = ctx.aacDecoder
+		if not decoder then
+			dbg("No AAC decoder available")
+			return nil, "This track only has AAC audio (decoder not loaded)"
+		end
+		local direct = resolveTranscodingUrl({url = aacUrl}, cid)
+		if type(direct) ~= "string" or #direct == 0 then
+			dbg("Failed to resolve AAC stream URL")
+			return nil, "Could not resolve AAC stream"
+		end
+		local playlist = httpGet(direct)
+		if type(playlist) ~= "string" or not playlist:find("#EXTM3U", 1, true) then
+			dbg("AAC stream is not an HLS playlist")
+			return nil, "AAC stream format not recognized"
+		end
+		if playlist:find("#EXT%-X%-KEY", 1, false) then
+			return nil, "This track is DRM-protected"
+		end
+		local initUrl = playlist:match('#EXT%-X%-MAP:[^\r\n]*URI="([^"]+)"')
+		local segUrls = {}
+		for line in playlist:gmatch("[^\r\n]+") do
+			line = line:match("^%s*(.-)%s*$") or line
+			if line ~= "" and line:sub(1, 1) ~= "#" then
+				segUrls[#segUrls + 1] = joinUrl(direct, line)
+			end
+		end
+		if not initUrl or #segUrls == 0 then
+			dbg("No init segment or no media segments in AAC playlist")
+			return nil, "AAC stream missing segments"
+		end
+		dbg("AAC HLS: init segment + " .. #segUrls .. " media segments")
+		local initData = httpGet(joinUrl(direct, initUrl))
+		if type(initData) ~= "string" or #initData < 16 then
+			return nil, "Failed to download AAC init segment"
+		end
+		local segments = {}
+		local failed = false
+		local got = 0
+		local active = 0
+		local nextIdx = 1
+		while (nextIdx <= #segUrls or active > 0) and not failed do
+			while active < 4 and nextIdx <= #segUrls do
+				local i = nextIdx
+				nextIdx = nextIdx + 1
+				active = active + 1
+				task.spawn(function()
+					local body
+					for _ = 1, 3 do
+						body = httpGet(segUrls[i])
+						if type(body) == "string" and #body > 0 then break end
+						task.wait(0.4)
+					end
+					if type(body) == "string" and #body > 0 then
+						segments[i] = body
+					else
+						failed = true
+					end
+					got = got + 1
+					active = active - 1
+					if onProgress then pcall(onProgress, got, #segUrls) end
+				end)
+			end
+			task.wait()
+		end
+		if failed then
+			return nil, "Failed to download AAC segments"
+		end
+		dbg("All AAC segments downloaded, decoding to WAV...")
+		local wavData, decErr = decoder.hlsToWav(initData, segments, function(frac)
+			if onProgress then pcall(onProgress, math.floor(frac * #segUrls), #segUrls) end
+		end)
+		if not wavData then
+			dbg("AAC decode failed: " .. tostring(decErr))
+			return nil, "AAC decode failed: " .. tostring(decErr)
+		end
+		dbg("AAC decoded to WAV: " .. #wavData .. " bytes")
+		return wavData, nil, "aac-wav"
 	end
 	return nil, streamFailReason(track)
 end
