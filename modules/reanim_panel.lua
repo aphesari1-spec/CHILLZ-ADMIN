@@ -1096,6 +1096,8 @@ end
 
 -- Attach to player: pick limbs, pick target body part, then type a player name
 local ATTACH_LIMBS = {
+	{ id = "head", label = "Head" },
+	{ id = "torso", label = "Torso" },
 	{ id = "leftArm", label = "L Arm" },
 	{ id = "rightArm", label = "R Arm" },
 	{ id = "leftLeg", label = "L Leg" },
