@@ -92,12 +92,17 @@ function SC.fetchClientId()
 			scripts[#scripts + 1] = src
 		end
 	end
+	if #scripts == 0 then
+		for src in html:gmatch('src="(https://[^"]+sndcdn%.com[^"]+%.js)"') do
+			scripts[#scripts + 1] = src
+		end
+	end
 	table.sort(scripts, function(a, b)
 		local as = (a:find("48%-", 1, true) or a:find("client", 1, true)) and 0 or 1
 		local bs = (b:find("48%-", 1, true) or b:find("client", 1, true)) and 0 or 1
 		return as < bs
 	end)
-	local maxCheck = math.min(#scripts, 12)
+	local maxCheck = math.min(#scripts, 15)
 	for i = 1, maxCheck do
 		local js = httpGet(scripts[i])
 		if type(js) == "string" then
@@ -105,6 +110,8 @@ function SC.fetchClientId()
 				or js:match("client_id%s*[:=]%s*'([%w%-_]+)'")
 				or js:match(',client_id:"([%w%-_]+)"')
 				or js:match('clientId%s*[:=]%s*"([%w%-_]+)"')
+				or js:match('"client_id"%s*:%s*"([%w%-_]+)"')
+				or js:match("client_id=([%w%-_]+)")
 			if id and #id >= 16 then
 				scClientId = id
 				scClientAt = tick()
@@ -255,45 +262,73 @@ function SC.resolveStream(track, onProgress)
 		end
 	end
 
-	local progressiveUrl, hlsMp3Url = nil, nil
+	local progMp3, progOgg, hlsMp3, hlsOgg, hlsAny = nil, nil, nil, nil, nil
 	if type(trans) == "table" then
 		for _, t in ipairs(trans) do
-			if type(t) == "table" and type(t.url) == "string" then
+			if type(t) == "table" and type(t.url) == "string" and t.url ~= "" then
 				local fmt = t.format or {}
 				local proto = tostring(fmt.protocol or "")
 				local mime = tostring(fmt.mime_type or ""):lower()
 				local isMp3 = mime:find("audio/mpeg", 1, true) ~= nil
 					and not mime:find("mpegurl", 1, true)
-				if proto == "progressive" and isMp3 then
-					progressiveUrl = progressiveUrl or t
-				elseif proto == "hls" and isMp3 then
-					hlsMp3Url = hlsMp3Url or t
+				local isOgg = mime:find("ogg", 1, true) ~= nil
+					or mime:find("opus", 1, true) ~= nil
+				if proto == "progressive" then
+					if isMp3 then progMp3 = progMp3 or t
+					elseif isOgg then progOgg = progOgg or t end
+				elseif proto == "hls" then
+					if isMp3 then hlsMp3 = hlsMp3 or t
+					elseif isOgg then hlsOgg = hlsOgg or t
+					else hlsAny = hlsAny or t end
 				end
 			end
 		end
 	end
 
-	if progressiveUrl then
-		local direct = resolveTranscodingUrl(progressiveUrl, cid)
-		if direct then
-			local data = httpGet(direct)
-			if data and extFromBody(data) then
-				return data, nil, "progressive"
+	local function tryProgressive(t)
+		local direct = resolveTranscodingUrl(t, cid)
+		if not direct then return nil end
+		local data = httpGet(direct)
+		if not data or #data < 512 then return nil end
+		if data:find("<!DOCTYPE", 1, true) or data:find('{"error"', 1, true) then return nil end
+		if extFromBody(data) then return data end
+		return nil
+	end
+
+	local function tryHls(t)
+		local direct = resolveTranscodingUrl(t, cid)
+		if not direct then return nil end
+		local data = concatHls(direct, nil, 0, onProgress)
+		if not data or #data < 512 then return nil end
+		if data:find("<!DOCTYPE", 1, true) or data:find('{"error"', 1, true) then return nil end
+		if extFromBody(data) then return data end
+		return nil
+	end
+
+	local order = { progMp3, progOgg, hlsMp3, hlsOgg, hlsAny }
+	local names = { "prog-mp3", "prog-ogg", "hls-mp3", "hls-ogg", "hls-any" }
+	for i, t in ipairs(order) do
+		if t then
+			local proto = (t.format or {}).protocol or ""
+			local data
+			if proto == "progressive" then
+				data = tryProgressive(t)
+			else
+				data = tryHls(t)
 			end
+			if data then return data, nil, names[i] end
 		end
 	end
 
-	if hlsMp3Url then
-		local direct = resolveTranscodingUrl(hlsMp3Url, cid)
-		if direct then
-			local data = concatHls(direct, nil, 0, onProgress)
-			if data and extFromBody(data) then
-				return data, nil, "hls"
+	local found = {}
+	if type(trans) == "table" then
+		for _, t in ipairs(trans) do
+			if type(t) == "table" and type(t.format) == "table" then
+				found[#found + 1] = tostring(t.format.protocol or "?") .. "/" .. tostring(t.format.mime_type or "?")
 			end
 		end
 	end
-
-	return nil, "No playable stream found"
+	return nil, "No playable stream found (available: " .. (#found > 0 and table.concat(found, ", ") or "none") .. ")"
 end
 
 function SC.download(track, onProgress)
@@ -317,7 +352,10 @@ function SC.download(track, onProgress)
 	local data, err, kind = SC.resolveStream(track, onProgress)
 	if not data then return nil, err end
 
-	local ext = extFromBody(data) or ".mp3"
+	local ext = extFromBody(data)
+	if not ext then return nil, "Downloaded data is not valid audio" end
+	if #data < 1024 then return nil, "Audio too small (" .. #data .. " bytes)" end
+
 	local path = SONG_DIR .. "/" .. name .. ext
 	local ok = pcall(writefile, path, data)
 	if not ok then return nil, "Could not save file" end
