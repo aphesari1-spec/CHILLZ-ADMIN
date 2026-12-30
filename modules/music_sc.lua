@@ -347,18 +347,20 @@ function SC.resolveStream(track, onProgress)
 		if pick[1] then
 			local direct = resolveTranscodingUrl({url = pick[1]}, cid)
 			if type(direct) == "string" and #direct > 0 then
-				if pick[2] == "mp3" then
-					local data = httpGet(direct)
-					if type(data) == "string" and #data > 512 and extFromBody(data) then
-						return data, nil, pick[2]
+				local data = httpGet(direct)
+				if type(data) == "string" then
+					if data:find("#EXTM3U", 1, true) then
+						data = concatHls(direct, data, 0, onProgress)
 					end
-				else
-					local data = httpGet(direct)
-					if type(data) == "string" then
-						if data:find("#EXTM3U", 1, true) then
-							data = concatHls(direct, data, 0, onProgress)
+					if type(data) == "string" and #data > 512 then
+						local ext = extFromBody(data)
+						if ext then
+							return data, nil, pick[2]
 						end
-						if type(data) == "string" and #data > 512 and extFromBody(data) then
+						if pick[2] == "mp3" or pick[2] == "hls-mp3" then
+							return data, nil, pick[2]
+						end
+						if #data > 4096 then
 							return data, nil, pick[2]
 						end
 					end
@@ -393,10 +395,20 @@ function SC.download(track, onProgress)
 
 	local data, err, kind = SC.resolveStream(track, onProgress)
 	if not data then return nil, err end
+	if #data < 1024 then return nil, "Audio too small (" .. #data .. " bytes)" end
 
 	local ext = extFromBody(data)
-	if not ext then return nil, "Downloaded data is not valid audio" end
-	if #data < 1024 then return nil, "Audio too small (" .. #data .. " bytes)" end
+	if not ext then
+		if kind == "mp3" or kind == "hls-mp3" then
+			ext = ".mp3"
+		elseif kind == "hls-other" then
+			ext = ".ogg"
+		elseif kind == "original" then
+			ext = ".mp3"
+		else
+			ext = ".mp3"
+		end
+	end
 
 	local path = SONG_DIR .. "/" .. name .. ext
 	local ok = pcall(writefile, path, data)
@@ -468,6 +480,71 @@ function SC.saveArt(track)
 		return asset
 	end
 	return nil
+end
+
+local MANIFEST_PATH = SONG_DIR .. "/manifest.json"
+
+function SC.saveManifest(tracks)
+	ensureDir(SONG_DIR)
+	local list = {}
+	for _, tr in ipairs(tracks) do
+		list[#list + 1] = {
+			id = tr.id,
+			title = tr.title,
+			artist = tr.artist,
+			duration = tr.duration,
+			artwork = tr.artwork or "",
+			permalink = tr.permalink or "",
+			filePath = tr.filePath or "",
+		}
+	end
+	pcall(writefile, MANIFEST_PATH, HttpService:JSONEncode(list))
+end
+
+function SC.loadManifest()
+	local ok, data = pcall(readfile, MANIFEST_PATH)
+	if not ok or type(data) ~= "string" or data == "" then return {} end
+	local list = jsonDecode(data)
+	if type(list) ~= "table" then return {} end
+	local out = {}
+	for _, entry in ipairs(list) do
+		if type(entry) == "table" and entry.title then
+			local hasFile = false
+			local name = safeFileName((entry.artist or "") .. " - " .. (entry.title or ""))
+			for _, ext in ipairs({".mp3", ".ogg", ".wav"}) do
+				local path = SONG_DIR .. "/" .. name .. ext
+				local fok, exists = pcall(isfile, path)
+				if fok and exists then
+					hasFile = true
+					entry.filePath = path
+					break
+				end
+			end
+			if hasFile then
+				out[#out + 1] = entry
+			end
+		end
+	end
+	return out
+end
+
+function SC.deleteSong(track)
+	if not track then return false end
+	local name = safeFileName((track.artist or "") .. " - " .. (track.title or ""))
+	local deleted = false
+	for _, ext in ipairs({".mp3", ".ogg", ".wav"}) do
+		local path = SONG_DIR .. "/" .. name .. ext
+		pcall(function()
+			if isfile(path) then delfile(path) deleted = true end
+		end)
+	end
+	if track.id then
+		local artPath = ART_DIR .. "/" .. tostring(track.id) .. ".jpg"
+		pcall(function()
+			if isfile(artPath) then delfile(artPath) end
+		end)
+	end
+	return deleted
 end
 
 SC.httpSend = httpSend

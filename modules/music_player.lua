@@ -65,6 +65,7 @@ local function playCurrent()
 			return
 		end
 		track.asset = asset
+		saveLibrary()
 		sound.SoundId = asset
 		sound.Volume = state.volume
 		sound:Play()
@@ -130,9 +131,14 @@ local function togglePlay()
 	end
 end
 
+local function saveLibrary()
+	pcall(function() SC.saveManifest(state.tracks) end)
+end
+
 local function addToQueue(track)
 	table.insert(state.tracks, track)
 	ctx.notify("Music", "Added: " .. track.title, 2)
+	saveLibrary()
 	if #state.tracks == 1 then playIndex(1) end
 end
 
@@ -141,6 +147,24 @@ local function removeFromQueue(idx)
 	local wasPlaying = idx == state.index and state.playing
 	table.remove(state.tracks, idx)
 	if state.index > #state.tracks then state.index = #state.tracks end
+	saveLibrary()
+	if wasPlaying and #state.tracks > 0 then playCurrent() end
+end
+
+local function deleteFromLibrary(idx)
+	if idx < 1 or idx > #state.tracks then return end
+	local track = state.tracks[idx]
+	local wasPlaying = idx == state.index and state.playing
+	if wasPlaying then stopPlaying() end
+	SC.deleteSong(track)
+	table.remove(state.tracks, idx)
+	if state.index > idx then
+		state.index = state.index - 1
+	elseif state.index > #state.tracks then
+		state.index = #state.tracks
+	end
+	saveLibrary()
+	ctx.notify("Music", "Deleted: " .. (track.title or "Unknown"), 2)
 	if wasPlaying and #state.tracks > 0 then playCurrent() end
 end
 
@@ -168,6 +192,16 @@ sound.Ended:Connect(function()
 			sound:Play()
 		else
 			playNext()
+		end
+	end
+end)
+
+-- Load saved library
+task.spawn(function()
+	local saved = SC.loadManifest()
+	if #saved > 0 then
+		for _, entry in ipairs(saved) do
+			state.tracks[#state.tracks + 1] = entry
 		end
 	end
 end)
@@ -671,6 +705,19 @@ local function getRow(idx)
 			TextColor3 = C.subtext,
 			TextTruncate = Enum.TextTruncate.AtEnd,
 		})
+		local delBtn = btn(f, {
+			AnchorPoint = Vector2.new(1, 0.5),
+			Position = UDim2.new(1, -10, 0.5, 0),
+			Size = UDim2.fromOffset(28, 28),
+			Text = "X",
+			TextSize = 12,
+			TextColor3 = Color3.fromRGB(255, 100, 100),
+			BackgroundColor3 = C.border,
+			BackgroundTransparency = 0,
+			ZIndex = 7,
+			Visible = false,
+		})
+		UI.corner(delBtn, 14)
 		local actionBtn = btn(f, {
 			AnchorPoint = Vector2.new(1, 0.5),
 			Position = UDim2.new(1, -10, 0.5, 0),
@@ -691,8 +738,8 @@ local function getRow(idx)
 		mainBtn.Parent = f
 		rowPool[idx] = {
 			frame = f, dot = dot, title = title, sub = sub,
-			actionBtn = actionBtn, mainBtn = mainBtn,
-			tapConn = nil, actConn = nil,
+			actionBtn = actionBtn, delBtn = delBtn, mainBtn = mainBtn,
+			tapConn = nil, actConn = nil, delConn = nil,
 		}
 	end
 	return rowPool[idx]
@@ -765,6 +812,7 @@ local function renderContent()
 		end
 		r.dot.Visible = false
 		r.actionBtn.Visible = false
+		r.delBtn.Visible = false
 		r.frame.LayoutOrder = 1
 		r.frame.Visible = true
 		r.frame.Parent = contentScroll
@@ -780,7 +828,21 @@ local function renderContent()
 		r.title.Position = item.playing and UDim2.new(0, 24, 0, 8) or UDim2.new(0, 12, 0, 8)
 		r.sub.Position = item.playing and UDim2.new(0, 24, 0, 28) or UDim2.new(0, 12, 0, 28)
 		r.title.TextColor3 = item.playing and C.accent or C.text
-		r.actionBtn.Visible = item.mode == "add"
+		local showDel = item.mode == "play" and tab == "library"
+		local showAdd = item.mode == "add"
+		r.actionBtn.Visible = showAdd
+		r.delBtn.Visible = showDel
+		if showDel then
+			r.delBtn.Position = UDim2.new(1, -10, 0.5, 0)
+			r.title.Size = UDim2.new(1, -52, 0, 18)
+			r.sub.Size = UDim2.new(1, -52, 0, 16)
+		elseif showAdd then
+			r.title.Size = UDim2.new(1, -56, 0, 18)
+			r.sub.Size = UDim2.new(1, -56, 0, 16)
+		else
+			r.title.Size = UDim2.new(1, -24, 0, 18)
+			r.sub.Size = UDim2.new(1, -24, 0, 16)
+		end
 		r.frame.BackgroundColor3 = item.playing and Color3.new(
 			C.panel.R * 0.8 + C.accent.R * 0.2,
 			C.panel.G * 0.8 + C.accent.G * 0.2,
@@ -792,10 +854,15 @@ local function renderContent()
 
 		if r.tapConn then r.tapConn:Disconnect() end
 		if r.actConn then r.actConn:Disconnect() end
+		if r.delConn then r.delConn:Disconnect() end
 
 		if item.mode == "play" then
 			local idx = item.idx
 			r.tapConn = r.mainBtn.Activated:Connect(function() playIndex(idx) end)
+			r.delConn = r.delBtn.Activated:Connect(function()
+				deleteFromLibrary(idx)
+				lastHash = ""
+			end)
 		else
 			local tr = item.track
 			r.tapConn = r.mainBtn.Activated:Connect(function() addToQueue(tr) end)
@@ -918,5 +985,6 @@ ctx.music = {
 	togglePlay = togglePlay,
 	addToQueue = addToQueue,
 	removeFromQueue = removeFromQueue,
+	deleteFromLibrary = deleteFromLibrary,
 	doSearch = doSearch,
 }
