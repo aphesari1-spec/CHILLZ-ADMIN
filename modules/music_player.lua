@@ -66,8 +66,33 @@ local function playCurrent()
 		end
 		track.asset = asset
 		saveLibrary()
+		sound:Stop()
+		sound.SoundId = ""
+		task.wait()
 		sound.SoundId = asset
 		sound.Volume = state.volume
+		if not sound.IsLoaded then
+			local loaded = false
+			local loadConn
+			loadConn = sound.Loaded:Connect(function()
+				loaded = true
+				if loadConn then loadConn:Disconnect() end
+			end)
+			local t0 = tick()
+			while not loaded and (tick() - t0) < 10 do
+				task.wait(0.1)
+			end
+			if loadConn then pcall(function() loadConn:Disconnect() end) end
+		end
+		if state.tracks[state.index] ~= track then return end
+		if sound.TimeLength <= 0 then
+			task.wait(0.5)
+		end
+		if sound.TimeLength <= 0 then
+			ctx.notify("Music", "File downloaded but won't play", 3)
+			state.playing = false
+			return
+		end
 		sound:Play()
 		task.spawn(function()
 			local art = SC.saveArt(track)
