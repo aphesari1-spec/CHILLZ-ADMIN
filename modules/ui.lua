@@ -1605,7 +1605,7 @@ function UI.refresh(preserveScroll)
 	titleLbl.Text = string.upper(page.title)
 	setHeaderIcon(page.icon)
 	task.defer(placeHeaderIcon)
-	subLbl.Text = page.subtitle or ""
+	subLbl.Text = type(page.subtitle) == "function" and page.subtitle() or (page.subtitle or "")
 	local n = 0
 	for _, def in ipairs(resolve(page)) do
 		order += 1
