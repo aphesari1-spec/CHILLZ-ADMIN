@@ -25,25 +25,38 @@ local CONFIG = {
 	LOGO_IMAGE = "rbxassetid://118259767646837", -- texture id
 }
 
-local TAG_GUI = "CHILLZ_Nametags"
+local TAG_GUI = "CZ_NT_" .. HttpService:GenerateGUID(false):sub(1, 8)
 local enabled = ctx.cfg.nametags ~= false
 local running = true
 local online = {} -- [userId] = true for players running the script in this server
 local tags = {} -- [player] = { frame, pill, circle, ... }
 local customTags = {} -- [userId] = { display_name, image_asset } from the server
 
+-- Kill any leftover nametag GUIs from previous executions
+local pg = LP:WaitForChild("PlayerGui")
+for _, child in pg:GetChildren() do
+	if child:IsA("ScreenGui") and child.Name:match("^CZ_NT_") then
+		child:Destroy()
+	end
+end
+
 local gui = Instance.new("ScreenGui")
 gui.Name = TAG_GUI
 gui.ResetOnSpawn = false
 gui.IgnoreGuiInset = true
-gui.DisplayOrder = 5
-gui.Parent = LP:WaitForChild("PlayerGui")
+gui.DisplayOrder = 50
+gui.Parent = pg
 
 ctx.onCleanup(function()
 	running = false
-	if gui.Parent then
-		gui:Destroy()
-	end
+	pcall(function() gui:Destroy() end)
+	pcall(function()
+		for _, child in pg:GetChildren() do
+			if child:IsA("ScreenGui") and child.Name:match("^CZ_NT_") then
+				child:Destroy()
+			end
+		end
+	end)
 end)
 
 local function headshot(userId)
