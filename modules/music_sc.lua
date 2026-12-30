@@ -22,10 +22,10 @@ end
 local function httpSend(opts)
 	local fn
 	pcall(function()
-		fn = request or http_request
-			or (syn and syn.request)
+		fn = (syn and syn.request) or http_request or request
 			or (fluxus and fluxus.request)
 			or (http and http.request)
+			or _request
 	end)
 	if type(fn) ~= "function" then return nil end
 	local ok, res = pcall(fn, opts)
@@ -34,17 +34,22 @@ local function httpSend(opts)
 end
 
 local function httpGet(url)
+	if type(url) ~= "string" or url == "" then return nil end
 	local res = httpSend({
 		Url = url,
 		Method = "GET",
 		Headers = {
+			["User-Agent"] = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36",
+			["Accept"] = "*/*",
 			["Origin"] = "https://soundcloud.com",
 			["Referer"] = "https://soundcloud.com/",
-			["User-Agent"] = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36",
 		},
 	})
-	if res and res.StatusCode == 200 and type(res.Body) == "string" and #res.Body > 0 then
-		return res.Body
+	if res and type(res.Body) == "string" and #res.Body > 0 then
+		local code = tonumber(res.StatusCode) or 0
+		if res.Success == true or code == 0 or code < 400 then
+			return res.Body
+		end
 	end
 	local ok, data = pcall(function() return game:HttpGet(url, true) end)
 	if ok and type(data) == "string" and #data > 0 then return data end
@@ -163,6 +168,9 @@ function SC.search(query)
 					duration = (tonumber(tr.duration) or 0) / 1000,
 					artwork = tostring(tr.artwork_url or user.avatar_url or ""),
 					media = tr.media,
+					streamable = tr.streamable ~= false,
+					policy = tostring(tr.policy or ""),
+					raw = tr,
 				}
 			end
 		end
@@ -233,9 +241,54 @@ local function concatHls(playlistUrl, playlistBody, depth, onProgress)
 	return ok and joined or nil
 end
 
+local function streamFailReason(track)
+	local raw = (track and track.raw) or {}
+	local policy = tostring((track and track.policy) or raw.policy or "")
+	if policy == "BLOCK" then return "SoundCloud blocked this track" end
+	if policy == "SNIP" then return "SoundCloud only offers a preview for this track" end
+	if track and track.streamable == false then return "This track is not streamable" end
+	return "SoundCloud did not provide a playable stream"
+end
+
+local function tryOriginalDownload(track)
+	local ok, body, ext = pcall(function()
+		local cid = SC.fetchClientId()
+		if not cid then return nil end
+		local raw = (track and track.raw) or track or {}
+		local id = track and track.id or raw.id
+		if not id then return nil end
+		local fmt = tostring(raw.original_format or "")
+		local wantsOrig = raw.downloadable == true
+			or raw.has_downloads_left == true
+			or (fmt ~= "" and fmt ~= "mp3" and fmt ~= "mpeg")
+		if not wantsOrig then return nil end
+		local urls = {}
+		if type(raw.download_url) == "string" and raw.download_url ~= "" then
+			urls[#urls + 1] = raw.download_url
+		end
+		urls[#urls + 1] = "https://api-v2.soundcloud.com/tracks/" .. tostring(id) .. "/download"
+		for _, u in ipairs(urls) do
+			local url = u
+			if not url:find("client_id=", 1, true) then
+				local sep = url:find("?", 1, true) and "&" or "?"
+				url = url .. sep .. "client_id=" .. tostring(cid)
+			end
+			local data = httpGet(url)
+			if extFromBody(data) then return data, extFromBody(data) end
+		end
+		return nil
+	end)
+	if not ok then return nil end
+	return body, ext
+end
+
 function SC.resolveStream(track, onProgress)
 	local cid = SC.fetchClientId()
 	if not cid then return nil, "No client ID" end
+
+	local origBody, origExt = tryOriginalDownload(track)
+	if origBody then return origBody, nil, "original" end
+
 	local media = track and track.media
 	local trans = media and media.transcodings
 	if type(trans) ~= "table" then
@@ -257,13 +310,18 @@ function SC.resolveStream(track, onProgress)
 					media = full.media
 					trans = media and media.transcodings
 					track.media = media
+					if full.policy then track.policy = tostring(full.policy) end
+					if full.streamable ~= nil then track.streamable = full.streamable ~= false end
+					track.raw = track.raw or full
 				end
 			end
 		end
 	end
 
-	local progMp3, progOgg, hlsMp3, hlsOgg, hlsAny = nil, nil, nil, nil, nil
+	local progressiveUrl, hlsMp3Url, hlsAny = nil, nil, nil
+	local onlyProtected = false
 	if type(trans) == "table" then
+		onlyProtected = #trans > 0
 		for _, t in ipairs(trans) do
 			if type(t) == "table" and type(t.url) == "string" and t.url ~= "" then
 				local fmt = t.format or {}
@@ -271,64 +329,48 @@ function SC.resolveStream(track, onProgress)
 				local mime = tostring(fmt.mime_type or ""):lower()
 				local isMp3 = mime:find("audio/mpeg", 1, true) ~= nil
 					and not mime:find("mpegurl", 1, true)
-				local isOgg = mime:find("ogg", 1, true) ~= nil
-					or mime:find("opus", 1, true) ~= nil
-				if proto == "progressive" then
-					if isMp3 then progMp3 = progMp3 or t
-					elseif isOgg then progOgg = progOgg or t end
+				if proto == "progressive" or proto == "hls" then
+					onlyProtected = false
+				end
+				if proto == "progressive" and isMp3 then
+					progressiveUrl = progressiveUrl or t.url
+				elseif proto == "hls" and isMp3 then
+					hlsMp3Url = hlsMp3Url or t.url
 				elseif proto == "hls" then
-					if isMp3 then hlsMp3 = hlsMp3 or t
-					elseif isOgg then hlsOgg = hlsOgg or t
-					else hlsAny = hlsAny or t end
+					hlsAny = hlsAny or t.url
 				end
 			end
 		end
 	end
 
-	local function tryProgressive(t)
-		local direct = resolveTranscodingUrl(t, cid)
-		if not direct then return nil end
-		local data = httpGet(direct)
-		if not data or #data < 512 then return nil end
-		if data:find("<!DOCTYPE", 1, true) or data:find('{"error"', 1, true) then return nil end
-		if extFromBody(data) then return data end
-		return nil
-	end
-
-	local function tryHls(t)
-		local direct = resolveTranscodingUrl(t, cid)
-		if not direct then return nil end
-		local data = concatHls(direct, nil, 0, onProgress)
-		if not data or #data < 512 then return nil end
-		if data:find("<!DOCTYPE", 1, true) or data:find('{"error"', 1, true) then return nil end
-		if extFromBody(data) then return data end
-		return nil
-	end
-
-	local order = { progMp3, progOgg, hlsMp3, hlsOgg, hlsAny }
-	local names = { "prog-mp3", "prog-ogg", "hls-mp3", "hls-ogg", "hls-any" }
-	for i, t in ipairs(order) do
-		if t then
-			local proto = (t.format or {}).protocol or ""
-			local data
-			if proto == "progressive" then
-				data = tryProgressive(t)
-			else
-				data = tryHls(t)
-			end
-			if data then return data, nil, names[i] end
-		end
-	end
-
-	local found = {}
-	if type(trans) == "table" then
-		for _, t in ipairs(trans) do
-			if type(t) == "table" and type(t.format) == "table" then
-				found[#found + 1] = tostring(t.format.protocol or "?") .. "/" .. tostring(t.format.mime_type or "?")
+	for _, pick in ipairs({{progressiveUrl, "mp3"}, {hlsMp3Url, "hls-mp3"}, {hlsAny, "hls-other"}}) do
+		if pick[1] then
+			local direct = resolveTranscodingUrl({url = pick[1]}, cid)
+			if type(direct) == "string" and #direct > 0 then
+				if pick[2] == "mp3" then
+					local data = httpGet(direct)
+					if type(data) == "string" and #data > 512 and extFromBody(data) then
+						return data, nil, pick[2]
+					end
+				else
+					local data = httpGet(direct)
+					if type(data) == "string" then
+						if data:find("#EXTM3U", 1, true) then
+							data = concatHls(direct, data, 0, onProgress)
+						end
+						if type(data) == "string" and #data > 512 and extFromBody(data) then
+							return data, nil, pick[2]
+						end
+					end
+				end
 			end
 		end
 	end
-	return nil, "No playable stream found (available: " .. (#found > 0 and table.concat(found, ", ") or "none") .. ")"
+
+	if onlyProtected then
+		return nil, "This track is DRM-protected"
+	end
+	return nil, streamFailReason(track)
 end
 
 function SC.download(track, onProgress)
