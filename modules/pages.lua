@@ -585,39 +585,45 @@ UI.registerPage({
 	subtitle = "VC bypass and mic controls",
 	items = function()
 		local st = ctx.vcb.state
+		local statusColor = st.executed and "#5ADC A0" or (st.mode and "#F5A623" or nil)
 		return {
-			{ type = "section", name = "Version" },
+			{ type = "section", name = "Status" },
+			{
+				type = "label",
+				text = st.executed and "Bypass active" or (st.mode and "Bypassing..." or "Not active"),
+			},
+			{ type = "section", name = "Method" },
 			{
 				type = "segmented",
-				options = { "Bypass V1", "Bypass V2" },
+				options = { "V1 — Simple", "V2 — Overlay" },
 				get = function()
-					return st.version == 2 and "Bypass V2" or "Bypass V1"
+					return st.version == 2 and "V2 — Overlay" or "V1 — Simple"
 				end,
 				set = function(choice)
-					ctx.vcb.setVersion(choice == "Bypass V2" and 2 or 1)
+					ctx.vcb.setVersion(choice == "V2 — Overlay" and 2 or 1)
 				end,
 			},
 			{
 				type = "label",
 				text = st.version == 2
-					and "V2: CustomVoiceController + mute sync"
-					or "V1: Not supported on Xeno or Solara",
+					and "Replaces native mic icon with custom overlay"
+					or "Simple rejoin with floating mic pill",
 			},
 			{ type = "section", name = "Controls" },
 			{
 				type = "button",
 				name = st.status == "Idle" and "Execute Bypass" or st.status,
 				desc = "Unmute your mic, talk for 5s, then execute",
-				keywords = "microphone vcb bypass",
+				keywords = "microphone vcb bypass voice",
 				run = function()
 					ctx.vcb.execute()
 				end,
 			},
 			{
 				type = "toggle",
-				name = "Mute mic",
-				desc = "Toggle voice publish pause",
-				keywords = "microphone vcb mute",
+				name = "Mute",
+				desc = "Mute/unmute your mic through the bypass",
+				keywords = "microphone vcb mute unmute voice",
 				get = function() return st.muted end,
 				set = function(v)
 					if st.muted ~= v then

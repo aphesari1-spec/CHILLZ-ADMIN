@@ -97,6 +97,18 @@ end
 ----------------------------------------------------------------
 -- Method 1 — simple rejoin with a small mic HUD
 ----------------------------------------------------------------
+local MIC_GREEN  = Color3.fromRGB(90, 220, 160)
+local MIC_RED    = Color3.fromRGB(240, 90, 90)
+local MIC_BG     = Color3.fromRGB(14, 15, 20)
+
+local function updateMicVisuals(pill, dot, lbl, sk)
+    local c = S.muted and MIC_RED or MIC_GREEN
+    lbl.Text = S.muted and "MUTED" or "LIVE"
+    lbl.TextColor3 = c
+    dot.BackgroundColor3 = c
+    if sk then sk.Color = c end
+end
+
 local function buildMicHud()
     teardown()
     local host = (typeof(gethui) == "function" and gethui())
@@ -111,28 +123,41 @@ local function buildMicHud()
         DisplayOrder = order + 1, Parent = host,
     })
     micGui = sg
-    local frame = ctx.ui.new("Frame", {
-        Name = "Pill", Position = UDim2.new(0, 165, 0, -45),
-        Size = UDim2.fromOffset(40, 40), Active = true,
-        BackgroundColor3 = ctx.C.panel, BorderSizePixel = 0, Parent = sg,
+    local pill = ctx.ui.new("Frame", {
+        Name = "Pill", Position = UDim2.new(0, 155, 0, -45),
+        Size = UDim2.fromOffset(80, 34), Active = true,
+        BackgroundColor3 = MIC_BG, BackgroundTransparency = 0.1,
+        BorderSizePixel = 0, Parent = sg,
     })
-    ctx.ui.corner(frame, 20)
-    ctx.ui.new("UIStroke", { Color = ctx.C.border, Thickness = 1, Parent = frame })
+    ctx.ui.corner(pill, 17)
+    local sk = ctx.ui.new("UIStroke", {
+        Color = S.muted and MIC_RED or MIC_GREEN,
+        Thickness = 1.2, Transparency = 0.3, Parent = pill,
+    })
+    local dot = ctx.ui.new("Frame", {
+        Name = "Dot", AnchorPoint = Vector2.new(0, 0.5),
+        Position = UDim2.new(0, 10, 0.5, 0),
+        Size = UDim2.fromOffset(8, 8),
+        BackgroundColor3 = S.muted and MIC_RED or MIC_GREEN,
+        BorderSizePixel = 0, Parent = pill,
+    })
+    ctx.ui.corner(dot, 4)
     local lbl = ctx.ui.new("TextLabel", {
         Name = "Label", BackgroundTransparency = 1,
-        Size = UDim2.fromScale(1, 1), Font = Enum.Font.GothamBold,
-        TextSize = 11, Text = S.muted and "MUTE" or "MIC",
-        TextColor3 = S.muted and Color3.fromRGB(248, 113, 113) or ctx.C.text,
-        Parent = frame,
+        Position = UDim2.fromOffset(24, 0),
+        Size = UDim2.new(1, -30, 1, 0),
+        Font = Enum.Font.GothamBold, TextSize = 11,
+        Text = S.muted and "MUTED" or "LIVE",
+        TextColor3 = S.muted and MIC_RED or MIC_GREEN,
+        Parent = pill,
     })
     local hit = ctx.ui.new("TextButton", {
         BackgroundTransparency = 1, Size = UDim2.fromScale(1, 1),
-        Text = "", ZIndex = 2, Parent = frame,
+        Text = "", ZIndex = 2, Parent = pill,
     })
     hit.Activated:Connect(function()
         S.muted = not S.muted
-        lbl.Text = S.muted and "MUTE" or "MIC"
-        lbl.TextColor3 = S.muted and Color3.fromRGB(248, 113, 113) or ctx.C.text
+        updateMicVisuals(pill, dot, lbl, sk)
         pcall(broadcastPause)
         redrawPage()
     end)
@@ -225,21 +250,49 @@ local function methodTwo()
     })
     overlayGui = sg
 
-    local hit = ctx.ui.new("TextButton", {
-        Name = "MicHit", Size = UDim2.fromOffset(35, 35),
-        Position = UDim2.fromOffset(164, 17),
-        BackgroundTransparency = 1, Text = "", Active = true,
-        ZIndex = 10000, Parent = sg,
+    -- anchor to native position
+    local anchorPos = Vector2.new(164, 17)
+    local anchor = (nativeIcon and nativeIcon.AbsolutePosition.X > 50 and nativeIcon.AbsolutePosition)
+                or (nativeBtn and nativeBtn.AbsolutePosition.X > 50 and nativeBtn.AbsolutePosition)
+    if anchor and anchor.X > 0 and anchor.Y >= 0 then
+        anchorPos = Vector2.new(anchor.X - 10, anchor.Y - 2)
+    end
+
+    local pill = ctx.ui.new("Frame", {
+        Name = "MicPill", Position = UDim2.fromOffset(anchorPos.X, anchorPos.Y),
+        Size = UDim2.fromOffset(80, 34), Active = true,
+        BackgroundColor3 = MIC_BG, BackgroundTransparency = 0.1,
+        BorderSizePixel = 0, ZIndex = 10000, Parent = sg,
     })
-    local ico = ctx.ui.new("ImageLabel", {
-        Name = "MicImg", Size = UDim2.fromScale(1, 1),
-        BackgroundTransparency = 1, Image = MUTED_ICON,
-        ScaleType = Enum.ScaleType.Fit, ZIndex = 10001, Parent = hit,
+    ctx.ui.corner(pill, 17)
+    local sk = ctx.ui.new("UIStroke", {
+        Color = MIC_RED, Thickness = 1.2,
+        Transparency = 0.3, ZIndex = 10000, Parent = pill,
+    })
+    local dot = ctx.ui.new("Frame", {
+        Name = "Dot", AnchorPoint = Vector2.new(0, 0.5),
+        Position = UDim2.new(0, 10, 0.5, 0),
+        Size = UDim2.fromOffset(8, 8),
+        BackgroundColor3 = MIC_RED,
+        BorderSizePixel = 0, ZIndex = 10001, Parent = pill,
+    })
+    ctx.ui.corner(dot, 4)
+    local lbl = ctx.ui.new("TextLabel", {
+        Name = "Label", BackgroundTransparency = 1,
+        Position = UDim2.fromOffset(24, 0),
+        Size = UDim2.new(1, -30, 1, 0),
+        Font = Enum.Font.GothamBold, TextSize = 11,
+        Text = "MUTED", TextColor3 = MIC_RED,
+        ZIndex = 10001, Parent = pill,
+    })
+    local hit = ctx.ui.new("TextButton", {
+        BackgroundTransparency = 1, Size = UDim2.fromScale(1, 1),
+        Text = "", ZIndex = 10002, Parent = pill,
     })
 
     local function setMuted(m)
         S.muted = m and true or false
-        ico.Image = S.muted and MUTED_ICON or TALK_ICON
+        updateMicVisuals(pill, dot, lbl, sk)
         if redDot and redDot.Parent then redDot.Visible = not S.muted end
         task.spawn(function() pcall(function() internal:PublishPause(S.muted) end) end)
         redrawPage()
@@ -248,18 +301,12 @@ local function methodTwo()
     applyOverlayMute = setMuted
     hit.Activated:Connect(function() setMuted(not S.muted) end)
 
-    -- anchor to native position if visible
-    local anchor = (nativeIcon and nativeIcon.AbsolutePosition.X > 50 and nativeIcon.AbsolutePosition)
-                or (nativeBtn and nativeBtn.AbsolutePosition.X > 50 and nativeBtn.AbsolutePosition)
-    if anchor and anchor.X > 0 and anchor.Y >= 0 then
-        hit.Position = UDim2.fromOffset(anchor.X + 14, anchor.Y + 13)
-    end
-
     setMuted(true)
     stateLink = internal.StateChanged:Connect(function()
         local paused = false
         pcall(function() paused = internal:IsPublishPaused() end)
         S.muted = paused
+        updateMicVisuals(pill, dot, lbl, sk)
         if redDot and redDot.Parent then redDot.Visible = not paused end
         redrawPage()
     end)
@@ -321,9 +368,10 @@ local function toggleMute()
         if micGui then
             local fr  = micGui:FindFirstChild("Pill")
             local lbl = fr and fr:FindFirstChild("Label")
-            if lbl then
-                lbl.Text = S.muted and "MUTE" or "MIC"
-                lbl.TextColor3 = S.muted and Color3.fromRGB(248, 113, 113) or ctx.C.text
+            local dot = fr and fr:FindFirstChild("Dot")
+            local sk  = fr and fr:FindFirstChildOfClass("UIStroke")
+            if lbl and dot then
+                updateMicVisuals(fr, dot, lbl, sk)
             end
         end
     end
