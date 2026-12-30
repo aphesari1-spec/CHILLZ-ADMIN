@@ -72,11 +72,17 @@ local function safeFileName(name)
 	return name
 end
 
-local function isValidMp3Sync(b1, b2)
+local function isValidMp3Sync(b1, b2, b3)
 	if b1 ~= 0xFF then return false end
 	if not b2 or b2 < 0xE0 then return false end
 	local layer = bit32.band(bit32.rshift(b2, 1), 3)
 	if layer == 0 then return false end
+	if b3 then
+		local bitrate = bit32.band(bit32.rshift(b3, 4), 0xF)
+		if bitrate == 0xF then return false end
+		local srate = bit32.band(bit32.rshift(b3, 2), 3)
+		if srate == 3 then return false end
+	end
 	return true
 end
 
@@ -85,8 +91,8 @@ local function extFromBody(data)
 	if data:sub(1, 4) == "RIFF" and data:sub(9, 12) == "WAVE" then return ".wav" end
 	if data:sub(1, 4) == "OggS" then return ".ogg" end
 	if data:sub(1, 3) == "ID3" then return ".mp3" end
-	local b1, b2 = string.byte(data, 1, 2)
-	if isValidMp3Sync(b1, b2) then return ".mp3" end
+	local b1, b2, b3 = string.byte(data, 1, 3)
+	if isValidMp3Sync(b1, b2, b3) then return ".mp3" end
 	return nil
 end
 
@@ -132,10 +138,10 @@ local function findAudioStart(data)
 	if data:sub(1, 3) == "ID3" then return data end
 	if data:sub(1, 4) == "OggS" then return data end
 	if data:sub(1, 4) == "RIFF" and #data >= 12 and data:sub(9, 12) == "WAVE" then return data end
-	local searchLen = math.min(#data - 1, 8192)
+	local searchLen = math.min(#data - 2, 8192)
 	for i = 1, searchLen do
-		local b1, b2 = data:byte(i, i + 1)
-		if isValidMp3Sync(b1, b2) then
+		local b1, b2, b3 = data:byte(i, i + 2)
+		if isValidMp3Sync(b1, b2, b3) then
 			return data:sub(i)
 		end
 	end
@@ -450,7 +456,7 @@ function SC.resolveStream(track, onProgress)
 
 	dbg("progressive=" .. tostring(progressiveUrl ~= nil) .. " hlsMp3=" .. tostring(hlsMp3Url ~= nil) .. " hlsMpegurl=" .. tostring(hlsMpegurlUrl ~= nil) .. " hlsAac=" .. tostring(hlsAacUrl ~= nil))
 
-	for _, pick in ipairs({{progressiveUrl, "mp3"}, {hlsMp3Url, "hls-mp3"}, {hlsMpegurlUrl, "hls-mpegurl"}, {hlsAacUrl, "hls-aac"}}) do
+	for _, pick in ipairs({{progressiveUrl, "mp3"}, {hlsMp3Url, "hls-mp3"}, {hlsMpegurlUrl, "hls-mpegurl"}}) do
 		if pick[1] then
 			dbg("Trying " .. pick[2] .. "...")
 			local direct = resolveTranscodingUrl({url = pick[1]}, cid)
@@ -495,8 +501,8 @@ function SC.resolveStream(track, onProgress)
 	if onlyProtected then
 		return nil, "This track is DRM-protected"
 	end
-	if not progressiveUrl and not hlsMp3Url and (hlsAacUrl or hlsMpegurlUrl) then
-		local aacUrl = hlsAacUrl or hlsMpegurlUrl
+	if hlsAacUrl then
+		local aacUrl = hlsAacUrl
 		dbg("Track only has AAC audio, attempting AAC decode...")
 		local decoder = ctx.aacDecoder
 		if not decoder then
@@ -595,6 +601,8 @@ function SC.download(track, onProgress)
 		if ok and type(asset) == "string" and asset ~= "" then
 			return asset, existing
 		end
+		pcall(delfile, existing)
+		print("[ChillzMusic] Deleted stale file: " .. existing)
 	end
 
 	local data, err, kind = SC.resolveStream(track, onProgress)
