@@ -40,6 +40,10 @@ local state = {
 	currentTab = "library",
 }
 
+local function saveLibrary()
+	pcall(function() SC.saveManifest(state.tracks) end)
+end
+
 local function currentTrack()
 	return state.tracks[state.index]
 end
@@ -168,10 +172,6 @@ local function togglePlay()
 			playCurrent()
 		end
 	end
-end
-
-local function saveLibrary()
-	pcall(function() SC.saveManifest(state.tracks) end)
 end
 
 local function addToQueue(track)

@@ -72,13 +72,21 @@ local function safeFileName(name)
 	return name
 end
 
+local function isValidMp3Sync(b1, b2)
+	if b1 ~= 0xFF then return false end
+	if not b2 or b2 < 0xE0 then return false end
+	local layer = bit32.band(bit32.rshift(b2, 1), 3)
+	if layer == 0 then return false end
+	return true
+end
+
 local function extFromBody(data)
 	if type(data) ~= "string" or #data < 12 then return nil end
 	if data:sub(1, 4) == "RIFF" and data:sub(9, 12) == "WAVE" then return ".wav" end
 	if data:sub(1, 4) == "OggS" then return ".ogg" end
 	if data:sub(1, 3) == "ID3" then return ".mp3" end
 	local b1, b2 = string.byte(data, 1, 2)
-	if b1 == 0xFF and b2 ~= nil and b2 >= 0xE0 then return ".mp3" end
+	if isValidMp3Sync(b1, b2) then return ".mp3" end
 	return nil
 end
 
@@ -127,7 +135,7 @@ local function findAudioStart(data)
 	local searchLen = math.min(#data - 1, 8192)
 	for i = 1, searchLen do
 		local b1, b2 = data:byte(i, i + 1)
-		if b1 == 0xFF and b2 and b2 >= 0xE0 then
+		if isValidMp3Sync(b1, b2) then
 			return data:sub(i)
 		end
 	end
@@ -397,7 +405,7 @@ function SC.resolveStream(track, onProgress)
 		end
 	end
 
-	local progressiveUrl, hlsMp3Url, hlsAny = nil, nil, nil
+	local progressiveUrl, hlsMp3Url, hlsMpegurlUrl, hlsAacUrl = nil, nil, nil, nil
 	local onlyProtected = false
 	local debugLog = {}
 	local function dbg(msg)
@@ -416,6 +424,8 @@ function SC.resolveStream(track, onProgress)
 				dbg("  [" .. i .. "] proto=" .. proto .. " mime=" .. mime)
 				local isMp3 = mime:find("audio/mpeg", 1, true) ~= nil
 					and not mime:find("mpegurl", 1, true)
+				local isMpegurl = mime:find("mpegurl", 1, true) ~= nil
+				local isAac = mime:find("mp4a", 1, true) ~= nil or mime:find("audio/mp4", 1, true) ~= nil
 				if proto == "progressive" or proto == "hls" then
 					onlyProtected = false
 				end
@@ -424,8 +434,12 @@ function SC.resolveStream(track, onProgress)
 						progressiveUrl = progressiveUrl or t.url
 					elseif proto == "hls" and isMp3 then
 						hlsMp3Url = hlsMp3Url or t.url
+					elseif proto == "hls" and isMpegurl then
+						hlsMpegurlUrl = hlsMpegurlUrl or t.url
+					elseif proto == "hls" and isAac then
+						hlsAacUrl = hlsAacUrl or t.url
 					elseif proto == "hls" then
-						hlsAny = hlsAny or t.url
+						hlsAacUrl = hlsAacUrl or t.url
 					end
 				end
 			end
@@ -434,9 +448,9 @@ function SC.resolveStream(track, onProgress)
 		dbg("No transcodings table (type=" .. type(trans) .. ")")
 	end
 
-	dbg("progressive=" .. tostring(progressiveUrl ~= nil) .. " hlsMp3=" .. tostring(hlsMp3Url ~= nil) .. " hlsAny=" .. tostring(hlsAny ~= nil))
+	dbg("progressive=" .. tostring(progressiveUrl ~= nil) .. " hlsMp3=" .. tostring(hlsMp3Url ~= nil) .. " hlsMpegurl=" .. tostring(hlsMpegurlUrl ~= nil) .. " hlsAac=" .. tostring(hlsAacUrl ~= nil))
 
-	for _, pick in ipairs({{progressiveUrl, "mp3"}, {hlsMp3Url, "hls-mp3"}, {hlsAny, "hls-other"}}) do
+	for _, pick in ipairs({{progressiveUrl, "mp3"}, {hlsMp3Url, "hls-mp3"}, {hlsMpegurlUrl, "hls-mpegurl"}, {hlsAacUrl, "hls-aac"}}) do
 		if pick[1] then
 			dbg("Trying " .. pick[2] .. "...")
 			local direct = resolveTranscodingUrl({url = pick[1]}, cid)
@@ -480,6 +494,10 @@ function SC.resolveStream(track, onProgress)
 
 	if onlyProtected then
 		return nil, "This track is DRM-protected"
+	end
+	if not progressiveUrl and not hlsMp3Url and (hlsAacUrl or hlsMpegurlUrl) then
+		dbg("Track only has AAC audio, no MP3 available")
+		return nil, "This track only has AAC audio (not supported)"
 	end
 	return nil, streamFailReason(track)
 end
