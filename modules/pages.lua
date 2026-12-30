@@ -556,6 +556,25 @@ UI.registerPage({
 })
 
 UI.registerPage({
+	id = "music",
+	group = 4,
+	icon = "music",
+	title = "Music",
+	subtitle = "SoundCloud player",
+	items = function()
+		return {
+			{
+				type = "button",
+				name = "Open Music Player",
+				callback = function()
+					if ctx.music then ctx.music.toggle() end
+				end,
+			},
+		}
+	end,
+})
+
+UI.registerPage({
 	id = "voice",
 	group = 4,
 	icon = "mic",

@@ -1,0 +1,398 @@
+local env = ...
+local ctx = env
+
+local HttpService = ctx.services.HttpService
+local SC = {}
+
+local SONG_DIR = "Chillz/songs"
+local ART_DIR  = "Chillz/art"
+local scClientId = nil
+local scClientAt = 0
+
+local function ensureDir(path)
+	pcall(function()
+		local cur = ""
+		for part in path:gmatch("[^/]+") do
+			cur = cur == "" and part or (cur .. "/" .. part)
+			if not isfolder(cur) then makefolder(cur) end
+		end
+	end)
+end
+
+local function httpSend(opts)
+	local fn
+	pcall(function()
+		fn = request or http_request
+			or (syn and syn.request)
+			or (fluxus and fluxus.request)
+			or (http and http.request)
+	end)
+	if type(fn) ~= "function" then return nil end
+	local ok, res = pcall(fn, opts)
+	if ok and type(res) == "table" then return res end
+	return nil
+end
+
+local function httpGet(url)
+	local res = httpSend({
+		Url = url,
+		Method = "GET",
+		Headers = {
+			["Origin"] = "https://soundcloud.com",
+			["Referer"] = "https://soundcloud.com/",
+			["User-Agent"] = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36",
+		},
+	})
+	if res and res.StatusCode == 200 and type(res.Body) == "string" and #res.Body > 0 then
+		return res.Body
+	end
+	local ok, data = pcall(function() return game:HttpGet(url, true) end)
+	if ok and type(data) == "string" and #data > 0 then return data end
+	return nil
+end
+
+local function jsonDecode(body)
+	if type(body) ~= "string" or body == "" then return nil end
+	local ok, data = pcall(HttpService.JSONDecode, HttpService, body)
+	return ok and data or nil
+end
+
+local function safeFileName(name)
+	name = tostring(name or "track")
+	name = name:gsub('[<>:"/\\|%?%*]', "")
+	name = name:gsub("%s+", " ")
+	name = name:match("^%s*(.-)%s*$") or name
+	if #name > 80 then name = name:sub(1, 80) end
+	if name == "" then name = "track" end
+	return name
+end
+
+local function extFromBody(data)
+	if type(data) ~= "string" or #data < 12 then return nil end
+	if data:sub(1, 4) == "RIFF" and data:sub(9, 12) == "WAVE" then return ".wav" end
+	if data:sub(1, 4) == "OggS" then return ".ogg" end
+	if data:sub(1, 3) == "ID3" then return ".mp3" end
+	local b1, b2 = string.byte(data, 1, 2)
+	if b1 == 0xFF and b2 ~= nil and b2 >= 0xE0 then return ".mp3" end
+	return nil
+end
+
+function SC.fetchClientId()
+	if scClientId and (tick() - scClientAt) < 3600 then
+		return scClientId
+	end
+	local html = httpGet("https://soundcloud.com")
+	if type(html) ~= "string" then return nil end
+	local scripts = {}
+	for src in html:gmatch('src="(https://a%-v2%.sndcdn%.com/assets/[^"]+%.js)"') do
+		scripts[#scripts + 1] = src
+	end
+	if #scripts == 0 then
+		for src in html:gmatch("src='(https://a%-v2%.sndcdn%.com/assets/[^']+%.js)'") do
+			scripts[#scripts + 1] = src
+		end
+	end
+	table.sort(scripts, function(a, b)
+		local as = (a:find("48%-", 1, true) or a:find("client", 1, true)) and 0 or 1
+		local bs = (b:find("48%-", 1, true) or b:find("client", 1, true)) and 0 or 1
+		return as < bs
+	end)
+	local maxCheck = math.min(#scripts, 12)
+	for i = 1, maxCheck do
+		local js = httpGet(scripts[i])
+		if type(js) == "string" then
+			local id = js:match('client_id%s*[:=]%s*"([%w%-_]+)"')
+				or js:match("client_id%s*[:=]%s*'([%w%-_]+)'")
+				or js:match(',client_id:"([%w%-_]+)"')
+				or js:match('clientId%s*[:=]%s*"([%w%-_]+)"')
+			if id and #id >= 16 then
+				scClientId = id
+				scClientAt = tick()
+				return id
+			end
+		end
+	end
+	return nil
+end
+
+function SC.search(query)
+	local cid = SC.fetchClientId()
+	if not cid then return nil, "Could not get SoundCloud client ID" end
+	local url = "https://api-v2.soundcloud.com/search/tracks?q="
+		.. HttpService:UrlEncode(query)
+		.. "&client_id=" .. tostring(cid)
+		.. "&limit=20&offset=0&linked_partitioning=1&app_locale=en"
+	local body = httpGet(url)
+	if not body then
+		scClientId = nil
+		cid = SC.fetchClientId()
+		if not cid then return nil, "Could not get SoundCloud client ID" end
+		body = httpGet(url:gsub("client_id=[%w%-_]+", "client_id=" .. cid))
+	end
+	if not body then return nil, "Search request failed" end
+	local data = jsonDecode(body)
+	if type(data) ~= "table" then return nil, "Bad search response" end
+	local collection = data.collection
+	if type(collection) ~= "table" then return nil, "No results" end
+	local out = {}
+	for _, tr in ipairs(collection) do
+		if type(tr) == "table" and (tr.kind == "track" or (tr.id and tr.title)) then
+			local user = tr.user or {}
+			local isProtected = false
+			local trans = type(tr.media) == "table" and tr.media.transcodings
+			if type(trans) == "table" and #trans > 0 then
+				isProtected = true
+				for _, t in ipairs(trans) do
+					local proto = type(t) == "table" and type(t.format) == "table" and t.format.protocol
+					if proto == "progressive" or proto == "hls" then isProtected = false break end
+				end
+			end
+			if not isProtected then
+				out[#out + 1] = {
+					id = tr.id,
+					title = tostring(tr.title or "Untitled"),
+					artist = tostring(user.username or user.full_name or ""),
+					permalink = tostring(tr.permalink_url or ""),
+					duration = (tonumber(tr.duration) or 0) / 1000,
+					artwork = tostring(tr.artwork_url or user.avatar_url or ""),
+					media = tr.media,
+				}
+			end
+		end
+	end
+	return out
+end
+
+local function resolveTranscodingUrl(t, cid)
+	if type(t) ~= "table" or type(t.url) ~= "string" or t.url == "" then return nil end
+	local url = t.url
+	if not url:find("client_id=", 1, true) then
+		local sep = url:find("?", 1, true) and "&" or "?"
+		url = url .. sep .. "client_id=" .. tostring(cid)
+	end
+	local body = httpGet(url)
+	if not body then return nil end
+	local info = jsonDecode(body)
+	if type(info) == "table" and type(info.url) == "string" then
+		return info.url
+	end
+	return nil
+end
+
+local function joinUrl(base, rel)
+	rel = tostring(rel or "")
+	if rel:find("^https?://") then return rel end
+	base = tostring(base or "")
+	if rel:sub(1, 1) == "/" then
+		local host = base:match("^(https?://[^/]+)")
+		if host then return host .. rel end
+	end
+	local dir = base:match("^(https?://.+)/[^%s?]*")
+	if dir then return dir .. "/" .. rel end
+	return rel
+end
+
+local function concatHls(playlistUrl, playlistBody, depth, onProgress)
+	depth = tonumber(depth) or 0
+	if depth > 2 then return nil end
+	if type(playlistBody) ~= "string" or playlistBody == "" then
+		playlistBody = httpGet(playlistUrl)
+	end
+	if type(playlistBody) ~= "string" or not playlistBody:find("#EXTM3U", 1, true) then
+		return nil
+	end
+	local refs = {}
+	for line in playlistBody:gmatch("[^\r\n]+") do
+		line = line:match("^%s*(.-)%s*$") or line
+		if line ~= "" and line:sub(1, 1) ~= "#" then
+			refs[#refs + 1] = joinUrl(playlistUrl, line)
+		end
+	end
+	if #refs == 0 then return nil end
+	if refs[1]:find("%.m3u8") or refs[1]:find("playlist", 1, true) then
+		return concatHls(refs[1], nil, depth + 1, onProgress)
+	end
+	local chunks = {}
+	local maxSeg = math.min(#refs, 180)
+	for i = 1, maxSeg do
+		local part = httpGet(refs[i])
+		if type(part) == "string" and #part > 0 then
+			chunks[#chunks + 1] = part
+		end
+		if onProgress then pcall(onProgress, i, maxSeg) end
+	end
+	if #chunks == 0 then return nil end
+	local ok, joined = pcall(table.concat, chunks)
+	return ok and joined or nil
+end
+
+function SC.resolveStream(track, onProgress)
+	local cid = SC.fetchClientId()
+	if not cid then return nil, "No client ID" end
+	local media = track and track.media
+	local trans = media and media.transcodings
+	if type(trans) ~= "table" then
+		if track and track.id then
+			local body = httpGet(
+				"https://api-v2.soundcloud.com/tracks/" .. tostring(track.id)
+				.. "?client_id=" .. tostring(cid)
+			)
+			if not body and type(track.permalink) == "string" and track.permalink ~= "" then
+				body = httpGet(
+					"https://api-v2.soundcloud.com/resolve?url="
+					.. HttpService:UrlEncode(track.permalink)
+					.. "&client_id=" .. tostring(cid)
+				)
+			end
+			if body then
+				local full = jsonDecode(body)
+				if type(full) == "table" then
+					media = full.media
+					trans = media and media.transcodings
+					track.media = media
+				end
+			end
+		end
+	end
+
+	local progressiveUrl, hlsMp3Url = nil, nil
+	if type(trans) == "table" then
+		for _, t in ipairs(trans) do
+			if type(t) == "table" and type(t.url) == "string" then
+				local fmt = t.format or {}
+				local proto = tostring(fmt.protocol or "")
+				local mime = tostring(fmt.mime_type or ""):lower()
+				local isMp3 = mime:find("audio/mpeg", 1, true) ~= nil
+					and not mime:find("mpegurl", 1, true)
+				if proto == "progressive" and isMp3 then
+					progressiveUrl = progressiveUrl or t
+				elseif proto == "hls" and isMp3 then
+					hlsMp3Url = hlsMp3Url or t
+				end
+			end
+		end
+	end
+
+	if progressiveUrl then
+		local direct = resolveTranscodingUrl(progressiveUrl, cid)
+		if direct then
+			local data = httpGet(direct)
+			if data and extFromBody(data) then
+				return data, nil, "progressive"
+			end
+		end
+	end
+
+	if hlsMp3Url then
+		local direct = resolveTranscodingUrl(hlsMp3Url, cid)
+		if direct then
+			local data = concatHls(direct, nil, 0, onProgress)
+			if data and extFromBody(data) then
+				return data, nil, "hls"
+			end
+		end
+	end
+
+	return nil, "No playable stream found"
+end
+
+function SC.download(track, onProgress)
+	local name = safeFileName(track.artist .. " - " .. track.title)
+	ensureDir(SONG_DIR)
+
+	local existing
+	pcall(function()
+		for _, ext in ipairs({".mp3", ".ogg", ".wav"}) do
+			local path = SONG_DIR .. "/" .. name .. ext
+			if isfile(path) then existing = path break end
+		end
+	end)
+	if existing then
+		local ok, asset = pcall(getcustomasset, existing)
+		if ok and type(asset) == "string" and asset ~= "" then
+			return asset, existing
+		end
+	end
+
+	local data, err, kind = SC.resolveStream(track, onProgress)
+	if not data then return nil, err end
+
+	local ext = extFromBody(data) or ".mp3"
+	local path = SONG_DIR .. "/" .. name .. ext
+	local ok = pcall(writefile, path, data)
+	if not ok then return nil, "Could not save file" end
+
+	local okA, asset = pcall(getcustomasset, path)
+	if okA and type(asset) == "string" and asset ~= "" then
+		return asset, path
+	end
+	return nil, "Could not create asset"
+end
+
+function SC.fetchArt(track)
+	if type(track.artwork) == "string" and track.artwork ~= "" then
+		local url = track.artwork:gsub("%-large%.", "-t500x500.")
+		local body = httpGet(url)
+		if type(body) == "string" and #body > 200 then
+			return body
+		end
+	end
+	local term = HttpService:UrlEncode(
+		((track.artist or "") .. " " .. (track.title or "")):gsub("%s+", " ")
+	)
+	local dz = jsonDecode(httpGet("https://api.deezer.com/search?limit=5&q=" .. term))
+	if type(dz) == "table" and type(dz.data) == "table" then
+		for _, r in ipairs(dz.data) do
+			if type(r) == "table" and type(r.album) == "table" then
+				local url = r.album.cover_xl or r.album.cover_big
+				if type(url) == "string" then
+					local body = httpGet(url)
+					if type(body) == "string" and #body > 200 then return body end
+				end
+			end
+		end
+	end
+	local itunes = jsonDecode(httpGet(
+		"https://itunes.apple.com/search?media=music&entity=song&limit=5&term=" .. term
+	))
+	if type(itunes) == "table" and type(itunes.results) == "table" then
+		for _, r in ipairs(itunes.results) do
+			if type(r) == "table" and type(r.artworkUrl100) == "string" then
+				local url = r.artworkUrl100:gsub("100x100bb", "600x600bb")
+				local body = httpGet(url)
+				if type(body) == "string" and #body > 200 then return body end
+			end
+		end
+	end
+	return nil
+end
+
+function SC.saveArt(track)
+	ensureDir(ART_DIR)
+	local id = tostring(track.id or "")
+	if id == "" then return nil end
+	local jpgPath = ART_DIR .. "/" .. id .. ".jpg"
+	local ok, exists = pcall(isfile, jpgPath)
+	if ok and exists then
+		local okA, asset = pcall(getcustomasset, jpgPath)
+		if okA and type(asset) == "string" and asset ~= "" then
+			return asset
+		end
+	end
+	local body = SC.fetchArt(track)
+	if not body then return nil end
+	local writeOk = pcall(writefile, jpgPath, body)
+	if not writeOk then return nil end
+	local okA, asset = pcall(getcustomasset, jpgPath)
+	if okA and type(asset) == "string" and asset ~= "" then
+		return asset
+	end
+	return nil
+end
+
+SC.httpSend = httpSend
+SC.httpGet = httpGet
+SC.jsonDecode = jsonDecode
+SC.ensureDir = ensureDir
+
+ctx.musicSC = SC

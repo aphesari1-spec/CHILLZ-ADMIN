@@ -600,6 +600,39 @@ reg("lounge", "Toggle the cloud lounge", function()
 	buildLounge()
 end)
 
+reg("music", "Open music player", function()
+	if ctx.music then ctx.music.toggle() end
+end)
+
+reg("play", "Search SoundCloud and play", function(args)
+	if not args or args == "" then
+		ctx.notify("Music", "Usage: !play <song name>", 3)
+		return
+	end
+	if ctx.music then ctx.music.open() end
+	if ctx.musicSC then
+		task.spawn(function()
+			ctx.notify("Music", "Searching: " .. args, 2)
+			local results, err = ctx.musicSC.search(args)
+			if results and #results > 0 then
+				if ctx.music then
+					ctx.music.addTrack(results[1])
+				end
+			else
+				ctx.notify("Music", err or "No results for: " .. args, 3)
+			end
+		end)
+	end
+end)
+
+reg("skip", "Skip to next song", function()
+	if ctx.music then ctx.music.playNext() end
+end)
+
+reg("stop", "Stop music", function()
+	if ctx.music then ctx.music.stop() end
+end)
+
 reg("cmds", "Show all commands", function()
 	local lines = {}
 	for name, cmd in pairs(COMMANDS) do

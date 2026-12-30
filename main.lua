@@ -169,6 +169,8 @@ loadModule("modules/nametags.lua")
 loadModule("modules/minitabs.lua")
 loadModule("modules/reanim_panel.lua")
 loadModule("modules/esp_panel.lua")
+loadModule("modules/music_sc.lua")
+loadModule("modules/music_player.lua")
 loadModule("modules/chatcmds.lua")
 loadModule("modules/pages.lua")
 
