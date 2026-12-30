@@ -12,18 +12,6 @@ local tween = UI.tween
 local SMOOTH = TweenInfo.new(0.25, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
 local QUICK = TweenInfo.new(0.12, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
 
-local function text(parent, props)
-	local lbl = Instance.new("TextLabel")
-	lbl.BackgroundTransparency = 1
-	lbl.BorderSizePixel = 0
-	lbl.TextXAlignment = Enum.TextXAlignment.Left
-	lbl.Font = Enum.Font.GothamMedium
-	lbl.TextSize = 13
-	for k, v in pairs(props) do lbl[k] = v end
-	lbl.Parent = parent
-	return lbl
-end
-
 local function fmt(s)
 	s = math.floor(s or 0)
 	return string.format("%d:%02d", math.floor(s / 60), s % 60)
@@ -185,7 +173,89 @@ sound.Ended:Connect(function()
 end)
 
 ----------------------------------------------------------------------
--- Persistent UI Frame
+-- UI HELPERS
+----------------------------------------------------------------------
+local conns = {}
+local function conn(signal, fn)
+	conns[#conns + 1] = signal:Connect(fn)
+end
+
+local function lbl(parent, props)
+	local l = Instance.new("TextLabel")
+	l.BackgroundTransparency = 1
+	l.BorderSizePixel = 0
+	l.TextXAlignment = Enum.TextXAlignment.Left
+	l.Font = Enum.Font.GothamMedium
+	l.TextSize = 13
+	l.TextColor3 = C.text
+	for k, v in pairs(props) do l[k] = v end
+	l.Parent = parent
+	return l
+end
+
+local function btn(parent, props)
+	local b = Instance.new("TextButton")
+	b.BackgroundTransparency = 1
+	b.BorderSizePixel = 0
+	b.Font = Enum.Font.GothamBold
+	b.TextSize = 14
+	b.AutoButtonColor = false
+	b.TextColor3 = C.text
+	for k, v in pairs(props) do b[k] = v end
+	b.Parent = parent
+	return b
+end
+
+local function card(parent, props)
+	local f = Instance.new("CanvasGroup")
+	f.BorderSizePixel = 0
+	f.BackgroundColor3 = C.panel
+	for k, v in pairs(props or {}) do f[k] = v end
+	UI.corner(f, 14)
+	local s = Instance.new("UIStroke")
+	s.Thickness = 1
+	s.Transparency = 0.4
+	s.Color = C.border
+	s.Parent = f
+	f.Parent = parent
+	return f
+end
+
+local function sliderBar(parent, pos, size, thumbSize)
+	local bg = Instance.new("Frame")
+	bg.Position = pos
+	bg.Size = size
+	bg.BackgroundColor3 = C.border
+	bg.BorderSizePixel = 0
+	bg.Parent = parent
+	UI.corner(bg, 4)
+	local fill = Instance.new("Frame")
+	fill.Size = UDim2.new(0, 0, 1, 0)
+	fill.BackgroundColor3 = C.accent
+	fill.BorderSizePixel = 0
+	fill.Parent = bg
+	UI.corner(fill, 4)
+	local thumb = Instance.new("Frame")
+	thumb.AnchorPoint = Vector2.new(0.5, 0.5)
+	thumb.Position = UDim2.new(0, 0, 0.5, 0)
+	thumb.Size = UDim2.fromOffset(thumbSize or 14, thumbSize or 14)
+	thumb.BackgroundColor3 = Color3.new(1, 1, 1)
+	thumb.BorderSizePixel = 0
+	thumb.ZIndex = 3
+	thumb.Parent = bg
+	UI.corner(thumb, (thumbSize or 14) / 2)
+	local hitArea = Instance.new("TextButton")
+	hitArea.Position = UDim2.new(0, 0, 0.5, -14)
+	hitArea.Size = UDim2.new(1, 0, 0, 28)
+	hitArea.BackgroundTransparency = 1
+	hitArea.Text = ""
+	hitArea.ZIndex = 4
+	hitArea.Parent = bg
+	return bg, fill, thumb, hitArea
+end
+
+----------------------------------------------------------------------
+-- ROOT FRAME
 ----------------------------------------------------------------------
 local root = Instance.new("Frame")
 root.Name = "MusicPlayerFrame"
@@ -193,294 +263,302 @@ root.Size = UDim2.new(1, 0, 0, 0)
 root.BackgroundTransparency = 1
 root:SetAttribute("Persistent", true)
 
-local conns = {}
-local function conn(signal, fn)
-	conns[#conns + 1] = signal:Connect(fn)
-end
+local rootLayout = Instance.new("UIListLayout")
+rootLayout.Padding = UDim.new(0, 6)
+rootLayout.SortOrder = Enum.SortOrder.LayoutOrder
+rootLayout.Parent = root
 
-local function makeCard(parent, props)
-	local f = Instance.new("CanvasGroup")
-	f.BorderSizePixel = 0
-	f.BackgroundColor3 = C.panel
-	for k, v in pairs(props or {}) do f[k] = v end
-	UI.corner(f, 12)
-	local s = Instance.new("UIStroke")
-	s.Thickness = 1
-	s.Transparency = 0.35
-	s.Color = C.border
-	s.Parent = f
-	f.Parent = parent
-	return f
-end
+----------------------------------------------------------------------
+-- NOW PLAYING CARD
+----------------------------------------------------------------------
+local npCard = card(root, { Size = UDim2.new(1, 0, 0, 190), LayoutOrder = 1 })
 
-local function makeBtn(parent, props)
-	local b = Instance.new("TextButton")
-	b.BackgroundTransparency = 1
-	b.BorderSizePixel = 0
-	b.Font = Enum.Font.GothamBold
-	b.TextSize = 14
-	b.AutoButtonColor = false
-	for k, v in pairs(props or {}) do b[k] = v end
-	b.Parent = parent
-	return b
-end
+-- Album art placeholder
+local artFrame = Instance.new("Frame")
+artFrame.Position = UDim2.new(0, 12, 0, 12)
+artFrame.Size = UDim2.fromOffset(64, 64)
+artFrame.BackgroundColor3 = C.border
+artFrame.BorderSizePixel = 0
+artFrame.Parent = npCard
+UI.corner(artFrame, 10)
 
-local layout = Instance.new("UIListLayout")
-layout.Padding = UDim.new(0, 6)
-layout.SortOrder = Enum.SortOrder.LayoutOrder
-layout.Parent = root
-
--- ===== NOW PLAYING CARD =====
-local npCard = makeCard(root, {
-	Size = UDim2.new(1, 0, 0, 160),
-	LayoutOrder = 1,
+local artIcon = lbl(artFrame, {
+	Size = UDim2.fromScale(1, 1),
+	Text = "♪",
+	TextSize = 28,
+	TextXAlignment = Enum.TextXAlignment.Center,
+	TextColor3 = C.subtext,
+	Font = Enum.Font.GothamBold,
 })
 
-local npTitle = text(npCard, {
-	Position = UDim2.new(0, 14, 0, 12),
-	Size = UDim2.new(1, -28, 0, 18),
+local artImage = Instance.new("ImageLabel")
+artImage.Size = UDim2.fromScale(1, 1)
+artImage.BackgroundTransparency = 1
+artImage.Image = ""
+artImage.ScaleType = Enum.ScaleType.Crop
+artImage.Visible = false
+artImage.Parent = artFrame
+UI.corner(artImage, 10)
+
+-- Title + artist next to art
+local npTitle = lbl(npCard, {
+	Position = UDim2.new(0, 86, 0, 14),
+	Size = UDim2.new(1, -98, 0, 20),
 	Text = "No song playing",
 	Font = Enum.Font.GothamBold,
 	TextSize = 14,
-	TextColor3 = C.text,
 	TextTruncate = Enum.TextTruncate.AtEnd,
 })
 
-local npArtist = text(npCard, {
-	Position = UDim2.new(0, 14, 0, 32),
-	Size = UDim2.new(1, -28, 0, 16),
+local npArtist = lbl(npCard, {
+	Position = UDim2.new(0, 86, 0, 36),
+	Size = UDim2.new(1, -98, 0, 16),
 	Text = "",
 	TextSize = 12,
 	TextColor3 = C.subtext,
 	TextTruncate = Enum.TextTruncate.AtEnd,
 })
 
--- Download progress bar
-local dlBarBg = Instance.new("Frame")
-dlBarBg.Position = UDim2.new(0, 14, 0, 54)
-dlBarBg.Size = UDim2.new(1, -28, 0, 4)
-dlBarBg.BackgroundColor3 = C.border
-dlBarBg.BorderSizePixel = 0
-dlBarBg.Visible = false
-dlBarBg.Parent = npCard
-UI.corner(dlBarBg, 2)
-
-local dlBarFill = Instance.new("Frame")
-dlBarFill.Size = UDim2.new(0, 0, 1, 0)
-dlBarFill.BackgroundColor3 = C.accent
-dlBarFill.BorderSizePixel = 0
-dlBarFill.Parent = dlBarBg
-UI.corner(dlBarFill, 2)
-
-local dlLabel = text(npCard, {
-	Position = UDim2.new(0, 14, 0, 60),
-	Size = UDim2.new(1, -28, 0, 14),
+local npStatus = lbl(npCard, {
+	Position = UDim2.new(0, 86, 0, 54),
+	Size = UDim2.new(1, -98, 0, 14),
 	Text = "",
 	TextSize = 11,
-	TextColor3 = C.subtext,
+	TextColor3 = C.accent,
 	Visible = false,
 })
-dlLabel.Parent = npCard
+
+-- Download progress bar (below art area)
+local dlBg = Instance.new("Frame")
+dlBg.Position = UDim2.new(0, 12, 0, 82)
+dlBg.Size = UDim2.new(1, -24, 0, 4)
+dlBg.BackgroundColor3 = C.border
+dlBg.BorderSizePixel = 0
+dlBg.Visible = false
+dlBg.Parent = npCard
+UI.corner(dlBg, 2)
+
+local dlFill = Instance.new("Frame")
+dlFill.Size = UDim2.new(0, 0, 1, 0)
+dlFill.BackgroundColor3 = C.accent
+dlFill.BorderSizePixel = 0
+dlFill.Parent = dlBg
+UI.corner(dlFill, 2)
 
 -- Seek bar
-local seekBg = Instance.new("Frame")
-seekBg.Position = UDim2.new(0, 14, 0, 58)
-seekBg.Size = UDim2.new(1, -28, 0, 6)
-seekBg.BackgroundColor3 = C.border
-seekBg.BorderSizePixel = 0
-seekBg.Parent = npCard
-UI.corner(seekBg, 3)
-
-local seekFill = Instance.new("Frame")
-seekFill.Size = UDim2.new(0, 0, 1, 0)
-seekFill.BackgroundColor3 = C.accent
-seekFill.BorderSizePixel = 0
-seekFill.Parent = seekBg
-UI.corner(seekFill, 3)
-
-local seekBtn = Instance.new("TextButton")
-seekBtn.Size = UDim2.fromScale(1, 1)
-seekBtn.BackgroundTransparency = 1
-seekBtn.Text = ""
-seekBtn.ZIndex = 5
-seekBtn.Parent = seekBg
+local seekBg, seekFill, seekThumb, seekHit = sliderBar(
+	npCard,
+	UDim2.new(0, 12, 0, 92),
+	UDim2.new(1, -24, 0, 6),
+	12
+)
 
 local seekDragging = false
-conn(seekBtn.MouseButton1Down, function()
-	seekDragging = true
+conn(seekHit.MouseButton1Down, function() seekDragging = true end)
+conn(seekHit.InputChanged, function(input)
+	if seekDragging and (input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch) then
+		if sound.TimeLength > 0 then
+			local frac = math.clamp((input.Position.X - seekBg.AbsolutePosition.X) / seekBg.AbsoluteSize.X, 0, 1)
+			sound.TimePosition = frac * sound.TimeLength
+		end
+	end
 end)
-conn(seekBtn.InputEnded, function(input)
+conn(seekHit.InputEnded, function(input)
 	if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
 		if seekDragging and sound.TimeLength > 0 then
-			local abs = seekBg.AbsolutePosition
-			local w = seekBg.AbsoluteSize.X
-			local x = input.Position.X - abs.X
-			sound.TimePosition = math.clamp(x / w, 0, 1) * sound.TimeLength
+			local frac = math.clamp((input.Position.X - seekBg.AbsolutePosition.X) / seekBg.AbsoluteSize.X, 0, 1)
+			sound.TimePosition = frac * sound.TimeLength
 		end
 		seekDragging = false
 	end
 end)
 
-local timeLabel = text(npCard, {
-	Position = UDim2.new(0, 14, 0, 68),
-	Size = UDim2.new(1, -28, 0, 14),
-	Text = "0:00 / 0:00",
-	TextSize = 11,
+-- Time labels
+local timePos = lbl(npCard, {
+	Position = UDim2.new(0, 12, 0, 104),
+	Size = UDim2.new(0, 50, 0, 14),
+	Text = "0:00",
+	TextSize = 10,
 	TextColor3 = C.subtext,
 })
-
--- Control buttons
-local ctrlY = 90
-local ctrlNames = { "⏮", "▶", "⏭", "⏹" }
-local ctrlBtns = {}
-for i, label in ipairs(ctrlNames) do
-	local b = makeBtn(npCard, {
-		Position = UDim2.new(0, 14 + (i - 1) * 56, 0, ctrlY),
-		Size = UDim2.fromOffset(48, 36),
-		Text = label,
-		TextSize = 18,
-		TextColor3 = C.text,
-		BackgroundColor3 = C.border,
-		BackgroundTransparency = 0,
-	})
-	UI.corner(b, 10)
-	ctrlBtns[i] = b
-end
-
-conn(ctrlBtns[1].Activated, function() playPrev() end)
-conn(ctrlBtns[2].Activated, function() togglePlay() end)
-conn(ctrlBtns[3].Activated, function() playNext() end)
-conn(ctrlBtns[4].Activated, function() stopPlaying() end)
-
--- Shuffle + Loop buttons
-local shuffleBtn = makeBtn(npCard, {
+local timeDur = lbl(npCard, {
 	AnchorPoint = Vector2.new(1, 0),
-	Position = UDim2.new(1, -68, 0, ctrlY),
-	Size = UDim2.fromOffset(48, 36),
-	Text = "🔀",
+	Position = UDim2.new(1, -12, 0, 104),
+	Size = UDim2.new(0, 50, 0, 14),
+	Text = "0:00",
+	TextSize = 10,
+	TextColor3 = C.subtext,
+	TextXAlignment = Enum.TextXAlignment.Right,
+})
+
+-- Control buttons row
+local ctrlY = 126
+local ctrlW = 42
+local ctrlGap = 8
+local totalCtrlW = ctrlW * 5 + ctrlGap * 4
+
+-- prev
+local btnPrev = btn(npCard, {
+	Position = UDim2.new(0.5, -totalCtrlW / 2, 0, ctrlY),
+	Size = UDim2.fromOffset(ctrlW, ctrlW),
+	Text = "⏮",
+	TextSize = 16,
+	TextColor3 = C.subtext,
+	BackgroundColor3 = C.border,
+	BackgroundTransparency = 0,
+})
+UI.corner(btnPrev, ctrlW / 2)
+
+-- play (bigger, accent)
+local btnPlay = btn(npCard, {
+	Position = UDim2.new(0.5, -totalCtrlW / 2 + ctrlW + ctrlGap, 0, ctrlY - 4),
+	Size = UDim2.fromOffset(50, 50),
+	Text = "▶",
+	TextSize = 20,
+	TextColor3 = Color3.new(1, 1, 1),
+	BackgroundColor3 = C.accent,
+	BackgroundTransparency = 0,
+})
+UI.corner(btnPlay, 25)
+
+-- next
+local btnNext = btn(npCard, {
+	Position = UDim2.new(0.5, -totalCtrlW / 2 + (ctrlW + ctrlGap) * 2 + 8, 0, ctrlY),
+	Size = UDim2.fromOffset(ctrlW, ctrlW),
+	Text = "⏭",
+	TextSize = 16,
+	TextColor3 = C.subtext,
+	BackgroundColor3 = C.border,
+	BackgroundTransparency = 0,
+})
+UI.corner(btnNext, ctrlW / 2)
+
+-- shuffle
+local btnShuffle = btn(npCard, {
+	Position = UDim2.new(0.5, -totalCtrlW / 2 + (ctrlW + ctrlGap) * 3 + 8, 0, ctrlY),
+	Size = UDim2.fromOffset(ctrlW, ctrlW),
+	Text = "⇄",
 	TextSize = 14,
 	TextColor3 = C.subtext,
 	BackgroundColor3 = C.border,
 	BackgroundTransparency = 0,
 })
-UI.corner(shuffleBtn, 10)
+UI.corner(btnShuffle, ctrlW / 2)
 
-local loopBtn = makeBtn(npCard, {
-	AnchorPoint = Vector2.new(1, 0),
-	Position = UDim2.new(1, -14, 0, ctrlY),
-	Size = UDim2.fromOffset(48, 36),
-	Text = "🔁",
+-- loop
+local btnLoop = btn(npCard, {
+	Position = UDim2.new(0.5, -totalCtrlW / 2 + (ctrlW + ctrlGap) * 4 + 8, 0, ctrlY),
+	Size = UDim2.fromOffset(ctrlW, ctrlW),
+	Text = "↻",
 	TextSize = 14,
 	TextColor3 = C.subtext,
 	BackgroundColor3 = C.border,
 	BackgroundTransparency = 0,
 })
-UI.corner(loopBtn, 10)
+UI.corner(btnLoop, ctrlW / 2)
 
-conn(shuffleBtn.Activated, function()
-	state.shuffle = not state.shuffle
-end)
-conn(loopBtn.Activated, function()
+conn(btnPrev.Activated, function() playPrev() end)
+conn(btnPlay.Activated, function() togglePlay() end)
+conn(btnNext.Activated, function() playNext() end)
+conn(btnShuffle.Activated, function() state.shuffle = not state.shuffle end)
+conn(btnLoop.Activated, function()
 	if state.loopMode == "none" then state.loopMode = "all"
 	elseif state.loopMode == "all" then state.loopMode = "one"
 	else state.loopMode = "none" end
 end)
 
--- Volume row
-local volCard = makeCard(root, {
-	Size = UDim2.new(1, 0, 0, 44),
-	LayoutOrder = 2,
-})
+----------------------------------------------------------------------
+-- VOLUME CARD
+----------------------------------------------------------------------
+local volCard = card(root, { Size = UDim2.new(1, 0, 0, 40), LayoutOrder = 2 })
 
-local volLabel = text(volCard, {
-	Position = UDim2.new(0, 14, 0, 0),
-	Size = UDim2.new(0, 60, 1, 0),
-	Text = "Vol 50%",
-	TextSize = 12,
+local volIcon = lbl(volCard, {
+	Position = UDim2.new(0, 12, 0, 0),
+	Size = UDim2.new(0, 24, 1, 0),
+	Text = "🔊",
+	TextSize = 14,
+	TextXAlignment = Enum.TextXAlignment.Center,
 	TextColor3 = C.subtext,
 })
 
-local volBg = Instance.new("Frame")
-volBg.Position = UDim2.new(0, 80, 0.5, -3)
-volBg.Size = UDim2.new(1, -94, 0, 6)
-volBg.BackgroundColor3 = C.border
-volBg.BorderSizePixel = 0
-volBg.Parent = volCard
-UI.corner(volBg, 3)
+local volBg, volFill, volThumb, volHit = sliderBar(
+	volCard,
+	UDim2.new(0, 42, 0.5, -3),
+	UDim2.new(1, -98, 0, 6),
+	10
+)
 
-local volFill = Instance.new("Frame")
-volFill.Size = UDim2.new(0.5, 0, 1, 0)
-volFill.BackgroundColor3 = C.accent
-volFill.BorderSizePixel = 0
-volFill.Parent = volBg
-UI.corner(volFill, 3)
-
-local volBtn = Instance.new("TextButton")
-volBtn.Size = UDim2.fromScale(1, 1)
-volBtn.BackgroundTransparency = 1
-volBtn.Text = ""
-volBtn.ZIndex = 5
-volBtn.Parent = volBg
+local volPct = lbl(volCard, {
+	AnchorPoint = Vector2.new(1, 0),
+	Position = UDim2.new(1, -12, 0, 0),
+	Size = UDim2.new(0, 40, 1, 0),
+	Text = "50%",
+	TextSize = 12,
+	TextColor3 = C.subtext,
+	TextXAlignment = Enum.TextXAlignment.Right,
+})
 
 local volDragging = false
 local function setVolFromX(x)
-	local abs = volBg.AbsolutePosition
-	local w = volBg.AbsoluteSize.X
-	local frac = math.clamp((x - abs.X) / w, 0, 1)
+	local frac = math.clamp((x - volBg.AbsolutePosition.X) / volBg.AbsoluteSize.X, 0, 1)
 	state.volume = math.floor(frac * 20) / 20
 	sound.Volume = state.volume
 end
-conn(volBtn.MouseButton1Down, function() volDragging = true end)
-conn(volBtn.InputChanged, function(input)
+conn(volHit.MouseButton1Down, function() volDragging = true end)
+conn(volHit.InputChanged, function(input)
 	if volDragging and (input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch) then
 		setVolFromX(input.Position.X)
 	end
 end)
-conn(volBtn.InputEnded, function(input)
+conn(volHit.InputEnded, function(input)
 	if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
 		if volDragging then setVolFromX(input.Position.X) end
 		volDragging = false
 	end
 end)
 
--- ===== TAB BAR =====
-local tabCard = makeCard(root, {
-	Size = UDim2.new(1, 0, 0, 38),
-	LayoutOrder = 3,
-})
+----------------------------------------------------------------------
+-- TAB BAR
+----------------------------------------------------------------------
+local tabCard = card(root, { Size = UDim2.new(1, 0, 0, 36), LayoutOrder = 3 })
 
 local TABS = { "library", "up next", "search" }
 local tabBtns = {}
-local tabIndicator = Instance.new("Frame")
-tabIndicator.Size = UDim2.new(1 / #TABS, -6, 1, -6)
-tabIndicator.Position = UDim2.new(0, 3, 0, 3)
-tabIndicator.BackgroundColor3 = C.border
-tabIndicator.BorderSizePixel = 0
-tabIndicator.Parent = tabCard
-UI.corner(tabIndicator, 9)
+
+local tabInd = Instance.new("Frame")
+tabInd.Size = UDim2.new(1 / #TABS, -6, 1, -6)
+tabInd.Position = UDim2.new(0, 3, 0, 3)
+tabInd.BackgroundColor3 = C.accent
+tabInd.BackgroundTransparency = 0.85
+tabInd.BorderSizePixel = 0
+tabInd.Parent = tabCard
+UI.corner(tabInd, 9)
 
 for i, tab in ipairs(TABS) do
-	local b = makeBtn(tabCard, {
+	local b = btn(tabCard, {
 		Position = UDim2.new((i - 1) / #TABS, 0, 0, 0),
 		Size = UDim2.new(1 / #TABS, 0, 1, 0),
 		Text = tab:sub(1, 1):upper() .. tab:sub(2),
-		TextSize = 13,
+		TextSize = 12,
 		TextColor3 = i == 1 and C.text or C.subtext,
+		Font = Enum.Font.GothamBold,
 		ZIndex = 3,
 	})
 	tabBtns[i] = b
 	conn(b.Activated, function()
 		state.currentTab = tab
-		tween(tabIndicator, SMOOTH, { Position = UDim2.new((i - 1) / #TABS, 3, 0, 3) })
+		tween(tabInd, SMOOTH, { Position = UDim2.new((i - 1) / #TABS, 3, 0, 3) })
 		for j, ob in ipairs(tabBtns) do
 			tween(ob, QUICK, { TextColor3 = j == i and C.text or C.subtext })
 		end
 	end)
 end
 
--- ===== CONTENT AREA (scrolling) =====
+----------------------------------------------------------------------
+-- CONTENT AREA
+----------------------------------------------------------------------
 local contentFrame = Instance.new("Frame")
-contentFrame.Size = UDim2.new(1, 0, 0, 300)
+contentFrame.Size = UDim2.new(1, 0, 0, 320)
 contentFrame.BackgroundTransparency = 1
 contentFrame.LayoutOrder = 4
 contentFrame.Parent = root
@@ -490,7 +568,7 @@ contentScroll.Size = UDim2.fromScale(1, 1)
 contentScroll.BackgroundTransparency = 1
 contentScroll.BorderSizePixel = 0
 contentScroll.ScrollBarThickness = 2
-contentScroll.ScrollBarImageTransparency = 0.5
+contentScroll.ScrollBarImageTransparency = 0.4
 contentScroll.ScrollBarImageColor3 = C.accent
 contentScroll.CanvasSize = UDim2.new(0, 0, 0, 0)
 contentScroll.AutomaticCanvasSize = Enum.AutomaticSize.Y
@@ -502,16 +580,15 @@ contentLayout.Padding = UDim.new(0, 4)
 contentLayout.SortOrder = Enum.SortOrder.LayoutOrder
 contentLayout.Parent = contentScroll
 
--- Search input (only visible in search tab)
-local searchRow = makeCard(contentScroll, {
-	Size = UDim2.new(1, 0, 0, 44),
+-- Search bar (search tab only)
+local searchRow = card(nil, {
+	Size = UDim2.new(1, 0, 0, 46),
 	LayoutOrder = 0,
-	Visible = false,
 })
 
 local searchBox = Instance.new("TextBox")
-searchBox.Position = UDim2.new(0, 12, 0, 6)
-searchBox.Size = UDim2.new(1, -84, 0, 32)
+searchBox.Position = UDim2.new(0, 12, 0, 7)
+searchBox.Size = UDim2.new(1, -88, 0, 32)
 searchBox.PlaceholderText = "Search SoundCloud..."
 searchBox.Text = ""
 searchBox.ClearTextOnFocus = false
@@ -528,198 +605,207 @@ local sbPad = Instance.new("UIPadding")
 sbPad.PaddingLeft = UDim.new(0, 10)
 sbPad.Parent = searchBox
 
-local searchGo = makeBtn(searchRow, {
+local searchGo = btn(searchRow, {
 	AnchorPoint = Vector2.new(1, 0),
-	Position = UDim2.new(1, -10, 0, 6),
-	Size = UDim2.fromOffset(60, 32),
-	Text = "Search",
-	TextSize = 13,
+	Position = UDim2.new(1, -10, 0, 7),
+	Size = UDim2.fromOffset(62, 32),
+	Text = "Go",
+	TextSize = 14,
 	TextColor3 = Color3.new(1, 1, 1),
 	BackgroundColor3 = C.accent,
 	BackgroundTransparency = 0,
 })
-UI.corner(searchGo, 8)
+UI.corner(searchGo, 10)
 
-conn(searchGo.Activated, function()
-	doSearch(searchBox.Text)
-end)
-conn(searchBox.FocusLost, function(enterPressed)
-	if enterPressed then doSearch(searchBox.Text) end
-end)
+conn(searchGo.Activated, function() doSearch(searchBox.Text) end)
+conn(searchBox.FocusLost, function(ep) if ep then doSearch(searchBox.Text) end end)
 
 -- Track row pool
-local ROW_HEIGHT = 44
-local MAX_VISIBLE = 30
+local ROW_H = 52
+local MAX_ROWS = 30
 local rowPool = {}
 
 local function clearContent()
-	for _, row in ipairs(rowPool) do
-		row.frame.Visible = false
-		row.frame.Parent = nil
+	for _, r in ipairs(rowPool) do
+		r.frame.Visible = false
+		r.frame.Parent = nil
 	end
 end
 
 local function getRow(idx)
 	if not rowPool[idx] then
 		local f = Instance.new("CanvasGroup")
-		f.Size = UDim2.new(1, 0, 0, ROW_HEIGHT)
+		f.Size = UDim2.new(1, 0, 0, ROW_H)
 		f.BackgroundColor3 = C.panel
 		f.BorderSizePixel = 0
 		f.GroupTransparency = 0
-		UI.corner(f, 10)
+		UI.corner(f, 12)
 		local stroke = Instance.new("UIStroke")
 		stroke.Thickness = 0.5
 		stroke.Transparency = 0.5
 		stroke.Color = C.border
 		stroke.Parent = f
 
-		local title = text(f, {
-			Position = UDim2.new(0, 12, 0, 4),
-			Size = UDim2.new(1, -70, 0, 18),
+		local dot = Instance.new("Frame")
+		dot.Position = UDim2.new(0, 12, 0.5, -3)
+		dot.Size = UDim2.fromOffset(6, 6)
+		dot.BackgroundColor3 = C.accent
+		dot.BorderSizePixel = 0
+		dot.Visible = false
+		dot.Parent = f
+		UI.corner(dot, 3)
+
+		local title = lbl(f, {
+			Position = UDim2.new(0, 12, 0, 8),
+			Size = UDim2.new(1, -56, 0, 18),
 			Text = "",
 			Font = Enum.Font.GothamBold,
 			TextSize = 13,
-			TextColor3 = C.text,
 			TextTruncate = Enum.TextTruncate.AtEnd,
 		})
-		local sub = text(f, {
-			Position = UDim2.new(0, 12, 0, 23),
-			Size = UDim2.new(1, -70, 0, 16),
+		local sub = lbl(f, {
+			Position = UDim2.new(0, 12, 0, 28),
+			Size = UDim2.new(1, -56, 0, 16),
 			Text = "",
 			TextSize = 11,
 			TextColor3 = C.subtext,
 			TextTruncate = Enum.TextTruncate.AtEnd,
 		})
-		local btn = Instance.new("TextButton")
-		btn.Size = UDim2.fromScale(1, 1)
-		btn.BackgroundTransparency = 1
-		btn.Text = ""
-		btn.ZIndex = 5
-		btn.Parent = f
-		local actionBtn = makeBtn(f, {
+		local actionBtn = btn(f, {
 			AnchorPoint = Vector2.new(1, 0.5),
-			Position = UDim2.new(1, -8, 0.5, 0),
-			Size = UDim2.fromOffset(28, 28),
+			Position = UDim2.new(1, -10, 0.5, 0),
+			Size = UDim2.fromOffset(32, 32),
 			Text = "+",
-			TextSize = 18,
+			TextSize = 20,
 			TextColor3 = C.accent,
+			BackgroundColor3 = C.border,
+			BackgroundTransparency = 0,
 			ZIndex = 6,
 		})
+		UI.corner(actionBtn, 16)
+		local mainBtn = Instance.new("TextButton")
+		mainBtn.Size = UDim2.fromScale(1, 1)
+		mainBtn.BackgroundTransparency = 1
+		mainBtn.Text = ""
+		mainBtn.ZIndex = 5
+		mainBtn.Parent = f
 		rowPool[idx] = {
-			frame = f,
-			title = title,
-			sub = sub,
-			btn = btn,
-			actionBtn = actionBtn,
-			tapConn = nil,
-			actionConn = nil,
+			frame = f, dot = dot, title = title, sub = sub,
+			actionBtn = actionBtn, mainBtn = mainBtn,
+			tapConn = nil, actConn = nil,
 		}
 	end
 	return rowPool[idx]
 end
 
 local lastTab = ""
-local lastContentHash = ""
+local lastHash = ""
 
 local function renderContent()
 	local tab = state.currentTab
-	local tabChanged = tab ~= lastTab
+	local changed = tab ~= lastTab
 	lastTab = tab
 
-	searchRow.Visible = tab == "search"
-	searchRow.Parent = tab == "search" and contentScroll or nil
+	if tab == "search" then
+		searchRow.Parent = contentScroll
+		searchRow.Visible = true
+	else
+		searchRow.Visible = false
+		searchRow.Parent = nil
+	end
 
 	if tab == "search" and state.searching then
-		local hash = "search:loading"
-		if hash == lastContentHash and not tabChanged then return end
-		lastContentHash = hash
+		local h = "s:loading"
+		if h == lastHash and not changed then return end
+		lastHash = h
 		clearContent()
-		local row = getRow(1)
-		row.title.Text = "Searching..."
-		row.sub.Text = state.searchQuery
-		row.actionBtn.Visible = false
-		row.frame.LayoutOrder = 1
-		row.frame.Visible = true
-		row.frame.Parent = contentScroll
+		local r = getRow(1)
+		r.title.Text = "Searching..."
+		r.sub.Text = state.searchQuery
+		r.dot.Visible = false
+		r.actionBtn.Visible = false
+		r.frame.LayoutOrder = 1
+		r.frame.Visible = true
+		r.frame.Parent = contentScroll
 		return
 	end
 
 	local items = {}
 	if tab == "library" then
 		for i, tr in ipairs(state.tracks) do
-			items[#items + 1] = { track = tr, idx = i, isPlaying = i == state.index and state.playing, mode = "play" }
+			items[#items + 1] = { track = tr, idx = i, playing = i == state.index and state.playing, mode = "play" }
 		end
 	elseif tab == "up next" then
-		local start = state.index + 1
-		for i = start, math.min(#state.tracks, start + MAX_VISIBLE - 1) do
-			items[#items + 1] = { track = state.tracks[i], idx = i, isPlaying = false, mode = "play" }
+		for i = state.index + 1, math.min(#state.tracks, state.index + MAX_ROWS) do
+			items[#items + 1] = { track = state.tracks[i], idx = i, playing = false, mode = "play" }
 		end
 	elseif tab == "search" then
 		for i, tr in ipairs(state.searchResults) do
-			if i > MAX_VISIBLE then break end
-			items[#items + 1] = { track = tr, idx = i, isPlaying = false, mode = "add" }
+			if i > MAX_ROWS then break end
+			items[#items + 1] = { track = tr, idx = i, playing = false, mode = "add" }
 		end
 	end
 
-	local hash = tab .. ":" .. #items .. ":" .. state.index .. ":" .. tostring(state.playing)
-	if hash == lastContentHash and not tabChanged then return end
-	lastContentHash = hash
+	local h = tab .. ":" .. #items .. ":" .. state.index .. ":" .. tostring(state.playing)
+	if h == lastHash and not changed then return end
+	lastHash = h
 	clearContent()
 
 	if #items == 0 then
-		local row = getRow(1)
+		local r = getRow(1)
 		if tab == "library" then
-			row.title.Text = "No songs yet"
-			row.sub.Text = "Use the Search tab to find music"
+			r.title.Text = "No songs yet"
+			r.sub.Text = "Search to find music"
 		elseif tab == "up next" then
-			row.title.Text = "Nothing up next"
-			row.sub.Text = state.index >= #state.tracks and "End of queue" or ""
+			r.title.Text = "Nothing up next"
+			r.sub.Text = ""
 		else
-			row.title.Text = #state.searchResults == 0 and "No results" or "Search above"
-			row.sub.Text = state.searchQuery ~= "" and state.searchQuery or ""
+			r.title.Text = #state.searchResults == 0 and (state.searchQuery ~= "" and "No results" or "Search above") or ""
+			r.sub.Text = ""
 		end
-		row.actionBtn.Visible = false
-		row.frame.LayoutOrder = 1
-		row.frame.Visible = true
-		row.frame.Parent = contentScroll
+		r.dot.Visible = false
+		r.actionBtn.Visible = false
+		r.frame.LayoutOrder = 1
+		r.frame.Visible = true
+		r.frame.Parent = contentScroll
 		return
 	end
 
 	for i, item in ipairs(items) do
-		local row = getRow(i)
-		local prefix = item.isPlaying and "▶ " or ""
-		row.title.Text = prefix .. (item.track.title or "Unknown")
+		local r = getRow(i)
+		r.title.Text = item.track.title or "Unknown"
 		local dur = item.track.duration and item.track.duration > 0 and (" · " .. fmt(item.track.duration)) or ""
-		row.sub.Text = (item.track.artist or "") .. dur
-		row.actionBtn.Visible = item.mode == "add"
-		row.actionBtn.Text = "+"
-		row.frame.BackgroundColor3 = item.isPlaying and C.border or C.panel
-		row.frame.LayoutOrder = i
-		row.frame.Visible = true
-		row.frame.Parent = contentScroll
+		r.sub.Text = (item.track.artist or "") .. dur
+		r.dot.Visible = item.playing
+		r.title.Position = item.playing and UDim2.new(0, 24, 0, 8) or UDim2.new(0, 12, 0, 8)
+		r.sub.Position = item.playing and UDim2.new(0, 24, 0, 28) or UDim2.new(0, 12, 0, 28)
+		r.title.TextColor3 = item.playing and C.accent or C.text
+		r.actionBtn.Visible = item.mode == "add"
+		r.frame.BackgroundColor3 = item.playing and Color3.new(
+			C.panel.R * 0.8 + C.accent.R * 0.2,
+			C.panel.G * 0.8 + C.accent.G * 0.2,
+			C.panel.B * 0.8 + C.accent.B * 0.2
+		) or C.panel
+		r.frame.LayoutOrder = i
+		r.frame.Visible = true
+		r.frame.Parent = contentScroll
 
-		if row.tapConn then row.tapConn:Disconnect() end
-		if row.actionConn then row.actionConn:Disconnect() end
+		if r.tapConn then r.tapConn:Disconnect() end
+		if r.actConn then r.actConn:Disconnect() end
 
 		if item.mode == "play" then
 			local idx = item.idx
-			row.tapConn = row.btn.Activated:Connect(function()
-				playIndex(idx)
-			end)
-		elseif item.mode == "add" then
+			r.tapConn = r.mainBtn.Activated:Connect(function() playIndex(idx) end)
+		else
 			local tr = item.track
-			row.tapConn = row.btn.Activated:Connect(function()
-				addToQueue(tr)
-			end)
-			row.actionConn = row.actionBtn.Activated:Connect(function()
-				addToQueue(tr)
-			end)
+			r.tapConn = r.mainBtn.Activated:Connect(function() addToQueue(tr) end)
+			r.actConn = r.actionBtn.Activated:Connect(function() addToQueue(tr) end)
 		end
 	end
 end
 
 ----------------------------------------------------------------------
--- Heartbeat update (no UI.refresh needed)
+-- HEARTBEAT UPDATE
 ----------------------------------------------------------------------
 local updateConn
 updateConn = RunService.Heartbeat:Connect(function()
@@ -728,57 +814,83 @@ updateConn = RunService.Heartbeat:Connect(function()
 	local track = currentTrack()
 	local dur = sound.TimeLength
 	local pos = sound.TimePosition
-	local progress = dur > 0 and math.clamp(pos / dur, 0, 1) or 0
+	local frac = dur > 0 and math.clamp(pos / dur, 0, 1) or 0
 
-	-- Now playing
 	npTitle.Text = track and track.title or "No song playing"
 	npArtist.Text = track and track.artist or ""
 
-	-- Download bar
+	-- Album art
+	if track and track.art and track.art ~= "" then
+		if artImage.Image ~= track.art then
+			artImage.Image = track.art
+			artImage.Visible = true
+			artIcon.Visible = false
+		end
+	else
+		artImage.Visible = false
+		artIcon.Visible = true
+	end
+
+	-- Download state
 	if state.downloading then
-		dlBarBg.Visible = true
-		dlLabel.Visible = true
+		dlBg.Visible = true
+		npStatus.Visible = true
 		seekBg.Visible = false
-		timeLabel.Visible = false
-		dlBarFill.Size = UDim2.new(math.clamp(state.downloadFrac, 0, 1), 0, 1, 0)
+		timePos.Visible = false
+		timeDur.Visible = false
+		dlFill.Size = UDim2.new(math.clamp(state.downloadFrac, 0, 1), 0, 1, 0)
 		local elapsed = tick() - state.downloadStart
 		local eta = ""
 		if state.downloadFrac > 0.05 and elapsed > 1 then
-			local remaining = (elapsed / state.downloadFrac) * (1 - state.downloadFrac)
-			eta = " · ~" .. fmt(remaining) .. " left"
+			local rem = (elapsed / state.downloadFrac) * (1 - state.downloadFrac)
+			eta = " · ~" .. fmt(rem) .. " left"
 		end
-		dlLabel.Text = state.downloadProgress .. eta
+		npStatus.Text = state.downloadProgress .. eta
 	else
-		dlBarBg.Visible = false
-		dlLabel.Visible = false
+		dlBg.Visible = false
+		npStatus.Visible = false
 		seekBg.Visible = true
-		timeLabel.Visible = true
+		timePos.Visible = true
+		timeDur.Visible = true
 	end
 
-	-- Seek bar
+	-- Seek
 	if not seekDragging then
-		seekFill.Size = UDim2.new(progress, 0, 1, 0)
+		seekFill.Size = UDim2.new(frac, 0, 1, 0)
+		seekThumb.Position = UDim2.new(frac, 0, 0.5, 0)
 	end
-	timeLabel.Text = fmt(pos) .. " / " .. fmt(dur)
+	timePos.Text = fmt(pos)
+	timeDur.Text = fmt(dur)
 
-	-- Play button icon
-	ctrlBtns[2].Text = state.playing and "⏸" or "▶"
+	-- Play button
+	btnPlay.Text = state.playing and "⏸" or "▶"
 
-	-- Shuffle / loop colors
-	shuffleBtn.TextColor3 = state.shuffle and C.accent or C.subtext
-	local loopLabel = state.loopMode == "one" and "🔂" or "🔁"
-	loopBtn.Text = loopLabel
-	loopBtn.TextColor3 = state.loopMode ~= "none" and C.accent or C.subtext
+	-- Shuffle / loop
+	btnShuffle.TextColor3 = state.shuffle and C.accent or C.subtext
+	btnShuffle.BackgroundColor3 = state.shuffle and Color3.new(
+		C.border.R * 0.6 + C.accent.R * 0.4,
+		C.border.G * 0.6 + C.accent.G * 0.4,
+		C.border.B * 0.6 + C.accent.B * 0.4
+	) or C.border
+	local loopTxt = state.loopMode == "one" and "1↻" or "↻"
+	btnLoop.Text = loopTxt
+	btnLoop.TextColor3 = state.loopMode ~= "none" and C.accent or C.subtext
+	btnLoop.BackgroundColor3 = state.loopMode ~= "none" and Color3.new(
+		C.border.R * 0.6 + C.accent.R * 0.4,
+		C.border.G * 0.6 + C.accent.G * 0.4,
+		C.border.B * 0.6 + C.accent.B * 0.4
+	) or C.border
 
 	-- Volume
 	volFill.Size = UDim2.new(state.volume, 0, 1, 0)
-	volLabel.Text = "Vol " .. math.floor(state.volume * 100) .. "%"
+	volThumb.Position = UDim2.new(state.volume, 0, 0.5, 0)
+	volPct.Text = math.floor(state.volume * 100) .. "%"
 
-	-- Content (rate-limited)
+	-- Content
 	renderContent()
 
-	-- Auto-size root
-	local h = layout.AbsoluteContentSize.Y
+	-- Auto-size
+	local h = rootLayout.AbsoluteContentSize.Y
 	if math.abs(root.Size.Y.Offset - h) > 2 then
 		root.Size = UDim2.new(1, 0, 0, h)
 	end
