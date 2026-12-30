@@ -1153,6 +1153,7 @@ local POLE_LIMBS_UI = {
 local selectedPoleLimbs = { rightArm = true }
 local poleHeight = 16
 local polePicking = false
+local infinitePole = false
 
 local function renderPoles()
 	local R = ctx.reanim
@@ -1206,11 +1207,30 @@ local function renderPoles()
 		rebuild()
 	end)
 
-	local placeCard = card(52)
+	local infCard = card(52)
+	titleAndDesc(infCard, "Infinite length", "Stretch poles to max length", 110)
+	local infToggle = pill(infCard, infinitePole and "On" or "Off", infinitePole and ACCENT or OFF)
+	infToggle.MouseButton1Click:Connect(function()
+		infinitePole = not infinitePole
+		rebuild()
+	end)
+
 	local anySelected = false
 	for _ in pairs(selectedPoleLimbs) do anySelected = true; break end
-	local placeBtn = pill(placeCard, polePicking and "Cancel" or "Place poles here", polePicking and Color3.fromRGB(180, 60, 60) or (anySelected and ACCENT or OFF), 140)
-	placeBtn.Position = UDim2.new(0.5, -70, 0.5, -14)
+
+	local placeCard = card(44)
+	local placeBtn = Instance.new("TextButton")
+	placeBtn.AnchorPoint = Vector2.new(0.5, 0.5)
+	placeBtn.Position = UDim2.new(0.5, 0, 0.5, 0)
+	placeBtn.Size = UDim2.new(1, -24, 0, 30)
+	placeBtn.BackgroundColor3 = polePicking and Color3.fromRGB(180, 60, 60) or (anySelected and ACCENT or OFF)
+	placeBtn.AutoButtonColor = true
+	placeBtn.Font = Enum.Font.GothamBold
+	placeBtn.Text = polePicking and "Cancel" or "Place poles here"
+	placeBtn.TextColor3 = WHITE
+	placeBtn.TextSize = 13
+	placeBtn.Parent = placeCard
+	corner(placeBtn, 8)
 	placeBtn.MouseButton1Click:Connect(function()
 		if not R then return end
 		if polePicking then
@@ -1222,11 +1242,10 @@ local function renderPoles()
 			ctx.notify("Poles", "Pick at least one limb first", 3)
 			return
 		end
-		local cam = workspace.CurrentCamera
 		local lp = ctx.LP
 		local char = lp and lp.Character
 		local hrp = char and char:FindFirstChild("HumanoidRootPart")
-		if not hrp or not cam then
+		if not hrp then
 			ctx.notify("Poles", "No character", 3)
 			return
 		end
@@ -1236,13 +1255,12 @@ local function renderPoles()
 			limbList[#limbList + 1] = id
 		end
 		table.sort(limbList)
+		local h = infinitePole and 1000000 or poleHeight
 		for i, id in ipairs(limbList) do
 			local offset = (i - (#limbList + 1) / 2) * 3
 			local spot = hrp.CFrame * CFrame.new(offset, 0, -5)
-			local ok, msg = R.pole_place(spot, id, poleHeight)
-			if ok then
-				placed = placed + 1
-			end
+			local ok = R.pole_place(spot, id, h)
+			if ok then placed = placed + 1 end
 		end
 		if placed > 0 then
 			ctx.notify("Poles", placed .. " pole(s) placed", 2)
@@ -1255,8 +1273,18 @@ local function renderPoles()
 	local anyActive = R and R.pole_active and R.pole_active()
 	if anyActive then
 		local clearCard = card(44)
-		local clearBtn = pill(clearCard, "Clear all poles", Color3.fromRGB(180, 60, 60), 140)
-		clearBtn.Position = UDim2.new(0.5, -70, 0.5, -14)
+		local clearBtn = Instance.new("TextButton")
+		clearBtn.AnchorPoint = Vector2.new(0.5, 0.5)
+		clearBtn.Position = UDim2.new(0.5, 0, 0.5, 0)
+		clearBtn.Size = UDim2.new(1, -24, 0, 30)
+		clearBtn.BackgroundColor3 = Color3.fromRGB(180, 60, 60)
+		clearBtn.AutoButtonColor = true
+		clearBtn.Font = Enum.Font.GothamBold
+		clearBtn.Text = "Clear all poles"
+		clearBtn.TextColor3 = WHITE
+		clearBtn.TextSize = 13
+		clearBtn.Parent = clearCard
+		corner(clearBtn, 8)
 		clearBtn.MouseButton1Click:Connect(function()
 			if R and R.pole_clear then
 				R.pole_clear()
