@@ -1092,36 +1092,32 @@ local function renderLive()
 		{ id = "leftLeg",  label = "L Leg" },
 	}
 
-	local g = card(80)
+	local g = card(104)
 	label(g, { Position = UDim2.fromOffset(12, 8), Size = UDim2.new(1, -20, 0, 16), Text = "Your limbs", Font = Enum.Font.GothamBold, TextColor3 = WHITE, TextSize = 13 })
 	label(g, { Position = UDim2.fromOffset(12, 26), Size = UDim2.new(1, -20, 0, 14), Text = "Select which limbs follow your aim", TextSize = 10 })
 
-	local limbRow = Instance.new("Frame")
-	limbRow.Position = UDim2.fromOffset(10, 44)
-	limbRow.Size = UDim2.new(1, -20, 0, 30)
-	limbRow.BackgroundTransparency = 1
-	limbRow.Parent = g
-
-	local limbSpacing = Instance.new("UIListLayout")
-	limbSpacing.FillDirection = Enum.FillDirection.Horizontal
-	limbSpacing.Padding = UDim.new(0, 6)
-	limbSpacing.SortOrder = Enum.SortOrder.LayoutOrder
-	limbSpacing.Parent = limbRow
+	local limbGrid = Instance.new("Frame")
+	limbGrid.Position = UDim2.fromOffset(10, 44)
+	limbGrid.Size = UDim2.new(1, -20, 0, 52)
+	limbGrid.BackgroundTransparency = 1
+	limbGrid.Parent = g
 
 	for i, limb in ipairs(REACH_LIMBS) do
 		local selected = selectedReachLimbs[limb.id] == true
-		local b = Instance.new("TextButton")
-		b.Size = UDim2.new(1 / #REACH_LIMBS, -6, 1, 0)
-		b.BackgroundColor3 = selected and ACCENT or OFF
-		b.AutoButtonColor = true
-		b.Font = Enum.Font.GothamBold
-		b.Text = limb.label
-		b.TextColor3 = WHITE
-		b.TextSize = 12
-		b.LayoutOrder = i
-		b.Parent = limbRow
-		UI.corner(b, 6)
-		b.MouseButton1Click:Connect(function()
+		local col = (i - 1) % 2
+		local row = math.floor((i - 1) / 2)
+		local btn = Instance.new("TextButton")
+		btn.Position = UDim2.new(col * 0.5, col * 3, 0, row * 28)
+		btn.Size = UDim2.new(0.5, -6, 0, 24)
+		btn.BackgroundColor3 = selected and ACCENT or OFF
+		btn.AutoButtonColor = true
+		btn.Font = Enum.Font.GothamBold
+		btn.Text = limb.label
+		btn.TextColor3 = WHITE
+		btn.TextSize = 12
+		btn.Parent = limbGrid
+		UI.corner(btn, 6)
+		btn.MouseButton1Click:Connect(function()
 			local lid = limb.id
 			if selectedReachLimbs[lid] then
 				selectedReachLimbs[lid] = nil
@@ -1136,8 +1132,8 @@ local function renderLive()
 		end)
 	end
 
-	local reachCard = card(58)
-	titleAndDesc(reachCard, "Infinite reach", "Extend the Live aim ray beyond the normal range", 150)
+	local reachCard = card(52)
+	titleAndDesc(reachCard, "Infinite reach", "Extend aim ray beyond the normal range", 110)
 	local reachToggle = pill(reachCard, infiniteReach and "On" or "Off", infiniteReach and ACCENT or OFF)
 	reachToggle.MouseButton1Click:Connect(function()
 		infiniteReach = not infiniteReach
@@ -1162,38 +1158,34 @@ local function renderPoles()
 	local R = ctx.reanim
 	header("Poles")
 
-	local limbCard = card(80)
+	local limbCard = card(104)
 	label(limbCard, { Position = UDim2.fromOffset(12, 8), Size = UDim2.new(1, -20, 0, 16), Text = "Limbs", Font = Enum.Font.GothamBold, TextColor3 = WHITE, TextSize = 13 })
 	label(limbCard, { Position = UDim2.fromOffset(12, 26), Size = UDim2.new(1, -20, 0, 14), Text = "Pick which limbs become poles", TextSize = 10 })
 
-	local limbRow = Instance.new("Frame")
-	limbRow.Position = UDim2.fromOffset(10, 44)
-	limbRow.Size = UDim2.new(1, -20, 0, 30)
-	limbRow.BackgroundTransparency = 1
-	limbRow.Parent = limbCard
-
-	local limbSpacing = Instance.new("UIListLayout")
-	limbSpacing.FillDirection = Enum.FillDirection.Horizontal
-	limbSpacing.Padding = UDim.new(0, 6)
-	limbSpacing.SortOrder = Enum.SortOrder.LayoutOrder
-	limbSpacing.Parent = limbRow
+	local limbGrid = Instance.new("Frame")
+	limbGrid.Position = UDim2.fromOffset(10, 44)
+	limbGrid.Size = UDim2.new(1, -20, 0, 52)
+	limbGrid.BackgroundTransparency = 1
+	limbGrid.Parent = limbCard
 
 	for i, limb in ipairs(POLE_LIMBS_UI) do
 		local selected = selectedPoleLimbs[limb.id] == true
 		local active = R and R.pole_active and R.pole_active(limb.id)
 		local color = active and Color3.fromRGB(220, 160, 50) or (selected and ACCENT or OFF)
-		local b = Instance.new("TextButton")
-		b.Size = UDim2.new(1 / #POLE_LIMBS_UI, -6, 1, 0)
-		b.BackgroundColor3 = color
-		b.AutoButtonColor = true
-		b.Font = Enum.Font.GothamBold
-		b.Text = limb.label
-		b.TextColor3 = WHITE
-		b.TextSize = 12
-		b.LayoutOrder = i
-		b.Parent = limbRow
-		UI.corner(b, 6)
-		b.MouseButton1Click:Connect(function()
+		local col = (i - 1) % 2
+		local row = math.floor((i - 1) / 2)
+		local btn = Instance.new("TextButton")
+		btn.Position = UDim2.new(col * 0.5, col * 3, 0, row * 28)
+		btn.Size = UDim2.new(0.5, -6, 0, 24)
+		btn.BackgroundColor3 = color
+		btn.AutoButtonColor = true
+		btn.Font = Enum.Font.GothamBold
+		btn.Text = limb.label
+		btn.TextColor3 = WHITE
+		btn.TextSize = 12
+		btn.Parent = limbGrid
+		UI.corner(btn, 6)
+		btn.MouseButton1Click:Connect(function()
 			selectedPoleLimbs[limb.id] = not selectedPoleLimbs[limb.id] or nil
 			rebuild()
 		end)
@@ -1294,39 +1286,35 @@ local function renderAttach(items)
 	local R = ctx.reanim
 	header("Attach to player")
 
-	local limbCard = card(80)
+	local limbCard = card(104)
 	label(limbCard, { Position = UDim2.fromOffset(12, 8), Size = UDim2.new(1, -20, 0, 16), Text = "Your limbs", Font = Enum.Font.GothamBold, TextColor3 = WHITE, TextSize = 13 })
 	label(limbCard, { Position = UDim2.fromOffset(12, 26), Size = UDim2.new(1, -20, 0, 14), Text = "Select which of your limbs to attach", TextSize = 10 })
 
-	local limbRow = Instance.new("Frame")
-	limbRow.Position = UDim2.fromOffset(10, 44)
-	limbRow.Size = UDim2.new(1, -20, 0, 30)
-	limbRow.BackgroundTransparency = 1
-	limbRow.Parent = limbCard
-
-	local limbSpacing = Instance.new("UIListLayout")
-	limbSpacing.FillDirection = Enum.FillDirection.Horizontal
-	limbSpacing.Padding = UDim.new(0, 6)
-	limbSpacing.SortOrder = Enum.SortOrder.LayoutOrder
-	limbSpacing.Parent = limbRow
+	local limbGrid = Instance.new("Frame")
+	limbGrid.Position = UDim2.fromOffset(10, 44)
+	limbGrid.Size = UDim2.new(1, -20, 0, 52)
+	limbGrid.BackgroundTransparency = 1
+	limbGrid.Parent = limbCard
 
 	for i, limb in ipairs(ATTACH_LIMBS) do
 		local selected = selectedAttachLimbs[limb.id] == true
 		local attached = R and R.trick_attached and R.trick_attached(limb.id)
 		local color = selected and ACCENT or (attached and Color3.fromRGB(80, 180, 80) or OFF)
-		local b = Instance.new("TextButton")
-		b.Size = UDim2.new(1 / #ATTACH_LIMBS, -6, 1, 0)
-		b.BackgroundColor3 = color
-		b.AutoButtonColor = true
-		b.Font = Enum.Font.GothamBold
-		b.Text = limb.label
-		b.TextColor3 = WHITE
-		b.TextSize = 11
-		b.LayoutOrder = i
-		b.Parent = limbRow
-		corner(b, 8)
+		local col = (i - 1) % 2
+		local row = math.floor((i - 1) / 2)
+		local btn = Instance.new("TextButton")
+		btn.Position = UDim2.new(col * 0.5, col * 3, 0, row * 28)
+		btn.Size = UDim2.new(0.5, -6, 0, 24)
+		btn.BackgroundColor3 = color
+		btn.AutoButtonColor = true
+		btn.Font = Enum.Font.GothamBold
+		btn.Text = limb.label
+		btn.TextColor3 = WHITE
+		btn.TextSize = 12
+		btn.Parent = limbGrid
+		corner(btn, 6)
 		local lid = limb.id
-		b.MouseButton1Click:Connect(function()
+		btn.MouseButton1Click:Connect(function()
 			selectedAttachLimbs[lid] = not selectedAttachLimbs[lid]
 			if R and R.trick_attach and attachedPlayer and attachedPlayer.Parent then
 				if selectedAttachLimbs[lid] then
@@ -1351,27 +1339,22 @@ local function renderAttach(items)
 		rowFrame.BackgroundTransparency = 1
 		rowFrame.Parent = targetCard
 
-		local rl = Instance.new("UIListLayout")
-		rl.FillDirection = Enum.FillDirection.Horizontal
-		rl.Padding = UDim.new(0, 5)
-		rl.SortOrder = Enum.SortOrder.LayoutOrder
-		rl.Parent = rowFrame
-
+		local n = #row
 		for ci, part in ipairs(row) do
 			local selected = selectedTargetPart == part.id
-			local b = Instance.new("TextButton")
-			b.Size = UDim2.new(1 / #row, -5, 1, 0)
-			b.BackgroundColor3 = selected and ACCENT or OFF
-			b.AutoButtonColor = true
-			b.Font = Enum.Font.Gotham
-			b.Text = part.label
-			b.TextColor3 = WHITE
-			b.TextSize = 10
-			b.LayoutOrder = ci
-			b.Parent = rowFrame
-			corner(b, 6)
+			local btn = Instance.new("TextButton")
+			btn.Position = UDim2.new((ci - 1) / n, 3, 0, 0)
+			btn.Size = UDim2.new(1 / n, -6, 1, 0)
+			btn.BackgroundColor3 = selected and ACCENT or OFF
+			btn.AutoButtonColor = true
+			btn.Font = Enum.Font.Gotham
+			btn.Text = part.label
+			btn.TextColor3 = WHITE
+			btn.TextSize = 10
+			btn.Parent = rowFrame
+			corner(btn, 6)
 			local pid = part.id
-			b.MouseButton1Click:Connect(function()
+			btn.MouseButton1Click:Connect(function()
 				if selectedTargetPart == pid then
 					selectedTargetPart = nil
 				else
