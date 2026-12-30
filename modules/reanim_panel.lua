@@ -253,6 +253,7 @@ gui.Enabled = false
 gui.Parent = LP:WaitForChild("PlayerGui")
 
 ctx.onCleanup(function()
+	stopStateAnims()
 	gui:Destroy()
 end)
 
@@ -1403,9 +1404,94 @@ end
 
 local emoteQuery = ""
 local emoteFilter = "all"
+local emoteCategoryFilter = "all"
 local favoriteEmotes = {}
 loadEmoteFavs()
 loadEmoteBinds()
+
+local NSFW_KEYWORDS = {
+	"thrust", "twerk", "hump", "fuck", "blowjob", "dick", "missionary",
+	"cowgirl", "scissor", "grind", "ass slap", "sex", "ride it", "jerk",
+	"motorboat", "footjob", "cave dive", "feel up", "meat slap", "suck",
+	"lap dance", "pole dance", "strip", "doggy", "gyat", "freaky",
+	"devious rub", "face grind", "head fuck", "double rub", "half missionary",
+	"wall hump", "hip fuck", "d all in", "og sex", "reverse cowgirl",
+	"side fuck", "sgo thrust", "sexy", "nsfw", "rub", "caress",
+}
+local WALK_KEYWORDS = { "walk", "run", "stride", "step", "jog", "sprint", "strut", "march", "nicki walk", "scared run" }
+local IDLE_KEYWORDS = { "idle", "afk", "standing", "rest", "pose", "sit", "lean", "vibe idle", "float", "lay" }
+
+local function classifyEmote(title)
+	local low = string.lower(title)
+	for _, kw in ipairs(NSFW_KEYWORDS) do
+		if string.find(low, kw, 1, true) then return "nsfw" end
+	end
+	for _, kw in ipairs(WALK_KEYWORDS) do
+		if string.find(low, kw, 1, true) then return "walk" end
+	end
+	for _, kw in ipairs(IDLE_KEYWORDS) do
+		if string.find(low, kw, 1, true) then return "idle" end
+	end
+	return "normal"
+end
+
+local stateAnims = { idle = nil, walk = nil, jump = nil }
+local stateAnimsEnabled = false
+local stateAnimConn = nil
+local stateAssigning = nil
+local lastStateSwitch = 0
+
+local function getEmoteUrl(emote)
+	if emote.online and emote.url then return emote.url end
+	if emote.file then return EMOTE_BASE_URL .. emote.file end
+	return nil
+end
+
+local function stopStateAnims()
+	if stateAnimConn then stateAnimConn:Disconnect() stateAnimConn = nil end
+end
+
+local function startStateAnims()
+	stopStateAnims()
+	if not stateAnimsEnabled then return end
+	local R = ctx.reanim
+	if not R then return end
+	local Run = ctx.services.RunService
+	local lp = ctx.LP
+	local lastState = ""
+	stateAnimConn = Run.PreSimulation:Connect(function()
+		if not stateAnimsEnabled then stopStateAnims() return end
+		local char = lp and lp.Character
+		if not char then return end
+		local hum = char:FindFirstChildOfClass("Humanoid")
+		if not hum then return end
+		local now = tick()
+		if now - lastStateSwitch < 0.2 then return end
+		local newState
+		if hum.FloorMaterial == Enum.Material.Air then
+			newState = "jump"
+		elseif hum.MoveDirection.Magnitude >= 0.1 then
+			newState = "walk"
+		else
+			newState = "idle"
+		end
+		if newState == lastState then return end
+		local slot = stateAnims[newState]
+		if not slot then
+			if newState == "jump" then return end
+			slot = stateAnims["idle"]
+			if not slot then return end
+			newState = "idle"
+			if newState == lastState then return end
+		end
+		lastState = newState
+		lastStateSwitch = now
+		local url = getEmoteUrl(slot)
+		if url then
+			task.spawn(function() R.play_animation(url, emoteSpeed) end)
+		end
+	end)
+end
 local EMOTE_BASE_URL = "https://raw.githubusercontent.com/aphesari1-spec/CHILLZ-ADMIN/refs/heads/claude/dreamy-meitner-gsnrai/"
 
 local ONLINE_INDEX_URL = EMOTE_BASE_URL .. "emotes/online_index.lua"
@@ -1741,6 +1827,10 @@ end
 local function emoteMatches(emote)
 	if emoteFilter == "favorites" and not favoriteEmotes[emote.id] then return false end
 	if emoteFilter == "custom" and not emote.userAdded then return false end
+	if emoteFilter == "all" and emoteCategoryFilter ~= "all" then
+		local cat = classifyEmote(emote.title)
+		if cat ~= emoteCategoryFilter then return false end
+	end
 	local q = string.lower(emoteQuery)
 	if q == "" then return true end
 	return string.find(string.lower(emote.title .. " " .. (emote.caption or "")), q, 1, true) ~= nil
@@ -1831,6 +1921,13 @@ local function renderEmoteRow(emote)
 		rebuild()
 	end)
 	ctx.bind(play.Activated, function()
+		if stateAssigning then
+			stateAnims[stateAssigning] = emote
+			stateAssigning = nil
+			ctx.notify("Emotes", "Set " .. emote.title .. " as state emote", 2)
+			rebuild()
+			return
+		end
 		playEmote(emote)
 	end)
 	return row
@@ -1883,11 +1980,144 @@ local function renderEmotes()
 		local id = tab.id
 		ctx.bind(b.Activated, function()
 			emoteFilter = id
+			emoteCategoryFilter = "all"
 			onlineScrollOffset = 0
 			emoteScrollOffset = 0
 			if id == "online" then loadOnlineIndex() end
 			rebuild()
 		end)
+	end
+
+	if emoteFilter == "all" then
+		local subTabs = card(32)
+		local subDefs = {
+			{ id = "all", text = "All" },
+			{ id = "normal", text = "Normal" },
+			{ id = "nsfw", text = "NSFW" },
+			{ id = "walk", text = "Walk" },
+			{ id = "idle", text = "Idle" },
+		}
+		local subCount = #subDefs
+		for i, sub in ipairs(subDefs) do
+			local sel = emoteCategoryFilter == sub.id
+			local sb = Instance.new("TextButton")
+			sb.Position = UDim2.new((i - 1) / subCount, 3, 0, 3)
+			sb.Size = UDim2.new(1 / subCount, -6, 1, -6)
+			sb.BackgroundColor3 = sel and Color3.fromRGB(80, 90, 120) or PANEL
+			sb.AutoButtonColor = true
+			sb.Font = Enum.Font.Gotham
+			sb.Text = sub.text
+			sb.TextColor3 = sel and WHITE or SUB
+			sb.TextSize = 11
+			sb.Parent = subTabs
+			corner(sb, 6)
+			local sid = sub.id
+			ctx.bind(sb.Activated, function()
+				emoteCategoryFilter = sid
+				emoteScrollOffset = 0
+				rebuild()
+			end)
+		end
+	end
+
+	do
+		local stateRow = card(stateAnimsEnabled and 130 or 40)
+		local toggleBtn = Instance.new("TextButton")
+		toggleBtn.Position = UDim2.fromOffset(14, 6)
+		toggleBtn.Size = UDim2.new(0, 28, 0, 28)
+		toggleBtn.BackgroundColor3 = stateAnimsEnabled and ACCENT or PANEL
+		toggleBtn.Font = Enum.Font.GothamBold
+		toggleBtn.Text = stateAnimsEnabled and "ON" or "OFF"
+		toggleBtn.TextColor3 = stateAnimsEnabled and Color3.new(0,0,0) or SUB
+		toggleBtn.TextSize = 9
+		toggleBtn.AutoButtonColor = true
+		toggleBtn.Parent = stateRow
+		corner(toggleBtn, 6)
+		label(stateRow, {
+			Position = UDim2.fromOffset(48, 10),
+			Size = UDim2.new(1, -56, 0, 20),
+			Font = Enum.Font.GothamBold,
+			Text = "State Animations",
+			TextColor3 = WHITE,
+			TextSize = 12,
+			TextXAlignment = Enum.TextXAlignment.Left,
+		})
+		ctx.bind(toggleBtn.Activated, function()
+			stateAnimsEnabled = not stateAnimsEnabled
+			if stateAnimsEnabled then startStateAnims() else stopStateAnims() end
+			rebuild()
+		end)
+
+		if stateAnimsEnabled then
+			local slotDefs = {
+				{ key = "idle", text = "Idle" },
+				{ key = "walk", text = "Walk" },
+				{ key = "jump", text = "Jump" },
+			}
+			for si, slot in ipairs(slotDefs) do
+				local yOff = 36 + (si - 1) * 30
+				local assigned = stateAnims[slot.key]
+				local isAssigning = stateAssigning == slot.key
+				label(stateRow, {
+					Position = UDim2.fromOffset(14, yOff + 4),
+					Size = UDim2.new(0, 40, 0, 20),
+					Font = Enum.Font.GothamBold,
+					Text = slot.text .. ":",
+					TextColor3 = SUB,
+					TextSize = 11,
+					TextXAlignment = Enum.TextXAlignment.Left,
+				})
+				local nameLabel = label(stateRow, {
+					Position = UDim2.fromOffset(60, yOff + 4),
+					Size = UDim2.new(1, -160, 0, 20),
+					Font = Enum.Font.Gotham,
+					Text = isAssigning and "Tap an emote..." or (assigned and assigned.title or "None"),
+					TextColor3 = isAssigning and Color3.fromRGB(220, 180, 60) or (assigned and WHITE or SUB),
+					TextSize = 11,
+					TextXAlignment = Enum.TextXAlignment.Left,
+					TextTruncate = Enum.TextTruncate.AtEnd,
+				})
+				local setBtn = Instance.new("TextButton")
+				setBtn.AnchorPoint = Vector2.new(1, 0)
+				setBtn.Position = UDim2.new(1, -56, 0, yOff + 2)
+				setBtn.Size = UDim2.fromOffset(40, 22)
+				setBtn.BackgroundColor3 = isAssigning and Color3.fromRGB(220, 180, 60) or CARD
+				setBtn.Font = Enum.Font.GothamBold
+				setBtn.Text = isAssigning and "Cancel" or "Set"
+				setBtn.TextColor3 = isAssigning and Color3.new(0,0,0) or WHITE
+				setBtn.TextSize = 10
+				setBtn.AutoButtonColor = true
+				setBtn.Parent = stateRow
+				corner(setBtn, 6)
+				local skey = slot.key
+				ctx.bind(setBtn.Activated, function()
+					if stateAssigning == skey then
+						stateAssigning = nil
+					else
+						stateAssigning = skey
+					end
+					rebuild()
+				end)
+				if assigned then
+					local clearBtn = Instance.new("TextButton")
+					clearBtn.AnchorPoint = Vector2.new(1, 0)
+					clearBtn.Position = UDim2.new(1, -14, 0, yOff + 2)
+					clearBtn.Size = UDim2.fromOffset(36, 22)
+					clearBtn.BackgroundColor3 = Color3.fromRGB(80, 40, 40)
+					clearBtn.Font = Enum.Font.GothamBold
+					clearBtn.Text = "X"
+					clearBtn.TextColor3 = Color3.fromRGB(255, 80, 80)
+					clearBtn.TextSize = 10
+					clearBtn.AutoButtonColor = true
+					clearBtn.Parent = stateRow
+					corner(clearBtn, 6)
+					ctx.bind(clearBtn.Activated, function()
+						stateAnims[skey] = nil
+						rebuild()
+					end)
+				end
+			end
+		end
 	end
 
 	renderFooter()
