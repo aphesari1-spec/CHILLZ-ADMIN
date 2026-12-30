@@ -402,7 +402,7 @@ function SC.resolveStream(track, onProgress)
 	local debugLog = {}
 	local function dbg(msg)
 		debugLog[#debugLog + 1] = msg
-		warn("[ChillzMusic] " .. msg)
+		print("[ChillzMusic] " .. msg)
 	end
 
 	if type(trans) == "table" then
@@ -504,16 +504,16 @@ function SC.download(track, onProgress)
 
 	local data, err, kind = SC.resolveStream(track, onProgress)
 	if not data then
-		warn("[ChillzMusic] resolveStream failed: " .. tostring(err))
+		print("[ChillzMusic] resolveStream failed: " .. tostring(err))
 		return nil, err
 	end
-	warn("[ChillzMusic] resolveStream ok: kind=" .. tostring(kind) .. " size=" .. #data .. " first4=0x" .. string.format("%02X%02X%02X%02X", data:byte(1, 4)))
+	print("[ChillzMusic] resolveStream ok: kind=" .. tostring(kind) .. " size=" .. #data .. " first4=0x" .. string.format("%02X%02X%02X%02X", data:byte(1, 4)))
 	if #data < 1024 then return nil, "Audio too small (" .. #data .. " bytes)" end
 
 	local ext = extFromBody(data)
-	warn("[ChillzMusic] extFromBody=" .. tostring(ext))
+	print("[ChillzMusic] extFromBody=" .. tostring(ext))
 	if not ext then
-		warn("[ChillzMusic] REJECTED: data not recognized as audio. First 32 bytes: " .. data:sub(1, 32):gsub(".", function(c) return string.format("%02X ", c:byte()) end))
+		print("[ChillzMusic] REJECTED: data not recognized as audio. First 32 bytes: " .. data:sub(1, 32):gsub(".", function(c) return string.format("%02X ", c:byte()) end))
 		return nil, "Downloaded data is not playable audio"
 	end
 
