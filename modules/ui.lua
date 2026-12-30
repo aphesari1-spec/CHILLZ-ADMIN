@@ -1000,7 +1000,9 @@ function builders.player_card(def, sub, order, idx)
 		local gh = catGridH(catIdx)
 		gridContainer.Size = UDim2.new(1, 0, 0, gh)
 		menuFrame.Size = UDim2.new(1, -16, 0, TAB_BAR_H + TAB_GAP + gh)
-		holder.Size = UDim2.new(1, 0, 0, expandedH())
+		if expanded then
+			holder.Size = UDim2.new(1, 0, 0, expandedH())
+		end
 		for ti, tb in ipairs(tabBtns) do
 			tb.BackgroundColor3 = ti == catIdx and C.accent or C.border
 			tb.TextColor3 = ti == catIdx and Color3.new(1, 1, 1) or C.subtext
