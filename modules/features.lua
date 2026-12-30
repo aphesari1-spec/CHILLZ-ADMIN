@@ -910,11 +910,11 @@ local VIS_FONT_MED = Font.new("rbxasset://fonts/families/Montserrat.json", Enum.
 
 local function visColor(plr)
 	if plr.Team and LP.Team and plr.Team == LP.Team then
-		return Color3.fromRGB(0, 200, 150)
+		return Color3.fromRGB(90, 220, 160)
 	end
 	local ok, isFriend = pcall(function() return LP:IsFriendsWith(plr.UserId) end)
-	if ok and isFriend then return Color3.fromRGB(80, 160, 255) end
-	return Color3.fromRGB(255, 70, 70)
+	if ok and isFriend then return Color3.fromRGB(50, 190, 255) end
+	return Color3.fromRGB(255, 80, 80)
 end
 
 local function visRoot(char)
@@ -940,11 +940,11 @@ end
 local function visMakeLabel(entry, p, adornee)
 	if entry.bb then entry.bb.Adornee = adornee; return end
 	local bb = Instance.new("BillboardGui")
-	bb.Name = "CHILLZ_ESP_" .. tostring(p.UserId)
+	bb.Name = "CZ_E_" .. tostring(p.UserId)
 	bb.AlwaysOnTop = true
 	bb.LightInfluence = 0
-	bb.Size = UDim2.fromOffset(280, 50)
-	bb.StudsOffsetWorldSpace = Vector3.new(0, 4.2, 0)
+	bb.Size = UDim2.fromOffset(260, 52)
+	bb.StudsOffsetWorldSpace = Vector3.new(0, 4.0, 0)
 	bb.Adornee = adornee
 	bb.Parent = vis.folder
 
@@ -952,36 +952,44 @@ local function visMakeLabel(entry, p, adornee)
 	pill.Name = "Pill"
 	pill.AnchorPoint = Vector2.new(0.5, 1)
 	pill.Position = UDim2.new(0.5, 0, 1, -2)
-	pill.Size = UDim2.fromOffset(130, 44)
-	pill.BackgroundColor3 = Color3.new(1, 1, 1)
-	pill.BackgroundTransparency = 0.12
+	pill.Size = UDim2.fromOffset(140, 42)
+	pill.BackgroundColor3 = Color3.fromRGB(14, 15, 20)
+	pill.BackgroundTransparency = 0.08
 	pill.BorderSizePixel = 0
 	pill.Parent = bb
 
 	local corner = Instance.new("UICorner")
-	corner.CornerRadius = UDim.new(1, 0)
+	corner.CornerRadius = UDim.new(0, 10)
 	corner.Parent = pill
 
-	local grad = Instance.new("UIGradient")
-	grad.Rotation = 90
-	grad.Color = ColorSequence.new(Color3.fromRGB(8, 8, 9), Color3.fromRGB(26, 26, 28))
-	grad.Parent = pill
-
 	local rim = Instance.new("UIStroke")
-	rim.Color = Color3.new(1, 1, 1)
+	rim.Color = Color3.fromRGB(40, 44, 52)
 	rim.Thickness = 1
-	rim.Transparency = 0.86
+	rim.Transparency = 0.4
 	rim.Parent = pill
 
 	local scale = Instance.new("UIScale")
 	scale.Parent = pill
 
+	-- accent bar on left
+	local accentBar = Instance.new("Frame")
+	accentBar.Name = "AccentBar"
+	accentBar.Size = UDim2.new(0, 3, 1, -12)
+	accentBar.Position = UDim2.new(0, 6, 0, 6)
+	accentBar.BackgroundColor3 = visColor(p)
+	accentBar.BorderSizePixel = 0
+	accentBar.Parent = pill
+	local abCorner = Instance.new("UICorner")
+	abCorner.CornerRadius = UDim.new(0, 2)
+	abCorner.Parent = accentBar
+
+	-- avatar
 	local avatar = Instance.new("ImageLabel")
 	avatar.Name = "Avatar"
 	avatar.AnchorPoint = Vector2.new(0, 0.5)
-	avatar.Position = UDim2.new(0, 5, 0.5, 0)
-	avatar.Size = UDim2.fromOffset(30, 30)
-	avatar.BackgroundColor3 = Color3.fromRGB(40, 40, 44)
+	avatar.Position = UDim2.new(0, 14, 0.5, -2)
+	avatar.Size = UDim2.fromOffset(26, 26)
+	avatar.BackgroundColor3 = Color3.fromRGB(30, 32, 40)
 	avatar.BorderSizePixel = 0
 	avatar.Image = "rbxthumb://type=AvatarHeadShot&id=" .. tostring(p.UserId) .. "&w=48&h=48"
 	avatar.Parent = pill
@@ -992,38 +1000,40 @@ local function visMakeLabel(entry, p, adornee)
 
 	local ring = Instance.new("UIStroke")
 	ring.Color = visColor(p)
-	ring.Thickness = 1.25
+	ring.Thickness = 1.5
 	ring.Parent = avatar
 
+	-- name
 	local nameLabel = Instance.new("TextLabel")
 	nameLabel.Name = "Name"
 	nameLabel.BackgroundTransparency = 1
-	nameLabel.Position = UDim2.fromOffset(43, 5)
-	nameLabel.Size = UDim2.new(1, -55, 0, 16)
+	nameLabel.Position = UDim2.fromOffset(46, 4)
+	nameLabel.Size = UDim2.new(1, -56, 0, 15)
 	nameLabel.FontFace = VIS_FONT
-	nameLabel.TextSize = 13
-	nameLabel.TextColor3 = Color3.fromRGB(242, 242, 244)
+	nameLabel.TextSize = 12
+	nameLabel.TextColor3 = Color3.fromRGB(230, 232, 240)
 	nameLabel.TextXAlignment = Enum.TextXAlignment.Left
 	nameLabel.TextTruncate = Enum.TextTruncate.AtEnd
 	nameLabel.Parent = pill
 
+	-- distance
 	local subLabel = Instance.new("TextLabel")
 	subLabel.Name = "Sub"
 	subLabel.BackgroundTransparency = 1
-	subLabel.Position = UDim2.fromOffset(43, 20)
-	subLabel.Size = UDim2.new(1, -55, 0, 13)
+	subLabel.Position = UDim2.fromOffset(46, 19)
+	subLabel.Size = UDim2.new(1, -56, 0, 12)
 	subLabel.FontFace = VIS_FONT_MED
-	subLabel.TextSize = 11
-	subLabel.TextColor3 = Color3.fromRGB(154, 154, 162)
+	subLabel.TextSize = 10
+	subLabel.TextColor3 = Color3.fromRGB(120, 124, 135)
 	subLabel.TextXAlignment = Enum.TextXAlignment.Left
 	subLabel.Parent = pill
 
+	-- health bar
 	local track = Instance.new("Frame")
 	track.Name = "Health"
-	track.Position = UDim2.fromOffset(43, 35)
-	track.Size = UDim2.new(1, -57, 0, 2)
-	track.BackgroundColor3 = Color3.new(1, 1, 1)
-	track.BackgroundTransparency = 0.86
+	track.Position = UDim2.fromOffset(46, 33)
+	track.Size = UDim2.new(1, -56, 0, 3)
+	track.BackgroundColor3 = Color3.fromRGB(30, 32, 40)
 	track.BorderSizePixel = 0
 	track.Parent = pill
 
@@ -1033,7 +1043,7 @@ local function visMakeLabel(entry, p, adornee)
 
 	local fill = Instance.new("Frame")
 	fill.Size = UDim2.fromScale(1, 1)
-	fill.BackgroundColor3 = Color3.fromRGB(78, 229, 154)
+	fill.BackgroundColor3 = Color3.fromRGB(90, 220, 160)
 	fill.BorderSizePixel = 0
 	fill.Parent = track
 
@@ -1047,6 +1057,7 @@ local function visMakeLabel(entry, p, adornee)
 	entry.scale = scale
 	entry.avatar = avatar
 	entry.ring = ring
+	entry.accentBar = accentBar
 	entry.nameLabel = nameLabel
 	entry.subLabel = subLabel
 	entry.track = track
@@ -1060,18 +1071,20 @@ local function visPaintLabel(entry, p, char, dist, col)
 	entry.nameLabel.Text = p.DisplayName
 	entry.subLabel.Text = dist > 0 and (dist .. " studs") or "nearby"
 	entry.ring.Color = col
+	if entry.accentBar then entry.accentBar.BackgroundColor3 = col end
 	entry.fill.Size = UDim2.fromScale(hp, 1)
-	entry.fill.BackgroundColor3 = hp > 0.6 and Color3.fromRGB(78, 229, 154) or hp > 0.3 and Color3.fromRGB(255, 170, 64) or Color3.fromRGB(255, 92, 92)
-	entry.scale.Scale = math.clamp(1 - (dist - 40) / 400, 0.62, 1)
-	local fade = math.clamp((dist - 80) / 500, 0, 0.45)
-	entry.pill.BackgroundTransparency = 0.12 + fade
-	entry.rim.Transparency = 0.86 + fade * 0.3
+	entry.fill.BackgroundColor3 = hp > 0.6 and Color3.fromRGB(90, 220, 160) or hp > 0.3 and Color3.fromRGB(255, 180, 70) or Color3.fromRGB(255, 85, 85)
+	entry.scale.Scale = math.clamp(1 - (dist - 40) / 400, 0.6, 1)
+	local fade = math.clamp((dist - 80) / 500, 0, 0.5)
+	entry.pill.BackgroundTransparency = 0.08 + fade
+	entry.rim.Transparency = 0.4 + fade * 0.4
 	entry.nameLabel.TextTransparency = fade
 	entry.subLabel.TextTransparency = fade
 	entry.avatar.ImageTransparency = fade
 	entry.avatar.BackgroundTransparency = fade
 	entry.ring.Transparency = fade
-	entry.track.BackgroundTransparency = 0.86 + fade * 0.2
+	if entry.accentBar then entry.accentBar.BackgroundTransparency = fade end
+	entry.track.BackgroundTransparency = fade
 	entry.fill.BackgroundTransparency = fade
 end
 
