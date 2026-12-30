@@ -120,46 +120,26 @@ local function buildMicHud()
     end)
     local sg = ctx.ui.new("ScreenGui", {
         Name = "Chillz_MicToggleGUI", ResetOnSpawn = false,
-        DisplayOrder = order + 1, IgnoreGuiInset = true, Parent = host,
+        DisplayOrder = order + 1, Parent = host,
     })
     micGui = sg
-
-    -- blocker covers the native mic icon area so nothing bleeds through
-    local blocker = ctx.ui.new("Frame", {
-        Name = "Blocker",
-        Position = UDim2.new(0, 328, 0, 0),
-        Size = UDim2.fromOffset(60, 54),
-        BackgroundColor3 = Color3.new(0, 0, 0),
-        BackgroundTransparency = 0,
-        BorderSizePixel = 0, ZIndex = 1,
-        Parent = sg,
-    })
-
-    -- pill sits right after the top bar buttons, visually attached
     local pill = ctx.ui.new("Frame", {
-        Name = "Pill",
-        Position = UDim2.new(0, 330, 0, 10),
-        Size = UDim2.fromOffset(78, 34), Active = true,
-        BackgroundColor3 = Color3.fromRGB(28, 28, 28),
-        BackgroundTransparency = 0,
-        BorderSizePixel = 0, ZIndex = 2,
-        Parent = sg,
+        Name = "Pill", Position = UDim2.new(0, 155, 0, -45),
+        Size = UDim2.fromOffset(80, 34), Active = true,
+        BackgroundColor3 = MIC_BG, BackgroundTransparency = 0.1,
+        BorderSizePixel = 0, Parent = sg,
     })
-    -- left side has less rounding to look connected to the bar
-    local pillCorner = Instance.new("UICorner")
-    pillCorner.CornerRadius = UDim.new(0, 8)
-    pillCorner.Parent = pill
-
+    ctx.ui.corner(pill, 17)
     local sk = ctx.ui.new("UIStroke", {
         Color = S.muted and MIC_RED or MIC_GREEN,
-        Thickness = 1, Transparency = 0.5, Parent = pill,
+        Thickness = 1.2, Transparency = 0.3, Parent = pill,
     })
     local dot = ctx.ui.new("Frame", {
         Name = "Dot", AnchorPoint = Vector2.new(0, 0.5),
         Position = UDim2.new(0, 10, 0.5, 0),
         Size = UDim2.fromOffset(8, 8),
         BackgroundColor3 = S.muted and MIC_RED or MIC_GREEN,
-        BorderSizePixel = 0, ZIndex = 3, Parent = pill,
+        BorderSizePixel = 0, Parent = pill,
     })
     ctx.ui.corner(dot, 4)
     local lbl = ctx.ui.new("TextLabel", {
@@ -169,11 +149,11 @@ local function buildMicHud()
         Font = Enum.Font.GothamBold, TextSize = 11,
         Text = S.muted and "MUTED" or "LIVE",
         TextColor3 = S.muted and MIC_RED or MIC_GREEN,
-        ZIndex = 3, Parent = pill,
+        Parent = pill,
     })
     local hit = ctx.ui.new("TextButton", {
         BackgroundTransparency = 1, Size = UDim2.fromScale(1, 1),
-        Text = "", ZIndex = 4, Parent = pill,
+        Text = "", ZIndex = 2, Parent = pill,
     })
     hit.Activated:Connect(function()
         S.muted = not S.muted
@@ -271,36 +251,23 @@ local function methodTwo()
     overlayGui = sg
 
     -- anchor to native position
-    local anchorPos = Vector2.new(328, 10)
+    local anchorPos = Vector2.new(164, 17)
     local anchor = (nativeIcon and nativeIcon.AbsolutePosition.X > 50 and nativeIcon.AbsolutePosition)
                 or (nativeBtn and nativeBtn.AbsolutePosition.X > 50 and nativeBtn.AbsolutePosition)
     if anchor and anchor.X > 0 and anchor.Y >= 0 then
         anchorPos = Vector2.new(anchor.X - 10, anchor.Y - 2)
     end
 
-    -- blocker covers native mic icon
-    local blocker2 = ctx.ui.new("Frame", {
-        Name = "Blocker",
-        Position = UDim2.fromOffset(anchorPos.X - 2, 0),
-        Size = UDim2.fromOffset(60, 54),
-        BackgroundColor3 = Color3.new(0, 0, 0),
-        BackgroundTransparency = 0,
-        BorderSizePixel = 0, ZIndex = 9999, Parent = sg,
-    })
-
     local pill = ctx.ui.new("Frame", {
         Name = "MicPill", Position = UDim2.fromOffset(anchorPos.X, anchorPos.Y),
-        Size = UDim2.fromOffset(78, 34), Active = true,
-        BackgroundColor3 = Color3.fromRGB(28, 28, 28),
-        BackgroundTransparency = 0,
+        Size = UDim2.fromOffset(80, 34), Active = true,
+        BackgroundColor3 = MIC_BG, BackgroundTransparency = 0.1,
         BorderSizePixel = 0, ZIndex = 10000, Parent = sg,
     })
-    local pc2 = Instance.new("UICorner")
-    pc2.CornerRadius = UDim.new(0, 8)
-    pc2.Parent = pill
+    ctx.ui.corner(pill, 17)
     local sk = ctx.ui.new("UIStroke", {
-        Color = MIC_RED, Thickness = 1,
-        Transparency = 0.5, ZIndex = 10000, Parent = pill,
+        Color = MIC_RED, Thickness = 1.2,
+        Transparency = 0.3, ZIndex = 10000, Parent = pill,
     })
     local dot = ctx.ui.new("Frame", {
         Name = "Dot", AnchorPoint = Vector2.new(0, 0.5),
