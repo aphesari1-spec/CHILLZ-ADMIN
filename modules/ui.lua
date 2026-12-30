@@ -1269,6 +1269,13 @@ function builders.server(def, sub, order, idx)
 	end)
 end
 
+function builders.custom(def, sub, order)
+	if def.frame then
+		def.frame.LayoutOrder = order
+		def.frame.Parent = list
+	end
+end
+
 function builders.footer(def, sub, order)
 	local b = UI.new("TextButton", {
 		Size = UDim2.new(1, 0, 0, 30),
@@ -1515,8 +1522,10 @@ local function clearList(preserveScroll)
 	table.clear(liveActions)
 	list.ScrollingEnabled = true
 	for _, child in ipairs(list:GetChildren()) do
-		if child:IsA("GuiObject") then
+		if child:IsA("GuiObject") and not child:GetAttribute("Persistent") then
 			child:Destroy()
+		elseif child:IsA("GuiObject") and child:GetAttribute("Persistent") then
+			child.Parent = nil
 		end
 	end
 	if not preserveScroll then
