@@ -82,6 +82,74 @@ local function extFromBody(data)
 	return nil
 end
 
+local function stripMpegTs(data)
+	if type(data) ~= "string" or #data < 376 then return nil end
+	if data:byte(1) ~= 0x47 then return nil end
+	if data:byte(189) ~= 0x47 then return nil end
+	local chunks = {}
+	local pos = 1
+	local len = #data
+	while pos + 187 <= len do
+		if data:byte(pos) ~= 0x47 then break end
+		local b4 = data:byte(pos + 3) or 0
+		local hasPayload = bit32.band(b4, 0x10) ~= 0
+		local hasAdapt = bit32.band(b4, 0x20) ~= 0
+		if hasPayload then
+			local pStart = pos + 4
+			if hasAdapt then
+				pStart = pos + 5 + (data:byte(pos + 4) or 0)
+			end
+			if pStart <= pos + 187 then
+				if data:byte(pStart) == 0 and data:byte(pStart + 1) == 0
+					and data:byte(pStart + 2) == 1 then
+					local pesHdrLen = data:byte(pStart + 8) or 0
+					local audioStart = pStart + 9 + pesHdrLen
+					if audioStart <= pos + 187 then
+						chunks[#chunks + 1] = data:sub(audioStart, pos + 187)
+					end
+				else
+					chunks[#chunks + 1] = data:sub(pStart, pos + 187)
+				end
+			end
+		end
+		pos = pos + 188
+	end
+	if #chunks == 0 then return nil end
+	local ok, out = pcall(table.concat, chunks)
+	return ok and out or nil
+end
+
+local function findAudioStart(data)
+	if type(data) ~= "string" or #data < 4 then return nil end
+	if data:sub(1, 3) == "ID3" then return data end
+	if data:sub(1, 4) == "OggS" then return data end
+	if data:sub(1, 4) == "RIFF" and #data >= 12 and data:sub(9, 12) == "WAVE" then return data end
+	local searchLen = math.min(#data - 1, 8192)
+	for i = 1, searchLen do
+		local b1, b2 = data:byte(i, i + 1)
+		if b1 == 0xFF and b2 and b2 >= 0xE0 then
+			return data:sub(i)
+		end
+	end
+	return nil
+end
+
+local function cleanAudioData(data)
+	if type(data) ~= "string" or #data < 128 then return nil end
+	if extFromBody(data) then return data end
+	if data:byte(1) == 0x47 then
+		local stripped = stripMpegTs(data)
+		if stripped then
+			if extFromBody(stripped) then return stripped end
+			local trimmed = findAudioStart(stripped)
+			if trimmed and extFromBody(trimmed) then return trimmed end
+		end
+	end
+	local trimmed = findAudioStart(data)
+	if trimmed and extFromBody(trimmed) then return trimmed end
+	return nil
+end
+
 function SC.fetchClientId()
 	if scClientId and (tick() - scClientAt) < 3600 then
 		return scClientId
@@ -228,11 +296,22 @@ local function concatHls(playlistUrl, playlistBody, depth, onProgress)
 		return concatHls(refs[1], nil, depth + 1, onProgress)
 	end
 	local chunks = {}
+	local isTs = nil
 	local maxSeg = math.min(#refs, 180)
 	for i = 1, maxSeg do
 		local part = httpGet(refs[i])
 		if type(part) == "string" and #part > 0 then
-			chunks[#chunks + 1] = part
+			if isTs == nil and #part >= 188 then
+				isTs = (part:byte(1) == 0x47)
+			end
+			if isTs then
+				local stripped = stripMpegTs(part)
+				if stripped and #stripped > 0 then
+					chunks[#chunks + 1] = stripped
+				end
+			else
+				chunks[#chunks + 1] = part
+			end
 		end
 		if onProgress then pcall(onProgress, i, maxSeg) end
 	end
@@ -353,15 +432,9 @@ function SC.resolveStream(track, onProgress)
 						data = concatHls(direct, data, 0, onProgress)
 					end
 					if type(data) == "string" and #data > 512 then
-						local ext = extFromBody(data)
-						if ext then
-							return data, nil, pick[2]
-						end
-						if pick[2] == "mp3" or pick[2] == "hls-mp3" then
-							return data, nil, pick[2]
-						end
-						if #data > 4096 then
-							return data, nil, pick[2]
+						local cleaned = cleanAudioData(data)
+						if cleaned then
+							return cleaned, nil, pick[2]
 						end
 					end
 				end
@@ -399,15 +472,7 @@ function SC.download(track, onProgress)
 
 	local ext = extFromBody(data)
 	if not ext then
-		if kind == "mp3" or kind == "hls-mp3" then
-			ext = ".mp3"
-		elseif kind == "hls-other" then
-			ext = ".ogg"
-		elseif kind == "original" then
-			ext = ".mp3"
-		else
-			ext = ".mp3"
-		end
+		return nil, "Downloaded data is not playable audio"
 	end
 
 	local path = SONG_DIR .. "/" .. name .. ext

@@ -67,32 +67,24 @@ local function playCurrent()
 		track.asset = asset
 		saveLibrary()
 		sound:Stop()
-		sound.SoundId = ""
-		task.wait()
+		if sound.SoundId == asset then
+			sound.SoundId = ""
+		end
 		sound.SoundId = asset
 		sound.Volume = state.volume
 		if not sound.IsLoaded then
-			local loaded = false
-			local loadConn
-			loadConn = sound.Loaded:Connect(function()
-				loaded = true
-				if loadConn then loadConn:Disconnect() end
-			end)
-			local t0 = tick()
-			while not loaded and (tick() - t0) < 10 do
-				task.wait(0.1)
-			end
-			if loadConn then pcall(function() loadConn:Disconnect() end) end
+			sound.Loaded:Wait()
 		end
 		if state.tracks[state.index] ~= track then return end
-		if sound.TimeLength <= 0 then
-			task.wait(0.5)
+		if (sound.TimeLength or 0) <= 0 then
+			task.wait(0.3)
 		end
-		if sound.TimeLength <= 0 then
-			ctx.notify("Music", "File downloaded but won't play", 3)
+		if (sound.TimeLength or 0) <= 0 then
+			ctx.notify("Music", "Audio format not supported by Roblox", 3)
 			state.playing = false
 			return
 		end
+		sound.TimePosition = 0
 		sound:Play()
 		task.spawn(function()
 			local art = SC.saveArt(track)
