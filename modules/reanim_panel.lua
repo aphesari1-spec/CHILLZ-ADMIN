@@ -1147,6 +1147,133 @@ local function renderLive()
 	end)
 end
 
+-- Pole: stretch a limb into a pole you can place anywhere
+local POLE_LIMBS_UI = {
+	{ id = "rightArm", label = "R Arm" },
+	{ id = "leftArm",  label = "L Arm" },
+	{ id = "rightLeg", label = "R Leg" },
+	{ id = "leftLeg",  label = "L Leg" },
+}
+local selectedPoleLimbs = { rightArm = true }
+local poleHeight = 16
+local polePicking = false
+
+local function renderPoles()
+	local R = ctx.reanim
+	header("Poles")
+
+	local limbCard = card(80)
+	label(limbCard, { Position = UDim2.fromOffset(12, 8), Size = UDim2.new(1, -20, 0, 16), Text = "Limbs", Font = Enum.Font.GothamBold, TextColor3 = WHITE, TextSize = 13 })
+	label(limbCard, { Position = UDim2.fromOffset(12, 26), Size = UDim2.new(1, -20, 0, 14), Text = "Pick which limbs become poles", TextSize = 10 })
+
+	local limbRow = Instance.new("Frame")
+	limbRow.Position = UDim2.fromOffset(10, 44)
+	limbRow.Size = UDim2.new(1, -20, 0, 30)
+	limbRow.BackgroundTransparency = 1
+	limbRow.Parent = limbCard
+
+	local limbSpacing = Instance.new("UIListLayout")
+	limbSpacing.FillDirection = Enum.FillDirection.Horizontal
+	limbSpacing.Padding = UDim.new(0, 6)
+	limbSpacing.SortOrder = Enum.SortOrder.LayoutOrder
+	limbSpacing.Parent = limbRow
+
+	for i, limb in ipairs(POLE_LIMBS_UI) do
+		local selected = selectedPoleLimbs[limb.id] == true
+		local active = R and R.pole_active and R.pole_active(limb.id)
+		local color = active and Color3.fromRGB(220, 160, 50) or (selected and ACCENT or OFF)
+		local b = Instance.new("TextButton")
+		b.Size = UDim2.new(1 / #POLE_LIMBS_UI, -6, 1, 0)
+		b.BackgroundColor3 = color
+		b.AutoButtonColor = true
+		b.Font = Enum.Font.GothamBold
+		b.Text = limb.label
+		b.TextColor3 = WHITE
+		b.TextSize = 12
+		b.LayoutOrder = i
+		b.Parent = limbRow
+		UI.corner(b, 6)
+		b.MouseButton1Click:Connect(function()
+			selectedPoleLimbs[limb.id] = not selectedPoleLimbs[limb.id] or nil
+			rebuild()
+		end)
+	end
+
+	local heightCard = card(52)
+	titleAndDesc(heightCard, "Height", string.format("%d studs", poleHeight), 130)
+	local minus = pill(heightCard, "-", OFF, 36)
+	minus.Position = UDim2.new(1, -120, 0.5, -14)
+	minus.MouseButton1Click:Connect(function()
+		poleHeight = math.max(4, poleHeight - 2)
+		rebuild()
+	end)
+	local plus = pill(heightCard, "+", OFF, 36)
+	plus.Position = UDim2.new(1, -78, 0.5, -14)
+	plus.MouseButton1Click:Connect(function()
+		poleHeight = math.min(100, poleHeight + 2)
+		rebuild()
+	end)
+
+	local placeCard = card(52)
+	local anySelected = false
+	for _ in pairs(selectedPoleLimbs) do anySelected = true; break end
+	local placeBtn = pill(placeCard, polePicking and "Cancel" or "Place poles here", polePicking and Color3.fromRGB(180, 60, 60) or (anySelected and ACCENT or OFF), 140)
+	placeBtn.Position = UDim2.new(0.5, -70, 0.5, -14)
+	placeBtn.MouseButton1Click:Connect(function()
+		if not R then return end
+		if polePicking then
+			polePicking = false
+			rebuild()
+			return
+		end
+		if not anySelected then
+			ctx.notify("Poles", "Pick at least one limb first", 3)
+			return
+		end
+		local cam = workspace.CurrentCamera
+		local lp = ctx.LP
+		local char = lp and lp.Character
+		local hrp = char and char:FindFirstChild("HumanoidRootPart")
+		if not hrp or not cam then
+			ctx.notify("Poles", "No character", 3)
+			return
+		end
+		local placed = 0
+		local limbList = {}
+		for id in pairs(selectedPoleLimbs) do
+			limbList[#limbList + 1] = id
+		end
+		table.sort(limbList)
+		for i, id in ipairs(limbList) do
+			local offset = (i - (#limbList + 1) / 2) * 3
+			local spot = hrp.CFrame * CFrame.new(offset, 0, -5)
+			local ok, msg = R.pole_place(spot, id, poleHeight)
+			if ok then
+				placed = placed + 1
+			end
+		end
+		if placed > 0 then
+			ctx.notify("Poles", placed .. " pole(s) placed", 2)
+		else
+			ctx.notify("Poles", "Could not place poles", 3)
+		end
+		rebuild()
+	end)
+
+	local anyActive = R and R.pole_active and R.pole_active()
+	if anyActive then
+		local clearCard = card(44)
+		local clearBtn = pill(clearCard, "Clear all poles", Color3.fromRGB(180, 60, 60), 140)
+		clearBtn.Position = UDim2.new(0.5, -70, 0.5, -14)
+		clearBtn.MouseButton1Click:Connect(function()
+			if R and R.pole_clear then
+				R.pole_clear()
+			end
+			rebuild()
+		end)
+	end
+end
+
 -- Attach to player: pick limbs, pick target body part, then type a player name
 local ATTACH_LIMBS = {
 	{ id = "leftArm", label = "L Arm" },
@@ -2708,10 +2835,7 @@ rebuild = function()
 		return
 	end
 	if group.live then
-		local buckets = bucketItems(items)
-		for _, def in ipairs(buckets["Arm poles"] or {}) do
-			renderItem(def)
-		end
+		renderPoles()
 		renderAttach(items)
 		return
 	end
