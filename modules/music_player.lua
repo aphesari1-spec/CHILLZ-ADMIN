@@ -19,11 +19,11 @@ local CARD   = Color3.fromRGB(34, 34, 40)
 
 local gui = Instance.new("ScreenGui")
 gui.Name = "ChillzMusic"
-gui.DisplayOrder = 50
+gui.DisplayOrder = 55
 gui.ResetOnSpawn = false
 gui.IgnoreGuiInset = true
 gui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
-gui.Parent = game:GetService("CoreGui")
+gui.Parent = LP:WaitForChild("PlayerGui")
 
 ctx.onCleanup(function()
 	gui:Destroy()
