@@ -208,7 +208,7 @@ local live = false
 local minimized = false
 local sideTab = nil -- the minimized tab; created below
 local infiniteReach = false
-local side = "right"
+local selectedReachLimbs = { right = true }
 local reaching = false
 local pointer = nil -- last active finger or mouse position on screen
 local touching = false
@@ -578,7 +578,9 @@ local function releaseReach()
 	if reaching then
 		local R = ctx.reanim
 		if R and R.reach_set then
-			pcall(R.reach_set, side, nil)
+			for limb in pairs(selectedReachLimbs) do
+				pcall(R.reach_set, limb, nil)
+			end
 		end
 		reaching = false
 	end
@@ -631,14 +633,23 @@ ctx.bind(RunService.RenderStepped, function(dt)
 	if reaching and lastPoint and (point - lastPoint).Magnitude < 0.1 then
 		return
 	end
-	local ok, err = R.reach_set(side, point, nil)
+	local anyOk = false
+	local lastErr = nil
+	for limb in pairs(selectedReachLimbs) do
+		local ok, err = R.reach_set(limb, point, nil)
+		if ok ~= false then
+			anyOk = true
+		else
+			lastErr = err
+		end
+	end
 	lastPoint = point
-	if ok == false then
+	if not anyOk then
 		live = false
 		releaseReach()
 		if not warned then
 			warned = true
-			ctx.notify("Live follow", tostring(err), 3)
+			ctx.notify("Live follow", tostring(lastErr or "Could not reach"), 3)
 		end
 		return
 	end
@@ -1074,35 +1085,56 @@ local function renderLive()
 		rebuild()
 	end)
 
-	local REACH_SIDES = {
+	local REACH_LIMBS = {
 		{ id = "right",    label = "R Arm" },
 		{ id = "left",     label = "L Arm" },
 		{ id = "rightLeg", label = "R Leg" },
 		{ id = "leftLeg",  label = "L Leg" },
 	}
-	local function reachLabel()
-		for _, v in ipairs(REACH_SIDES) do
-			if v.id == side then return v.label end
-		end
-		return side
-	end
-	local function nextReachSide()
-		for i, v in ipairs(REACH_SIDES) do
-			if v.id == side then
-				return REACH_SIDES[(i % #REACH_SIDES) + 1].id
-			end
-		end
-		return REACH_SIDES[1].id
-	end
 
-	local g = card(52)
-	titleAndDesc(g, "Limb", "Which limb reaches", 130)
-	local s = pill(g, reachLabel(), ACCENT, 110)
-	s.MouseButton1Click:Connect(function()
-		releaseReach()
-		side = nextReachSide()
-		rebuild()
-	end)
+	local g = card(80)
+	label(g, { Position = UDim2.fromOffset(12, 8), Size = UDim2.new(1, -20, 0, 16), Text = "Your limbs", Font = Enum.Font.GothamBold, TextColor3 = WHITE, TextSize = 13 })
+	label(g, { Position = UDim2.fromOffset(12, 26), Size = UDim2.new(1, -20, 0, 14), Text = "Select which limbs follow your aim", TextSize = 10 })
+
+	local limbRow = Instance.new("Frame")
+	limbRow.Position = UDim2.fromOffset(10, 44)
+	limbRow.Size = UDim2.new(1, -20, 0, 30)
+	limbRow.BackgroundTransparency = 1
+	limbRow.Parent = g
+
+	local limbSpacing = Instance.new("UIListLayout")
+	limbSpacing.FillDirection = Enum.FillDirection.Horizontal
+	limbSpacing.Padding = UDim.new(0, 6)
+	limbSpacing.SortOrder = Enum.SortOrder.LayoutOrder
+	limbSpacing.Parent = limbRow
+
+	for i, limb in ipairs(REACH_LIMBS) do
+		local selected = selectedReachLimbs[limb.id] == true
+		local b = Instance.new("TextButton")
+		b.Size = UDim2.new(1 / #REACH_LIMBS, -6, 1, 0)
+		b.BackgroundColor3 = selected and ACCENT or OFF
+		b.AutoButtonColor = true
+		b.Font = Enum.Font.GothamBold
+		b.Text = limb.label
+		b.TextColor3 = WHITE
+		b.TextSize = 12
+		b.LayoutOrder = i
+		b.Parent = limbRow
+		UI.corner(b, 6)
+		b.MouseButton1Click:Connect(function()
+			local lid = limb.id
+			if selectedReachLimbs[lid] then
+				selectedReachLimbs[lid] = nil
+				local R = ctx.reanim
+				if R and R.reach_set then
+					pcall(R.reach_set, lid, nil)
+				end
+			else
+				selectedReachLimbs[lid] = true
+			end
+			rebuild()
+		end)
+	end
 
 	local reachCard = card(58)
 	titleAndDesc(reachCard, "Infinite reach", "Extend the Live aim ray beyond the normal range", 150)
