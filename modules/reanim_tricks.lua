@@ -17,18 +17,45 @@ local findMotor = env.findMotorByPart1
         leftLeg = {r15 = {"LeftUpperLeg", "LeftLowerLeg", "LeftFoot"}, r6 = {"Left Leg"}},
     }
     local ORDER = {"head", "torso", "rightArm", "leftArm", "rightLeg", "leftLeg"}
-    local GRIP = {
-        rightArm = Vector3.new(0.8, 0.5, -0.7),
-        leftArm = Vector3.new(-0.8, 0.5, -0.7),
-        rightLeg = Vector3.new(0.5, -1.2, -0.7),
-        leftLeg = Vector3.new(-0.5, -1.2, -0.7),
+    local GRIP_CF = {
+        rightArm = {
+            default   = CFrame.new(1.5, 0, -0.5),
+            Head      = CFrame.new(0.6, 0.3, -0.3),
+            LeftHand  = CFrame.new(0, 0, 0),
+            RightHand = CFrame.new(0, 0, 0),
+            LeftFoot  = CFrame.new(0, 0, 0),
+            RightFoot = CFrame.new(0, 0, 0),
+        },
+        leftArm = {
+            default   = CFrame.new(-1.5, 0, -0.5),
+            Head      = CFrame.new(-0.6, 0.3, -0.3),
+            LeftHand  = CFrame.new(0, 0, 0),
+            RightHand = CFrame.new(0, 0, 0),
+            LeftFoot  = CFrame.new(0, 0, 0),
+            RightFoot = CFrame.new(0, 0, 0),
+        },
+        rightLeg = {
+            default   = CFrame.new(0.5, -2, -0.5),
+            Head      = CFrame.new(0.4, -0.8, -0.3),
+            LeftHand  = CFrame.new(0, 0, 0),
+            RightHand = CFrame.new(0, 0, 0),
+            LeftFoot  = CFrame.new(0, 0, 0),
+            RightFoot = CFrame.new(0, 0, 0),
+        },
+        leftLeg = {
+            default   = CFrame.new(-0.5, -2, -0.5),
+            Head      = CFrame.new(-0.4, -0.8, -0.3),
+            LeftHand  = CFrame.new(0, 0, 0),
+            RightHand = CFrame.new(0, 0, 0),
+            LeftFoot  = CFrame.new(0, 0, 0),
+            RightFoot = CFrame.new(0, 0, 0),
+        },
     }
-    local TORSO_NAMES = {UpperTorso = true, Torso = true, HumanoidRootPart = true, LowerTorso = true}
-    local function gripOffset(limb, targetPartName)
-        if targetPartName and targetPartName ~= "" and not TORSO_NAMES[targetPartName] then
-            return Vector3.zero
-        end
-        return GRIP[limb] or Vector3.zero
+    local function gripCFrame(limb, targetPartName)
+        local t = GRIP_CF[limb]
+        if not t then return CFrame.identity end
+        if targetPartName and t[targetPartName] then return t[targetPartName] end
+        return t.default or CFrame.identity
     end
     local T = {
         head = {on = false, mode = "camera", yaw = 0, pitch = 0, free = false, fk = 0},
@@ -571,10 +598,10 @@ local findMotor = env.findMotorByPart1
         if not tp then return false, plr.DisplayName .. " has no character right now" end
         local rc = realChar()
         if not rc then return false, "No character" end
-        local off = gripOffset(limb, targetPartName)
-        local e = {player = plr, part = tp, key = "attach_" .. limb, limb = limb, targetPartName = targetPartName, offset = off}
+        local offCF = gripCFrame(limb, targetPartName)
+        local e = {player = plr, part = tp, key = "attach_" .. limb, limb = limb, targetPartName = targetPartName, offsetCF = offCF}
         if not isR6(rc) and API.reach_set then
-            local ok, err = API.reach_set(e.key, tp.CFrame:PointToWorldSpace(off), tp)
+            local ok, err = API.reach_set(e.key, (tp.CFrame * offCF).Position, tp)
             if ok then
                 e.mode = "reach"
                 T.attach[limb] = e
@@ -601,7 +628,7 @@ local findMotor = env.findMotorByPart1
                 local cc = cloneChar()
                 local a, b = cc and cc:FindFirstChild(first.Name), cc and cc:FindFirstChild(rep.Name)
                 local rel = (a and b and a:IsA("BasePart") and b:IsA("BasePart")) and a.CFrame:ToObjectSpace(b.CFrame) or CFrame.identity
-                return t.CFrame * CFrame.new(off) * rel
+                return t.CFrame * offCF * rel
             end
             e.mode = "free"
         end
@@ -618,16 +645,16 @@ local findMotor = env.findMotorByPart1
             local tp = T.grip(plr, e.targetPartName)
             if tp ~= e.part then
                 e.part = tp
-                local off = e.offset or gripOffset(limb, e.targetPartName)
-                if tp and e.mode == "reach" then pcall(API.reach_set, e.key, tp.CFrame:PointToWorldSpace(off), tp) end
+                local ocf = e.offsetCF or gripCFrame(limb, e.targetPartName)
+                if tp and e.mode == "reach" then pcall(API.reach_set, e.key, (tp.CFrame * ocf).Position, tp) end
             end
             if e.mode == "reach" and API.reach_active and not API.reach_active(e.key) then
                 T.attach[limb] = nil
             elseif e.mode == "puppet" and tp then
-                local off = e.offset or gripOffset(limb, e.targetPartName)
+                local ocf = e.offsetCF or gripCFrame(limb, e.targetPartName)
                 local first = e.parts and e.parts[1]
                 local rec = first and first.Parent == body and T.joint(body, first.Name) or nil
-                if rec then T.place(want, rec, tp.CFrame * CFrame.new(off)) end
+                if rec then T.place(want, rec, tp.CFrame * ocf) end
             end
         end
     end
