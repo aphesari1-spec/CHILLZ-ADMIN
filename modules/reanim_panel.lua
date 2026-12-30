@@ -1074,12 +1074,33 @@ local function renderLive()
 		rebuild()
 	end)
 
+	local REACH_SIDES = {
+		{ id = "right",    label = "R Arm" },
+		{ id = "left",     label = "L Arm" },
+		{ id = "rightLeg", label = "R Leg" },
+		{ id = "leftLeg",  label = "L Leg" },
+	}
+	local function reachLabel()
+		for _, v in ipairs(REACH_SIDES) do
+			if v.id == side then return v.label end
+		end
+		return side
+	end
+	local function nextReachSide()
+		for i, v in ipairs(REACH_SIDES) do
+			if v.id == side then
+				return REACH_SIDES[(i % #REACH_SIDES) + 1].id
+			end
+		end
+		return REACH_SIDES[1].id
+	end
+
 	local g = card(52)
-	titleAndDesc(g, "Arm", "Which arm reaches", 130)
-	local s = pill(g, side == "right" and "Right arm" or "Left arm", ACCENT, 110)
+	titleAndDesc(g, "Limb", "Which limb reaches", 130)
+	local s = pill(g, reachLabel(), ACCENT, 110)
 	s.MouseButton1Click:Connect(function()
 		releaseReach()
-		side = side == "right" and "left" or "right"
+		side = nextReachSide()
 		rebuild()
 	end)
 
@@ -1096,8 +1117,6 @@ end
 
 -- Attach to player: pick limbs, pick target body part, then type a player name
 local ATTACH_LIMBS = {
-	{ id = "head", label = "Head" },
-	{ id = "torso", label = "Torso" },
 	{ id = "leftArm", label = "L Arm" },
 	{ id = "rightArm", label = "R Arm" },
 	{ id = "leftLeg", label = "L Leg" },

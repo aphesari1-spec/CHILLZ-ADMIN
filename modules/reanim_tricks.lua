@@ -18,22 +18,6 @@ local findMotor = env.findMotorByPart1
     }
     local ORDER = {"head", "torso", "rightArm", "leftArm", "rightLeg", "leftLeg"}
     local GRIP_CF = {
-        head = {
-            default   = CFrame.new(0, 1.5, -0.5),
-            Head      = CFrame.new(0, 0, -1),
-            LeftHand  = CFrame.new(0, 0.5, 0),
-            RightHand = CFrame.new(0, 0.5, 0),
-            LeftFoot  = CFrame.new(0, 0.5, 0),
-            RightFoot = CFrame.new(0, 0.5, 0),
-        },
-        torso = {
-            default   = CFrame.new(0, 0, -1.2),
-            Head      = CFrame.new(0, -1, -0.5),
-            LeftHand  = CFrame.new(0, 0, 0),
-            RightHand = CFrame.new(0, 0, 0),
-            LeftFoot  = CFrame.new(0, 0, 0),
-            RightFoot = CFrame.new(0, 0, 0),
-        },
         rightArm = {
             default   = CFrame.new(1.5, 0, -0.5),
             Head      = CFrame.new(0.6, 0.3, -0.3),
@@ -604,7 +588,7 @@ local findMotor = env.findMotorByPart1
         end
     end
     function T.attachSet(limb, plr, targetPartName)
-        if not GRIP_CF[limb] then return false, "Pick a body part" end
+        if not GRIP_CF[limb] then return false, "Pick an arm or a leg" end
         T.attachClear(limb)
         if plr == nil then return true end
         if typeof(plr) ~= "Instance" or not plr:IsA("Player") or not plr.Parent then return false, "That player left" end

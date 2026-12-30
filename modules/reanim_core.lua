@@ -1354,6 +1354,8 @@ end
 local REACH_PARTS = {
     left              = {"LeftUpperArm",  "LeftLowerArm",  "LeftHand"},
     right             = {"RightUpperArm", "RightLowerArm", "RightHand"},
+    leftLeg           = {"LeftUpperLeg",  "LeftLowerLeg",  "LeftFoot"},
+    rightLeg          = {"RightUpperLeg", "RightLowerLeg", "RightFoot"},
     attach_leftArm    = {"LeftUpperArm",  "LeftLowerArm",  "LeftHand"},
     attach_rightArm   = {"RightUpperArm", "RightLowerArm", "RightHand"},
     attach_leftLeg    = {"LeftUpperLeg",  "LeftLowerLeg",  "LeftFoot"},
