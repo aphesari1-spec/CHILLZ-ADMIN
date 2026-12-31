@@ -34,15 +34,31 @@ local function saveKey(key)
 	end)
 end
 
+local function getHWID()
+	local ok, hwid = pcall(function()
+		if gethwid then return gethwid() end
+		if getexecutorname and game.PlaceId then
+			return HttpService:GenerateGUID(false) .. "-" .. tostring(game.PlaceId)
+		end
+		return nil
+	end)
+	if ok and hwid and #hwid > 4 then return hwid end
+	local fallback = tostring(LP.UserId) .. "_" .. tostring(game.PlaceId) .. "_" .. tostring(game.JobId):sub(1, 8)
+	return fallback
+end
+
 local function verifyKey(key)
+	local hwid = getHWID()
+	local uid = tostring(LP.UserId)
+	local url = RENDER_URL .. "/verify?key=" .. HttpService:UrlEncode(key) .. "&hwid=" .. HttpService:UrlEncode(hwid) .. "&user_id=" .. uid
 	local ok, res = pcall(function()
-		return game:HttpGet(RENDER_URL .. "/verify?key=" .. HttpService:UrlEncode(key))
+		return game:HttpGet(url)
 	end)
 	if not ok or not res then return false, "network_error" end
 	local ok2, parsed = pcall(function() return HttpService:JSONDecode(res) end)
 	if not ok2 or not parsed then return false, "parse_error" end
 	if parsed.success then return true, "active" end
-	return false, parsed.status or "unknown"
+	return false, parsed.status or "unknown", parsed.message
 end
 
 local function openLink()
@@ -240,7 +256,7 @@ function API.gate()
 		ui.verifyBtn.Text = "..."
 
 		task.spawn(function()
-			local ok, status = verifyKey(key)
+			local ok, status, message = verifyKey(key)
 			if ok then
 				ui.status.Text = "Key valid!"
 				ui.status.TextColor3 = Color3.fromRGB(90, 220, 160)
@@ -253,6 +269,7 @@ function API.gate()
 					invalid = "Invalid key. Check your key and try again.",
 					expired = "This key has expired. Get a new one.",
 					disabled = "This key has been revoked.",
+					max_devices = message or "This key has reached its device limit.",
 					network_error = "Could not reach the server. Try again.",
 				}
 				ui.status.Text = msgs[status] or ("Error: " .. tostring(status))
