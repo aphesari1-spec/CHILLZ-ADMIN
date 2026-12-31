@@ -76,14 +76,38 @@ local function openLink()
 		end
 	end)
 	pcall(function()
-		local req = (syn and syn.request) or (http and http.request) or http_request or request or fluxus and fluxus.request
-		if req then
-			req({ Url = LINKVERTISE_URL, Method = "GET" })
-		end
-	end)
-	pcall(function()
 		if openurl then openurl(LINKVERTISE_URL) end
 	end)
+end
+
+local function createCheckpoint()
+	local hwid = getHWID()
+	local uid = tostring(LP.UserId)
+	local ok, res = pcall(function()
+		local reqFn = (syn and syn.request) or (http and http.request) or http_request or request
+		if not reqFn then return nil end
+		local r = reqFn({
+			Url = RENDER_URL .. "/checkpoint",
+			Method = "POST",
+			Headers = { ["Content-Type"] = "application/json" },
+			Body = HttpService:JSONEncode({ hwid = hwid, user_id = uid }),
+		})
+		return r and r.Body or nil
+	end)
+	if not ok or not res then return nil, nil end
+	local ok2, parsed = pcall(function() return HttpService:JSONDecode(res) end)
+	if not ok2 or not parsed or not parsed.success then return nil, nil end
+	return parsed.checkpoint_id, parsed.verify_code
+end
+
+local function pollCheckpoint(cpId)
+	local url = RENDER_URL .. "/checkkey?id=" .. HttpService:UrlEncode(cpId)
+	local ok, res = pcall(function() return game:HttpGet(url) end)
+	if not ok or not res then return nil end
+	local ok2, parsed = pcall(function() return HttpService:JSONDecode(res) end)
+	if not ok2 or not parsed then return nil end
+	if parsed.success and parsed.key then return parsed.key end
+	return nil
 end
 
 local function createGateUI()
@@ -288,10 +312,61 @@ function API.gate()
 		end)
 	end)
 
+	local polling = false
 	ui.getKeyBtn.MouseButton1Click:Connect(function()
-		openLink()
-		ui.status.Text = "Link copied! Complete Linkvertise in your browser."
-		ui.status.TextColor3 = Color3.fromRGB(50, 190, 255)
+		if polling then return end
+		ui.getKeyBtn.Text = "Creating checkpoint..."
+		ui.status.Text = ""
+
+		task.spawn(function()
+			local cpId, code = createCheckpoint()
+			if not cpId or not code then
+				ui.status.Text = "Could not create checkpoint. Try again."
+				ui.status.TextColor3 = Color3.fromRGB(255, 80, 80)
+				ui.getKeyBtn.Text = "Get Key (Linkvertise)"
+				return
+			end
+
+			ui.status.Text = "Your code: " .. code .. "  |  Enter this on the webpage."
+			ui.status.TextColor3 = Color3.fromRGB(50, 190, 255)
+			ui.getKeyBtn.Text = "Waiting for key..."
+
+			openLink()
+
+			polling = true
+			local attempts = 0
+			while not closed and attempts < 120 do
+				task.wait(3)
+				attempts = attempts + 1
+				local key = pollCheckpoint(cpId)
+				if key then
+					ui.input.Text = key
+					saveKey(key)
+					ui.status.Text = "Key received! Verifying..."
+					ui.status.TextColor3 = Color3.fromRGB(90, 220, 160)
+					task.wait(0.5)
+					local ok = verifyKey(key)
+					if ok then
+						ui.status.Text = "Key valid!"
+						task.wait(0.5)
+						passed = true
+						closed = true
+					else
+						ui.status.Text = "Key received but verification failed. Try pasting it."
+						ui.status.TextColor3 = Color3.fromRGB(255, 180, 50)
+					end
+					polling = false
+					ui.getKeyBtn.Text = "Get Key (Linkvertise)"
+					return
+				end
+			end
+			polling = false
+			ui.getKeyBtn.Text = "Get Key (Linkvertise)"
+			if not closed then
+				ui.status.Text = "Timed out. Try again."
+				ui.status.TextColor3 = Color3.fromRGB(255, 80, 80)
+			end
+		end)
 	end)
 
 	if ui.pasteBtn then
@@ -316,11 +391,11 @@ function API.gate()
 end
 
 function API.isRequired()
-	return KEY_REQUIRED
+	return checkServerConfig()
 end
 
-function API.setRequired(val)
-	KEY_REQUIRED = val
+function API.setRequired()
+	return checkServerConfig()
 end
 
 return API
