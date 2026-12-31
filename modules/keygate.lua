@@ -680,7 +680,7 @@ local function createGateUI()
 	statusLabel.Parent = statusBar
 
 	local socialY = statusY + statusH2 + (mobile and 8 or 12)
-	local socialBtnSize = mobile and 26 or 28
+	local socialBtnSize = mobile and 32 or 34
 	local socialRow = Instance.new("Frame")
 	socialRow.Size = UDim2.new(1, -24, 0, socialBtnSize)
 	socialRow.Position = UDim2.fromOffset(12, socialY)
@@ -691,29 +691,37 @@ local function createGateUI()
 	local socialLayout = Instance.new("UIListLayout")
 	socialLayout.FillDirection = Enum.FillDirection.Horizontal
 	socialLayout.HorizontalAlignment = Enum.HorizontalAlignment.Center
-	socialLayout.Padding = UDim.new(0, 8)
+	socialLayout.Padding = UDim.new(0, 10)
 	socialLayout.SortOrder = Enum.SortOrder.LayoutOrder
 	socialLayout.Parent = socialRow
 
-	local function makeSocialBtn(text, order)
+	local function makeSocialBtn(char, order)
 		local btn = Instance.new("TextButton")
 		btn.Size = UDim2.fromOffset(socialBtnSize, socialBtnSize)
-		btn.BackgroundColor3 = Color3.fromRGB(28, 30, 40)
+		btn.BackgroundColor3 = Color3.fromRGB(22, 24, 32)
+		btn.BackgroundTransparency = 0.2
 		btn.BorderSizePixel = 0
-		btn.Text = text
-		btn.TextSize = 11
+		btn.Text = char
+		btn.TextSize = mobile and 13 or 14
 		btn.Font = Enum.Font.GothamBold
 		btn.TextColor3 = TEXT_DIM
 		btn.AutoButtonColor = false
 		btn.LayoutOrder = order
 		btn.Parent = socialRow
-		Instance.new("UICorner", btn).CornerRadius = UDim.new(0, 6)
+		Instance.new("UICorner", btn).CornerRadius = UDim.new(1, 0)
 		local s = Instance.new("UIStroke")
-		s.Color = Color3.fromRGB(40, 42, 55)
-		s.Thickness = 1
+		s.Color = Color3.fromRGB(45, 48, 62)
+		s.Thickness = 1.5
+		s.Transparency = 0.2
 		s.Parent = btn
-		btn.MouseEnter:Connect(function() tween(btn, 0.15, { BackgroundColor3 = Color3.fromRGB(38, 40, 55), TextColor3 = TEXT_MAIN }) end)
-		btn.MouseLeave:Connect(function() tween(btn, 0.15, { BackgroundColor3 = Color3.fromRGB(28, 30, 40), TextColor3 = TEXT_DIM }) end)
+		btn.MouseEnter:Connect(function()
+			tween(btn, 0.2, { BackgroundColor3 = ACCENT, BackgroundTransparency = 0.85, TextColor3 = ACCENT })
+			tween(s, 0.2, { Color = ACCENT, Transparency = 0 })
+		end)
+		btn.MouseLeave:Connect(function()
+			tween(btn, 0.2, { BackgroundColor3 = Color3.fromRGB(22, 24, 32), BackgroundTransparency = 0.2, TextColor3 = TEXT_DIM })
+			tween(s, 0.2, { Color = Color3.fromRGB(45, 48, 62), Transparency = 0.2 })
+		end)
 		return btn
 	end
 
