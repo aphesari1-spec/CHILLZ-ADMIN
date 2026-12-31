@@ -1,9 +1,11 @@
 -- Key gate: verifies a CHILLZ key before the admin loads.
--- Checks /config on the server to see if keys are required (controlled from admin dashboard).
 local HttpService = game:GetService("HttpService")
 local Players = game:GetService("Players")
 local TweenService = game:GetService("TweenService")
 local UserInputService = game:GetService("UserInputService")
+local RunService = game:GetService("RunService")
+local Lighting = game:GetService("Lighting")
+local Workspace = game:GetService("Workspace")
 
 local ctx = ...
 local LP = ctx.LP
@@ -11,6 +13,33 @@ local RENDER_URL = "https://chillz-keys.onrender.com"
 local LINKVERTISE_URL = "https://link-target.net/8936357/v4LthQO49FUz"
 local KEY_FILE = "ChillzAdmin/key.txt"
 local API = {}
+
+local ACCENT = Color3.fromRGB(90, 220, 160)
+local ACCENT_HOVER = Color3.fromRGB(120, 240, 180)
+local BG_DARK = Color3.fromRGB(14, 15, 20)
+local BG_CARD = Color3.fromRGB(20, 21, 28)
+local BG_HEADER = Color3.fromRGB(24, 25, 34)
+local BG_INPUT = Color3.fromRGB(12, 13, 18)
+local TEXT_MAIN = Color3.fromRGB(230, 235, 250)
+local TEXT_DIM = Color3.fromRGB(100, 105, 125)
+local TEXT_MUTED = Color3.fromRGB(60, 65, 80)
+local RED = Color3.fromRGB(255, 80, 80)
+local YELLOW = Color3.fromRGB(255, 180, 50)
+local CYAN = Color3.fromRGB(50, 190, 255)
+local BORDER = Color3.fromRGB(40, 42, 55)
+
+local function isMobile()
+	return UserInputService.TouchEnabled and not UserInputService.KeyboardEnabled
+end
+
+local function getScale()
+	local vp = Workspace.CurrentCamera and Workspace.CurrentCamera.ViewportSize or Vector2.new(800, 600)
+	return math.clamp(math.min(vp.X, vp.Y) / 900, 0.7, 1.2)
+end
+
+local function tween(obj, dur, props, style, dir)
+	TweenService:Create(obj, TweenInfo.new(dur, style or Enum.EasingStyle.Quart, dir or Enum.EasingDirection.Out), props):Play()
+end
 
 local function checkServerConfig()
 	local branch = ctx.branch or "main"
@@ -72,9 +101,7 @@ end
 
 local function openLink()
 	pcall(function()
-		if setclipboard then
-			setclipboard(LINKVERTISE_URL)
-		end
+		if setclipboard then setclipboard(LINKVERTISE_URL) end
 	end)
 	pcall(function()
 		if openurl then openurl(LINKVERTISE_URL) end
@@ -111,157 +138,262 @@ local function pollCheckpoint(cpId)
 	return nil
 end
 
-local function createGateUI()
-	local isMobile = UserInputService.TouchEnabled and not UserInputService.KeyboardEnabled
-	local cardW = isMobile and 300 or 360
-	local pad = isMobile and 16 or 20
-	local btnH = isMobile and 38 or 40
-	local gap = 8
+local function setupDragging(dragHandle, moveTarget)
+	local dragging = false
+	local dragStart, startPos
 
+	dragHandle.InputBegan:Connect(function(input)
+		if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+			dragging = true
+			dragStart = input.Position
+			startPos = moveTarget.Position
+			input.Changed:Connect(function()
+				if input.UserInputState == Enum.UserInputState.End then
+					dragging = false
+				end
+			end)
+		end
+	end)
+
+	UserInputService.InputChanged:Connect(function(input)
+		if not dragging then return end
+		if input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch then
+			local delta = input.Position - dragStart
+			moveTarget.Position = UDim2.new(
+				startPos.X.Scale, startPos.X.Offset + delta.X,
+				startPos.Y.Scale, startPos.Y.Offset + delta.Y
+			)
+		end
+	end)
+end
+
+local function createGateUI()
+	local mobile = isMobile()
+	local scale = getScale()
+	local pad = mobile and 14 or 18
+	local cardW = mobile and math.clamp(360 * scale, 300, 400) or 400
+	local btnH = mobile and math.clamp(42 * scale, 36, 46) or 44
+	local headerH = 50
+	local statusH = 44
+	local inputH = 42
+
+	-- ScreenGui
 	local gui = Instance.new("ScreenGui")
 	gui.Name = "CZ_KeyGate_" .. HttpService:GenerateGUID(false):sub(1, 8)
 	gui.DisplayOrder = 999
 	gui.ResetOnSpawn = false
 	gui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
+	gui.IgnoreGuiInset = true
 	gui.Parent = LP:WaitForChild("PlayerGui")
 
-	local bg = Instance.new("Frame")
-	bg.Size = UDim2.fromScale(1, 1)
-	bg.BackgroundColor3 = Color3.fromRGB(0, 0, 0)
-	bg.BackgroundTransparency = 0.45
-	bg.BorderSizePixel = 0
-	bg.Parent = gui
+	-- Blur
+	local oldBlur = Lighting:FindFirstChild("CZ_KeyGateBlur")
+	if oldBlur then oldBlur:Destroy() end
+	local blur = Instance.new("BlurEffect")
+	blur.Name = "CZ_KeyGateBlur"
+	blur.Size = 0
+	blur.Parent = Lighting
+	tween(blur, 0.4, { Size = 20 })
 
+	-- Dim overlay
+	local overlay = Instance.new("Frame")
+	overlay.Size = UDim2.fromScale(1, 1)
+	overlay.BackgroundColor3 = Color3.fromRGB(0, 0, 0)
+	overlay.BackgroundTransparency = 1
+	overlay.BorderSizePixel = 0
+	overlay.Parent = gui
+	tween(overlay, 0.4, { BackgroundTransparency = 0.5 })
+
+	-- Container (this gets dragged and animated)
+	local container = Instance.new("Frame")
+	container.AnchorPoint = Vector2.new(0.5, 0.5)
+	container.Position = UDim2.new(0.5, 0, -0.5, 0) -- starts offscreen top
+	container.Size = UDim2.fromOffset(cardW, 0)
+	container.AutomaticSize = Enum.AutomaticSize.Y
+	container.BackgroundTransparency = 1
+	container.BorderSizePixel = 0
+	container.Parent = overlay
+
+	-- Main card
 	local card = Instance.new("Frame")
-	card.AnchorPoint = Vector2.new(0.5, 0.5)
-	card.Position = UDim2.fromScale(0.5, 0.5)
+	card.Size = UDim2.new(1, 0, 0, 0)
 	card.AutomaticSize = Enum.AutomaticSize.Y
-	card.Size = UDim2.fromOffset(cardW, 0)
-	card.BackgroundColor3 = Color3.fromRGB(18, 19, 26)
+	card.BackgroundColor3 = BG_CARD
 	card.BorderSizePixel = 0
-	card.Parent = bg
-	Instance.new("UICorner", card).CornerRadius = UDim.new(0, 12)
+	card.ClipsDescendants = true
+	card.Parent = container
+	Instance.new("UICorner", card).CornerRadius = UDim.new(0, 10)
 	local cardStroke = Instance.new("UIStroke")
-	cardStroke.Color = Color3.fromRGB(40, 42, 55)
+	cardStroke.Color = BORDER
 	cardStroke.Thickness = 1
 	cardStroke.Parent = card
 
-	local layout = Instance.new("UIListLayout")
-	layout.SortOrder = Enum.SortOrder.LayoutOrder
-	layout.HorizontalAlignment = Enum.HorizontalAlignment.Center
-	layout.Padding = UDim.new(0, gap)
-	layout.Parent = card
+	-- Header (draggable)
+	local header = Instance.new("Frame")
+	header.Size = UDim2.new(1, 0, 0, headerH)
+	header.BackgroundColor3 = BG_HEADER
+	header.BorderSizePixel = 0
+	header.Active = true
+	header.Parent = card
+	-- fix bottom corners (header is top only rounded)
+	local headerFix = Instance.new("Frame")
+	headerFix.Size = UDim2.new(1, 0, 0, 6)
+	headerFix.Position = UDim2.new(0, 0, 1, -6)
+	headerFix.BackgroundColor3 = BG_HEADER
+	headerFix.BorderSizePixel = 0
+	headerFix.Parent = header
+	Instance.new("UICorner", header).CornerRadius = UDim.new(0, 10)
 
-	local topPad = Instance.new("UIPadding")
-	topPad.PaddingTop = UDim.new(0, pad)
-	topPad.PaddingBottom = UDim.new(0, pad)
-	topPad.PaddingLeft = UDim.new(0, pad)
-	topPad.PaddingRight = UDim.new(0, pad)
-	topPad.Parent = card
+	-- Accent line under header
+	local headerLine = Instance.new("Frame")
+	headerLine.Size = UDim2.new(1, 0, 0, 1)
+	headerLine.Position = UDim2.new(0, 0, 1, 0)
+	headerLine.BackgroundColor3 = ACCENT
+	headerLine.BackgroundTransparency = 0.6
+	headerLine.BorderSizePixel = 0
+	headerLine.Parent = header
 
-	-- X close button
-	local closeBtn = Instance.new("TextButton")
-	closeBtn.Size = UDim2.fromOffset(28, 28)
-	closeBtn.Position = UDim2.new(1, -6, 0, 6)
-	closeBtn.AnchorPoint = Vector2.new(1, 0)
-	closeBtn.BackgroundColor3 = Color3.fromRGB(255, 80, 80)
-	closeBtn.BackgroundTransparency = 0.85
-	closeBtn.BorderSizePixel = 0
-	closeBtn.Text = "X"
-	closeBtn.TextSize = 14
-	closeBtn.Font = Enum.Font.GothamBold
-	closeBtn.TextColor3 = Color3.fromRGB(255, 100, 100)
-	closeBtn.AutoButtonColor = true
-	closeBtn.ZIndex = 10
-	closeBtn.Parent = card
-	Instance.new("UICorner", closeBtn).CornerRadius = UDim.new(0, 6)
-
-	-- Header row
-	local headerRow = Instance.new("Frame")
-	headerRow.Size = UDim2.new(1, 0, 0, 36)
-	headerRow.BackgroundTransparency = 1
-	headerRow.LayoutOrder = 1
-	headerRow.Parent = card
-
+	-- Title
 	local title = Instance.new("TextLabel")
-	title.Size = UDim2.new(1, -36, 1, 0)
+	title.Size = UDim2.new(1, -70, 1, 0)
+	title.Position = UDim2.fromOffset(pad, 0)
 	title.BackgroundTransparency = 1
 	title.Text = "CHILLZ ADMIN"
-	title.TextSize = isMobile and 18 or 20
+	title.TextSize = mobile and 18 or 22
 	title.Font = Enum.Font.GothamBlack
-	title.TextColor3 = Color3.fromRGB(90, 220, 160)
+	title.TextColor3 = ACCENT
 	title.TextXAlignment = Enum.TextXAlignment.Left
-	title.Parent = headerRow
+	title.Parent = header
 
+	-- Close button (top right)
+	local closeBtn = Instance.new("TextButton")
+	closeBtn.Size = UDim2.fromOffset(28, 28)
+	closeBtn.Position = UDim2.new(1, -pad, 0.5, 0)
+	closeBtn.AnchorPoint = Vector2.new(1, 0.5)
+	closeBtn.BackgroundColor3 = RED
+	closeBtn.BackgroundTransparency = 0.88
+	closeBtn.BorderSizePixel = 0
+	closeBtn.Text = "X"
+	closeBtn.TextSize = 13
+	closeBtn.Font = Enum.Font.GothamBold
+	closeBtn.TextColor3 = RED
+	closeBtn.AutoButtonColor = false
+	closeBtn.ZIndex = 10
+	closeBtn.Parent = header
+	Instance.new("UICorner", closeBtn).CornerRadius = UDim.new(0, 6)
+	closeBtn.MouseEnter:Connect(function() tween(closeBtn, 0.15, { BackgroundTransparency = 0.5 }) end)
+	closeBtn.MouseLeave:Connect(function() tween(closeBtn, 0.15, { BackgroundTransparency = 0.88 }) end)
+
+	-- Body container (below header)
+	local body = Instance.new("Frame")
+	body.Size = UDim2.new(1, 0, 0, 0)
+	body.AutomaticSize = Enum.AutomaticSize.Y
+	body.BackgroundTransparency = 1
+	body.BorderSizePixel = 0
+	body.Parent = card
+
+	local bodyLayout = Instance.new("UIListLayout")
+	bodyLayout.SortOrder = Enum.SortOrder.LayoutOrder
+	bodyLayout.HorizontalAlignment = Enum.HorizontalAlignment.Center
+	bodyLayout.Padding = UDim.new(0, 8)
+	bodyLayout.Parent = body
+
+	local bodyPad = Instance.new("UIPadding")
+	bodyPad.PaddingTop = UDim.new(0, 14)
+	bodyPad.PaddingBottom = UDim.new(0, pad)
+	bodyPad.PaddingLeft = UDim.new(0, pad)
+	bodyPad.PaddingRight = UDim.new(0, pad)
+	bodyPad.Parent = body
+
+	-- Status bar
+	local statusBar = Instance.new("Frame")
+	statusBar.Size = UDim2.new(1, 0, 0, statusH)
+	statusBar.BackgroundColor3 = BG_DARK
+	statusBar.BorderSizePixel = 0
+	statusBar.LayoutOrder = 1
+	statusBar.Parent = body
+	Instance.new("UICorner", statusBar).CornerRadius = UDim.new(0, 8)
+
+	local statusDot = Instance.new("Frame")
+	statusDot.Size = UDim2.fromOffset(8, 8)
+	statusDot.Position = UDim2.new(0, 12, 0.5, 0)
+	statusDot.AnchorPoint = Vector2.new(0, 0.5)
+	statusDot.BackgroundColor3 = TEXT_DIM
+	statusDot.BorderSizePixel = 0
+	statusDot.Parent = statusBar
+	Instance.new("UICorner", statusDot).CornerRadius = UDim.new(1, 0)
+
+	local statusLabel = Instance.new("TextLabel")
+	statusLabel.Size = UDim2.new(1, -32, 1, 0)
+	statusLabel.Position = UDim2.fromOffset(28, 0)
+	statusLabel.BackgroundTransparency = 1
+	statusLabel.Text = "No key detected"
+	statusLabel.TextSize = mobile and 12 or 13
+	statusLabel.Font = Enum.Font.GothamMedium
+	statusLabel.TextColor3 = TEXT_DIM
+	statusLabel.TextXAlignment = Enum.TextXAlignment.Left
+	statusLabel.Parent = statusBar
+
+	-- Subtitle
 	local subtitle = Instance.new("TextLabel")
-	subtitle.Size = UDim2.new(1, 0, 0, 16)
+	subtitle.Size = UDim2.new(1, 0, 0, 14)
 	subtitle.BackgroundTransparency = 1
 	subtitle.Text = "Enter your key to continue"
-	subtitle.TextSize = 11
+	subtitle.TextSize = mobile and 10 or 11
 	subtitle.Font = Enum.Font.Gotham
-	subtitle.TextColor3 = Color3.fromRGB(100, 105, 125)
+	subtitle.TextColor3 = TEXT_MUTED
 	subtitle.TextXAlignment = Enum.TextXAlignment.Left
 	subtitle.LayoutOrder = 2
-	subtitle.Parent = card
+	subtitle.Parent = body
 
-	-- Spacer
-	local sp1 = Instance.new("Frame")
-	sp1.Size = UDim2.new(1, 0, 0, 2)
-	sp1.BackgroundTransparency = 1
-	sp1.LayoutOrder = 3
-	sp1.Parent = card
-
-	-- Input
+	-- Input field
 	local inputFrame = Instance.new("Frame")
-	inputFrame.Size = UDim2.new(1, 0, 0, 40)
-	inputFrame.BackgroundColor3 = Color3.fromRGB(12, 13, 18)
+	inputFrame.Size = UDim2.new(1, 0, 0, inputH)
+	inputFrame.BackgroundColor3 = BG_INPUT
 	inputFrame.BorderSizePixel = 0
-	inputFrame.LayoutOrder = 4
-	inputFrame.Parent = card
+	inputFrame.LayoutOrder = 3
+	inputFrame.Parent = body
 	Instance.new("UICorner", inputFrame).CornerRadius = UDim.new(0, 8)
 	local inputStroke = Instance.new("UIStroke")
-	inputStroke.Color = Color3.fromRGB(50, 52, 65)
+	inputStroke.Color = BORDER
 	inputStroke.Thickness = 1
 	inputStroke.Parent = inputFrame
 
 	local input = Instance.new("TextBox")
-	input.Size = UDim2.new(1, -14, 1, 0)
-	input.Position = UDim2.fromOffset(7, 0)
+	input.Size = UDim2.new(1, -16, 1, 0)
+	input.Position = UDim2.fromOffset(8, 0)
 	input.BackgroundTransparency = 1
 	input.Text = ""
 	input.PlaceholderText = "CHILLZ-XXXX-XXXX-XXXX"
-	input.PlaceholderColor3 = Color3.fromRGB(65, 68, 85)
-	input.TextSize = isMobile and 13 or 14
+	input.PlaceholderColor3 = Color3.fromRGB(55, 58, 75)
+	input.TextSize = mobile and 13 or 14
 	input.Font = Enum.Font.GothamMedium
-	input.TextColor3 = Color3.fromRGB(220, 225, 240)
+	input.TextColor3 = TEXT_MAIN
 	input.TextXAlignment = Enum.TextXAlignment.Left
 	input.ClearTextOnFocus = false
 	input.Parent = inputFrame
 
-	-- Status
-	local statusLabel = Instance.new("TextLabel")
-	statusLabel.Size = UDim2.new(1, 0, 0, 14)
-	statusLabel.BackgroundTransparency = 1
-	statusLabel.Text = ""
-	statusLabel.TextSize = 11
-	statusLabel.Font = Enum.Font.Gotham
-	statusLabel.TextColor3 = Color3.fromRGB(255, 80, 80)
-	statusLabel.TextXAlignment = Enum.TextXAlignment.Left
-	statusLabel.LayoutOrder = 5
-	statusLabel.Parent = card
+	-- focus glow on input
+	input.Focused:Connect(function()
+		tween(inputStroke, 0.2, { Color = ACCENT, Transparency = 0.3 })
+	end)
+	input.FocusLost:Connect(function()
+		tween(inputStroke, 0.2, { Color = BORDER, Transparency = 0 })
+	end)
 
+	-- Button builder
 	local function makeButton(text, order, primary)
 		local btn = Instance.new("TextButton")
 		btn.Size = UDim2.new(1, 0, 0, btnH)
-		btn.BackgroundColor3 = primary and Color3.fromRGB(90, 220, 160) or Color3.fromRGB(28, 30, 40)
+		btn.BackgroundColor3 = primary and ACCENT or Color3.fromRGB(28, 30, 40)
 		btn.BorderSizePixel = 0
 		btn.Text = text
-		btn.TextSize = isMobile and 13 or 14
+		btn.TextSize = mobile and 13 or 14
 		btn.Font = Enum.Font.GothamBold
-		btn.TextColor3 = primary and Color3.fromRGB(10, 12, 18) or Color3.fromRGB(160, 165, 180)
-		btn.AutoButtonColor = true
+		btn.TextColor3 = primary and BG_DARK or Color3.fromRGB(170, 175, 195)
+		btn.AutoButtonColor = false
 		btn.LayoutOrder = order
-		btn.Parent = card
+		btn.Parent = body
 		Instance.new("UICorner", btn).CornerRadius = UDim.new(0, 8)
 		if not primary then
 			local s = Instance.new("UIStroke")
@@ -269,24 +401,114 @@ local function createGateUI()
 			s.Thickness = 1
 			s.Parent = btn
 		end
+
+		local origBg = btn.BackgroundColor3
+		local hoverBg = primary and ACCENT_HOVER or Color3.fromRGB(38, 40, 52)
+		btn.MouseEnter:Connect(function() tween(btn, 0.15, { BackgroundColor3 = hoverBg }) end)
+		btn.MouseLeave:Connect(function() tween(btn, 0.15, { BackgroundColor3 = origBg }) end)
 		return btn
 	end
 
-	local verifyBtn = makeButton("Verify Key", 6, true)
-	local getKeyBtn = makeButton("Get Key (Linkvertise)", 7, false)
+	local verifyBtn = makeButton("Verify Key", 4, true)
+	local getKeyBtn = makeButton("Get Key (Linkvertise)", 5, false)
 	local pasteBtn = nil
-	if isMobile then
-		pasteBtn = makeButton("Paste from Clipboard", 8, false)
+	if mobile then
+		pasteBtn = makeButton("Paste from Clipboard", 6, false)
+	end
+
+	-- Footer
+	local footer = Instance.new("TextLabel")
+	footer.Size = UDim2.new(1, 0, 0, 14)
+	footer.BackgroundTransparency = 1
+	footer.Text = "chillzadmin.com"
+	footer.TextSize = 10
+	footer.Font = Enum.Font.Gotham
+	footer.TextColor3 = TEXT_MUTED
+	footer.LayoutOrder = 7
+	footer.Parent = body
+
+	-- Dragging
+	setupDragging(header, container)
+
+	-- Slide-in animation
+	tween(container, 0.5, { Position = UDim2.new(0.5, 0, 0.45, 0) })
+
+	-- Status helpers
+	local spinConn = nil
+	local dotsThread = nil
+
+	local function setStatus(state, customText)
+		if spinConn then spinConn:Disconnect() spinConn = nil end
+		if dotsThread then task.cancel(dotsThread) dotsThread = nil end
+
+		if state == "idle" then
+			tween(statusDot, 0.2, { BackgroundColor3 = TEXT_DIM })
+			tween(statusLabel, 0.2, { TextColor3 = TEXT_DIM })
+			statusLabel.Text = customText or "No key detected"
+		elseif state == "verifying" then
+			tween(statusDot, 0.2, { BackgroundColor3 = ACCENT })
+			tween(statusLabel, 0.2, { TextColor3 = ACCENT })
+			statusLabel.Text = "Verifying"
+			local dots = { ".", "..", "...", "" }
+			local i = 1
+			dotsThread = task.spawn(function()
+				while statusLabel and statusLabel.Parent do
+					statusLabel.Text = "Verifying" .. dots[i]
+					i = (i % #dots) + 1
+					task.wait(0.4)
+				end
+			end)
+			local angle = 0
+			spinConn = RunService.Heartbeat:Connect(function(dt)
+				angle = (angle + dt * 300) % 360
+				if statusDot and statusDot.Parent then
+					statusDot.BackgroundTransparency = 0.3 + 0.4 * math.abs(math.sin(math.rad(angle)))
+				end
+			end)
+		elseif state == "success" then
+			tween(statusDot, 0.2, { BackgroundColor3 = ACCENT })
+			tween(statusLabel, 0.2, { TextColor3 = ACCENT })
+			statusLabel.Text = customText or "Access granted"
+			statusDot.BackgroundTransparency = 0
+		elseif state == "error" then
+			tween(statusDot, 0.2, { BackgroundColor3 = RED })
+			tween(statusLabel, 0.2, { TextColor3 = RED })
+			statusLabel.Text = customText or "Invalid key"
+			statusDot.BackgroundTransparency = 0
+		elseif state == "info" then
+			tween(statusDot, 0.2, { BackgroundColor3 = CYAN })
+			tween(statusLabel, 0.2, { TextColor3 = CYAN })
+			statusLabel.Text = customText or ""
+			statusDot.BackgroundTransparency = 0
+		elseif state == "warn" then
+			tween(statusDot, 0.2, { BackgroundColor3 = YELLOW })
+			tween(statusLabel, 0.2, { TextColor3 = YELLOW })
+			statusLabel.Text = customText or ""
+			statusDot.BackgroundTransparency = 0
+		end
+	end
+
+	-- Close animation helper
+	local function animateClose(callback)
+		if spinConn then spinConn:Disconnect() end
+		if dotsThread then task.cancel(dotsThread) end
+		tween(container, 0.35, { Position = UDim2.new(0.5, 0, -0.5, 0) })
+		tween(overlay, 0.35, { BackgroundTransparency = 1 })
+		tween(blur, 0.3, { Size = 0 })
+		task.wait(0.4)
+		pcall(function() blur:Destroy() end)
+		if callback then callback() end
 	end
 
 	return {
 		gui = gui,
 		input = input,
-		status = statusLabel,
 		verifyBtn = verifyBtn,
 		getKeyBtn = getKeyBtn,
 		pasteBtn = pasteBtn,
 		closeBtn = closeBtn,
+		setStatus = setStatus,
+		animateClose = animateClose,
 	}
 end
 
@@ -309,6 +531,9 @@ function API.gate()
 	local closed = false
 
 	ui.closeBtn.MouseButton1Click:Connect(function()
+		ui.animateClose(function()
+			pcall(function() ui.gui:Destroy() end)
+		end)
 		closed = true
 	end)
 
@@ -319,55 +544,58 @@ function API.gate()
 	ui.verifyBtn.MouseButton1Click:Connect(function()
 		local key = ui.input.Text:match("^%s*(.-)%s*$")
 		if not key or #key < 10 then
-			ui.status.Text = "Please enter a valid key."
-			ui.status.TextColor3 = Color3.fromRGB(255, 80, 80)
+			ui.setStatus("error", "Please enter a valid key")
 			return
 		end
-		ui.status.Text = "Verifying..."
-		ui.status.TextColor3 = Color3.fromRGB(180, 185, 200)
+		ui.setStatus("verifying")
 		ui.verifyBtn.Text = "..."
 
 		task.spawn(function()
 			local ok, status, message = verifyKey(key)
 			if ok then
-				ui.status.Text = "Key valid!"
-				ui.status.TextColor3 = Color3.fromRGB(90, 220, 160)
+				ui.setStatus("success", "Key valid!")
 				saveKey(key)
-				task.wait(0.5)
+				task.wait(0.8)
 				passed = true
+				ui.animateClose(function()
+					pcall(function() ui.gui:Destroy() end)
+				end)
 				closed = true
 			else
 				local msgs = {
-					invalid = "Invalid key. Check your key and try again.",
-					expired = "This key has expired. Get a new one.",
-					disabled = "This key has been revoked.",
-					max_devices = message or "This key has reached its device limit.",
-					network_error = "Could not reach the server. Try again.",
+					invalid = "Invalid key. Check and try again.",
+					expired = "Key has expired. Get a new one.",
+					disabled = "Key has been revoked.",
+					max_devices = message or "Device limit reached.",
+					network_error = "Could not reach server. Try again.",
 				}
-				ui.status.Text = msgs[status] or ("Error: " .. tostring(status))
-				ui.status.TextColor3 = Color3.fromRGB(255, 80, 80)
+				ui.setStatus("error", msgs[status] or ("Error: " .. tostring(status)))
 			end
 			ui.verifyBtn.Text = "Verify Key"
 		end)
+	end)
+
+	ui.input.FocusLost:Connect(function(enter)
+		if enter then
+			ui.verifyBtn.MouseButton1Click:Fire()
+		end
 	end)
 
 	local polling = false
 	ui.getKeyBtn.MouseButton1Click:Connect(function()
 		if polling then return end
 		ui.getKeyBtn.Text = "Creating checkpoint..."
-		ui.status.Text = ""
+		ui.setStatus("idle", "Preparing...")
 
 		task.spawn(function()
 			local cpId, code = createCheckpoint()
 			if not cpId or not code then
-				ui.status.Text = "Could not create checkpoint. Try again."
-				ui.status.TextColor3 = Color3.fromRGB(255, 80, 80)
+				ui.setStatus("error", "Could not create checkpoint")
 				ui.getKeyBtn.Text = "Get Key (Linkvertise)"
 				return
 			end
 
-			ui.status.Text = "Your code: " .. code .. "  |  Enter this on the webpage."
-			ui.status.TextColor3 = Color3.fromRGB(50, 190, 255)
+			ui.setStatus("info", "Code: " .. code .. "  |  Enter on webpage")
 			ui.getKeyBtn.Text = "Waiting for key..."
 
 			openLink()
@@ -381,18 +609,19 @@ function API.gate()
 				if key then
 					ui.input.Text = key
 					saveKey(key)
-					ui.status.Text = "Key received! Verifying..."
-					ui.status.TextColor3 = Color3.fromRGB(90, 220, 160)
+					ui.setStatus("verifying", "Key received! Verifying...")
 					task.wait(0.5)
 					local ok = verifyKey(key)
 					if ok then
-						ui.status.Text = "Key valid!"
-						task.wait(0.5)
+						ui.setStatus("success", "Key valid!")
+						task.wait(0.8)
 						passed = true
+						ui.animateClose(function()
+							pcall(function() ui.gui:Destroy() end)
+						end)
 						closed = true
 					else
-						ui.status.Text = "Key received but verification failed. Try pasting it."
-						ui.status.TextColor3 = Color3.fromRGB(255, 180, 50)
+						ui.setStatus("warn", "Key received but verification failed")
 					end
 					polling = false
 					ui.getKeyBtn.Text = "Get Key (Linkvertise)"
@@ -402,8 +631,7 @@ function API.gate()
 			polling = false
 			ui.getKeyBtn.Text = "Get Key (Linkvertise)"
 			if not closed then
-				ui.status.Text = "Timed out. Try again."
-				ui.status.TextColor3 = Color3.fromRGB(255, 80, 80)
+				ui.setStatus("error", "Timed out. Try again.")
 			end
 		end)
 	end)
