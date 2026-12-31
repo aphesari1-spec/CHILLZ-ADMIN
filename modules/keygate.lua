@@ -695,16 +695,17 @@ local function createGateUI()
 	socialLayout.SortOrder = Enum.SortOrder.LayoutOrder
 	socialLayout.Parent = socialRow
 
-	local function makeSocialBtn(char, order)
+	local ICON_COPY = "rbxassetid://125851897718493"
+	local ICON_DISCORD = "rbxassetid://83278450537116"
+	local ICON_REFRESH = "rbxassetid://116535712789945"
+
+	local function makeSocialBtn(iconId, order)
 		local btn = Instance.new("TextButton")
 		btn.Size = UDim2.fromOffset(socialBtnSize, socialBtnSize)
 		btn.BackgroundColor3 = Color3.fromRGB(22, 24, 32)
 		btn.BackgroundTransparency = 0.2
 		btn.BorderSizePixel = 0
-		btn.Text = char
-		btn.TextSize = mobile and 13 or 14
-		btn.Font = Enum.Font.GothamBold
-		btn.TextColor3 = TEXT_DIM
+		btn.Text = ""
 		btn.AutoButtonColor = false
 		btn.LayoutOrder = order
 		btn.Parent = socialRow
@@ -714,20 +715,32 @@ local function createGateUI()
 		s.Thickness = 1.5
 		s.Transparency = 0.2
 		s.Parent = btn
+		local iconSize = math.floor(socialBtnSize * 0.5)
+		local ico = Instance.new("ImageLabel")
+		ico.Size = UDim2.fromOffset(iconSize, iconSize)
+		ico.Position = UDim2.fromScale(0.5, 0.5)
+		ico.AnchorPoint = Vector2.new(0.5, 0.5)
+		ico.BackgroundTransparency = 1
+		ico.Image = iconId
+		ico.ImageColor3 = TEXT_DIM
+		ico.ScaleType = Enum.ScaleType.Fit
+		ico.Parent = btn
 		btn.MouseEnter:Connect(function()
-			tween(btn, 0.2, { BackgroundColor3 = ACCENT, BackgroundTransparency = 0.85, TextColor3 = ACCENT })
+			tween(btn, 0.2, { BackgroundColor3 = ACCENT, BackgroundTransparency = 0.85 })
 			tween(s, 0.2, { Color = ACCENT, Transparency = 0 })
+			tween(ico, 0.2, { ImageColor3 = ACCENT })
 		end)
 		btn.MouseLeave:Connect(function()
-			tween(btn, 0.2, { BackgroundColor3 = Color3.fromRGB(22, 24, 32), BackgroundTransparency = 0.2, TextColor3 = TEXT_DIM })
+			tween(btn, 0.2, { BackgroundColor3 = Color3.fromRGB(22, 24, 32), BackgroundTransparency = 0.2 })
 			tween(s, 0.2, { Color = Color3.fromRGB(45, 48, 62), Transparency = 0.2 })
+			tween(ico, 0.2, { ImageColor3 = TEXT_DIM })
 		end)
 		return btn
 	end
 
-	local clipSocial = makeSocialBtn("P", 1)
-	local discSocial = makeSocialBtn("D", 2)
-	local refSocial = makeSocialBtn("R", 3)
+	local clipSocial = makeSocialBtn(ICON_COPY, 1)
+	local discSocial = makeSocialBtn(ICON_DISCORD, 2)
+	local refSocial = makeSocialBtn(ICON_REFRESH, 3)
 
 	clipSocial.MouseButton1Click:Connect(function()
 		pcall(function()
