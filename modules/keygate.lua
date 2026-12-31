@@ -196,37 +196,39 @@ local function createGateUI()
 	blur.Size = 0
 	blur.Parent = Lighting
 
-	-- === DOOR INTRO: diagonal slash with glow line ===
+	-- === DOOR INTRO: split panels with glow line ===
 	local doorHolder = Instance.new("Frame")
 	doorHolder.Size = UDim2.fromScale(1, 1)
 	doorHolder.BackgroundTransparency = 1
 	doorHolder.BorderSizePixel = 0
-	doorHolder.ClipsDescendants = true
 	doorHolder.Parent = gui
 
-	-- Top-left panel (slides up-left)
+	-- Top half panel
 	local doorTop = Instance.new("Frame")
-	doorTop.Size = UDim2.fromScale(1, 1)
+	doorTop.Size = UDim2.fromScale(1, 0.5)
 	doorTop.Position = UDim2.fromScale(0, 0)
 	doorTop.BackgroundColor3 = BG_DARK
 	doorTop.BorderSizePixel = 0
+	doorTop.ZIndex = 2
 	doorTop.Parent = doorHolder
 
-	-- Bottom-right panel (slides down-right)
+	-- Bottom half panel
 	local doorBot = Instance.new("Frame")
-	doorBot.Size = UDim2.fromScale(1, 1)
-	doorBot.Position = UDim2.fromScale(0, 0)
+	doorBot.Size = UDim2.fromScale(1, 0.5)
+	doorBot.Position = UDim2.fromScale(0, 0.5)
 	doorBot.BackgroundColor3 = BG_DARK
 	doorBot.BorderSizePixel = 0
+	doorBot.ZIndex = 2
 	doorBot.Parent = doorHolder
 
-	-- Accent glow line in the center (horizontal, pulses)
+	-- Accent glow line in the center seam
 	local glowLine = Instance.new("Frame")
 	glowLine.Size = UDim2.new(0, 0, 0, 2)
 	glowLine.AnchorPoint = Vector2.new(0.5, 0.5)
 	glowLine.Position = UDim2.fromScale(0.5, 0.5)
 	glowLine.BackgroundColor3 = ACCENT
 	glowLine.BorderSizePixel = 0
+	glowLine.ZIndex = 4
 	glowLine.Parent = doorHolder
 
 	-- Glow aura behind the line
@@ -237,6 +239,7 @@ local function createGateUI()
 	glowAura.BackgroundColor3 = ACCENT
 	glowAura.BackgroundTransparency = 0.7
 	glowAura.BorderSizePixel = 0
+	glowAura.ZIndex = 3
 	glowAura.Parent = doorHolder
 
 	-- Title text on door
@@ -250,6 +253,7 @@ local function createGateUI()
 	doorTitle.Font = Enum.Font.GothamBlack
 	doorTitle.TextColor3 = ACCENT
 	doorTitle.TextTransparency = 1
+	doorTitle.ZIndex = 5
 	doorTitle.Parent = doorHolder
 
 	-- Subtitle on door
@@ -263,6 +267,7 @@ local function createGateUI()
 	doorSub.Font = Enum.Font.GothamMedium
 	doorSub.TextColor3 = TEXT_DIM
 	doorSub.TextTransparency = 1
+	doorSub.ZIndex = 5
 	doorSub.Parent = doorHolder
 
 	-- Phase 1: blur in + glow line expands from center
@@ -281,8 +286,8 @@ local function createGateUI()
 	tween(glowAura, 0.3, { Size = UDim2.new(1, 0, 0, 40), BackgroundTransparency = 0.5 })
 	task.wait(0.35)
 
-	-- Phase 4: doors slide apart (top goes up, bottom goes down), text fades
-	tween(doorTop, 0.6, { Position = UDim2.fromScale(0, -1) }, Enum.EasingStyle.Back, Enum.EasingDirection.In)
+	-- Phase 4: top half slides up, bottom half slides down
+	tween(doorTop, 0.6, { Position = UDim2.fromScale(0, -0.5) }, Enum.EasingStyle.Back, Enum.EasingDirection.In)
 	tween(doorBot, 0.6, { Position = UDim2.fromScale(0, 1) }, Enum.EasingStyle.Back, Enum.EasingDirection.In)
 	tween(doorTitle, 0.3, { TextTransparency = 1 })
 	tween(doorSub, 0.3, { TextTransparency = 1 })
