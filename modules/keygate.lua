@@ -11,6 +11,8 @@ local ctx = ...
 local LP = ctx.LP
 local RENDER_URL = "https://chillz-keys.onrender.com"
 local LINKVERTISE_URL = "https://link-target.net/8936357/v4LthQO49FUz"
+local DISCORD_URL = "https://discord.gg/UramGfszM3"
+local SHOP_URL = "https://chillz-admin.mysellauth.com"
 local KEY_FILE = "ChillzAdmin/key.txt"
 local API = {}
 
@@ -416,15 +418,74 @@ local function createGateUI()
 		pasteBtn = makeButton("Paste from Clipboard", 6, false)
 	end
 
+	-- Divider
+	local divider = Instance.new("Frame")
+	divider.Size = UDim2.new(1, 0, 0, 1)
+	divider.BackgroundColor3 = BORDER
+	divider.BorderSizePixel = 0
+	divider.LayoutOrder = 7
+	divider.Parent = body
+
+	-- Bottom row: Discord | Buy Key
+	local bottomRow = Instance.new("Frame")
+	bottomRow.Size = UDim2.new(1, 0, 0, 34)
+	bottomRow.BackgroundTransparency = 1
+	bottomRow.LayoutOrder = 8
+	bottomRow.Parent = body
+
+	local bottomLayout = Instance.new("UIListLayout")
+	bottomLayout.FillDirection = Enum.FillDirection.Horizontal
+	bottomLayout.SortOrder = Enum.SortOrder.LayoutOrder
+	bottomLayout.HorizontalAlignment = Enum.HorizontalAlignment.Center
+	bottomLayout.Padding = UDim.new(0, 10)
+	bottomLayout.Parent = bottomRow
+
+	local function makeLinkBtn(text, order, color)
+		local btn = Instance.new("TextButton")
+		btn.Size = UDim2.new(0.48, 0, 1, 0)
+		btn.BackgroundColor3 = Color3.fromRGB(24, 25, 34)
+		btn.BorderSizePixel = 0
+		btn.Text = text
+		btn.TextSize = mobile and 11 or 12
+		btn.Font = Enum.Font.GothamBold
+		btn.TextColor3 = color
+		btn.AutoButtonColor = false
+		btn.LayoutOrder = order
+		btn.Parent = bottomRow
+		Instance.new("UICorner", btn).CornerRadius = UDim.new(0, 6)
+		local s = Instance.new("UIStroke")
+		s.Color = Color3.fromRGB(40, 42, 55)
+		s.Thickness = 1
+		s.Parent = btn
+		local hoverC = Color3.fromRGB(34, 36, 48)
+		local origC = btn.BackgroundColor3
+		btn.MouseEnter:Connect(function() tween(btn, 0.15, { BackgroundColor3 = hoverC }) end)
+		btn.MouseLeave:Connect(function() tween(btn, 0.15, { BackgroundColor3 = origC }) end)
+		return btn
+	end
+
+	local discordBtn = makeLinkBtn("Discord", 1, Color3.fromRGB(114, 137, 218))
+	local buyBtn = makeLinkBtn("Buy Key", 2, ACCENT)
+
+	discordBtn.MouseButton1Click:Connect(function()
+		pcall(function() if setclipboard then setclipboard(DISCORD_URL) end end)
+		pcall(function() if openurl then openurl(DISCORD_URL) end end)
+	end)
+
+	buyBtn.MouseButton1Click:Connect(function()
+		pcall(function() if setclipboard then setclipboard(SHOP_URL) end end)
+		pcall(function() if openurl then openurl(SHOP_URL) end end)
+	end)
+
 	-- Footer
 	local footer = Instance.new("TextLabel")
-	footer.Size = UDim2.new(1, 0, 0, 14)
+	footer.Size = UDim2.new(1, 0, 0, 12)
 	footer.BackgroundTransparency = 1
 	footer.Text = "chillzadmin.com"
 	footer.TextSize = 10
 	footer.Font = Enum.Font.Gotham
 	footer.TextColor3 = TEXT_MUTED
-	footer.LayoutOrder = 7
+	footer.LayoutOrder = 9
 	footer.Parent = body
 
 	-- Dragging
