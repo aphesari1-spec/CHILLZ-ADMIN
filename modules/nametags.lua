@@ -76,13 +76,6 @@ end
 local ACCENT = Color3.fromRGB(90, 220, 160)
 local ACCENT_DIM = Color3.fromRGB(50, 140, 100)
 
-local function getTagBg()
-	local raw = ctx.cfg.nametagBgImage
-	if not raw or raw == "" then return nil end
-	local id = tostring(raw):match("(%d+)")
-	if id then return "rbxthumb://type=Asset&id=" .. id .. "&w=420&h=420" end
-	return raw
-end
 
 local function corner(parent, radius)
 	local c = Instance.new("UICorner")
@@ -155,6 +148,24 @@ local function applyCustom(plr)
 	end
 	t.pfp.Image = img
 	t.logo.Image = img
+	if t.bgImage then
+		if c and c.bg_image and c.bg_image ~= "" then
+			local bgSrc = assetToImage(c.bg_image)
+			t.bgImage.Image = bgSrc
+			t.pill.BackgroundTransparency = 1
+			if t.circleBg then
+				t.circleBg.Image = bgSrc
+				t.circle.BackgroundTransparency = 1
+			end
+		else
+			t.bgImage.Image = ""
+			t.pill.BackgroundTransparency = 0
+			if t.circleBg then
+				t.circleBg.Image = ""
+				t.circle.BackgroundTransparency = 0
+			end
+		end
+	end
 end
 
 local function buildTag(plr, isSelf)
@@ -195,13 +206,6 @@ local function buildTag(plr, isSelf)
 	bgImage.ImageTransparency = 0
 	bgImage.ZIndex = 0
 	bgImage.Parent = pill
-	local bg = getTagBg()
-	if bg then
-		bgImage.Image = bg
-		pill.BackgroundTransparency = 1
-	else
-		bgImage.Image = ""
-	end
 
 	-- Profile picture: circular with ring
 	local pfpOuter = Instance.new("Frame")
@@ -286,12 +290,6 @@ local function buildTag(plr, isSelf)
 	circleBg.ScaleType = Enum.ScaleType.Crop
 	circleBg.ZIndex = 0
 	circleBg.Parent = circle
-	if bg then
-		circleBg.Image = bg
-		circle.BackgroundTransparency = 1
-	else
-		circleBg.Image = ""
-	end
 
 	local logo = Instance.new("ImageLabel")
 	logo.AnchorPoint = Vector2.new(0.5, 0.5)
@@ -538,36 +536,6 @@ function M.setSize(v)
 	for _, t in pairs(tags) do
 		if t.pillScale then
 			t.pillScale.Scale = n / 100
-		end
-	end
-end
-
-function M.getBgImage()
-	return ctx.cfg.nametagBgImage or ""
-end
-
-function M.setBgImage(asset)
-	ctx.cfg.nametagBgImage = (asset and asset ~= "") and asset or nil
-	ctx.config.autosave()
-	local bg = getTagBg()
-	for _, t in pairs(tags) do
-		if t.bgImage then
-			if bg then
-				t.bgImage.Image = bg
-				t.pill.BackgroundTransparency = 1
-			else
-				t.bgImage.Image = ""
-				t.pill.BackgroundTransparency = 0
-			end
-		end
-		if t.circleBg then
-			if bg then
-				t.circleBg.Image = bg
-				t.circle.BackgroundTransparency = 1
-			else
-				t.circleBg.Image = ""
-				t.circle.BackgroundTransparency = 0
-			end
 		end
 	end
 end
