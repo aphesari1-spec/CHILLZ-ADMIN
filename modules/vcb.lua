@@ -126,7 +126,7 @@ local function buildMicHud()
     local pill = ctx.ui.new("Frame", {
         Name = "Pill", Position = UDim2.new(0, 155, 0, -45),
         Size = UDim2.fromOffset(80, 34), Active = true,
-        BackgroundColor3 = MIC_BG, BackgroundTransparency = 0.1,
+        BackgroundColor3 = MIC_BG, BackgroundTransparency = 0,
         BorderSizePixel = 0, Parent = sg,
     })
     ctx.ui.corner(pill, 17)
@@ -261,7 +261,7 @@ local function methodTwo()
     local pill = ctx.ui.new("Frame", {
         Name = "MicPill", Position = UDim2.fromOffset(anchorPos.X, anchorPos.Y),
         Size = UDim2.fromOffset(80, 34), Active = true,
-        BackgroundColor3 = MIC_BG, BackgroundTransparency = 0.1,
+        BackgroundColor3 = MIC_BG, BackgroundTransparency = 0,
         BorderSizePixel = 0, ZIndex = 10000, Parent = sg,
     })
     ctx.ui.corner(pill, 17)
