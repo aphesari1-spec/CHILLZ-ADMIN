@@ -1,5 +1,5 @@
 -- Key gate: verifies a CHILLZ key before the admin loads.
--- Disabled by default (KEY_REQUIRED = false). Flip to true when ready to enforce.
+-- Checks /config on the server to see if keys are required (controlled from admin dashboard).
 local HttpService = game:GetService("HttpService")
 local Players = game:GetService("Players")
 local TweenService = game:GetService("TweenService")
@@ -10,9 +10,17 @@ local LP = ctx.LP
 local RENDER_URL = "https://chillz-keys.onrender.com"
 local LINKVERTISE_URL = "https://link-target.net/8936357/v4LthQO49FUz"
 local KEY_FILE = "ChillzAdmin/key.txt"
-local KEY_REQUIRED = false
-
 local API = {}
+
+local function checkServerConfig()
+	local ok, res = pcall(function()
+		return game:HttpGet(RENDER_URL .. "/config")
+	end)
+	if not ok or not res then return false end
+	local ok2, parsed = pcall(function() return HttpService:JSONDecode(res) end)
+	if not ok2 or not parsed then return false end
+	return parsed.key_required == true
+end
 
 local function readSaved()
 	local ok, data = pcall(function()
@@ -224,7 +232,8 @@ local function createGateUI()
 end
 
 function API.gate()
-	if not KEY_REQUIRED then
+	local keyRequired = checkServerConfig()
+	if not keyRequired then
 		return true
 	end
 
