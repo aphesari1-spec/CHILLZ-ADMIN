@@ -113,6 +113,10 @@ end
 
 local function createGateUI()
 	local isMobile = UserInputService.TouchEnabled and not UserInputService.KeyboardEnabled
+	local cardW = isMobile and 300 or 360
+	local pad = isMobile and 16 or 20
+	local btnH = isMobile and 38 or 40
+	local gap = 8
 
 	local gui = Instance.new("ScreenGui")
 	gui.Name = "CZ_KeyGate_" .. HttpService:GenerateGUID(false):sub(1, 8)
@@ -123,128 +127,157 @@ local function createGateUI()
 
 	local bg = Instance.new("Frame")
 	bg.Size = UDim2.fromScale(1, 1)
-	bg.BackgroundColor3 = Color3.fromRGB(10, 11, 16)
-	bg.BackgroundTransparency = 0
+	bg.BackgroundColor3 = Color3.fromRGB(0, 0, 0)
+	bg.BackgroundTransparency = 0.45
 	bg.BorderSizePixel = 0
 	bg.Parent = gui
 
 	local card = Instance.new("Frame")
 	card.AnchorPoint = Vector2.new(0.5, 0.5)
 	card.Position = UDim2.fromScale(0.5, 0.5)
-	card.Size = isMobile and UDim2.fromOffset(320, 340) or UDim2.fromOffset(380, 360)
-	card.BackgroundColor3 = Color3.fromRGB(20, 21, 28)
+	card.AutomaticSize = Enum.AutomaticSize.Y
+	card.Size = UDim2.fromOffset(cardW, 0)
+	card.BackgroundColor3 = Color3.fromRGB(18, 19, 26)
 	card.BorderSizePixel = 0
 	card.Parent = bg
-	local cardCorner = Instance.new("UICorner")
-	cardCorner.CornerRadius = UDim.new(0, 14)
-	cardCorner.Parent = card
+	Instance.new("UICorner", card).CornerRadius = UDim.new(0, 12)
 	local cardStroke = Instance.new("UIStroke")
-	cardStroke.Color = Color3.fromRGB(90, 220, 160)
-	cardStroke.Transparency = 0.75
+	cardStroke.Color = Color3.fromRGB(40, 42, 55)
 	cardStroke.Thickness = 1
 	cardStroke.Parent = card
 
+	local layout = Instance.new("UIListLayout")
+	layout.SortOrder = Enum.SortOrder.LayoutOrder
+	layout.HorizontalAlignment = Enum.HorizontalAlignment.Center
+	layout.Padding = UDim.new(0, gap)
+	layout.Parent = card
+
+	local topPad = Instance.new("UIPadding")
+	topPad.PaddingTop = UDim.new(0, pad)
+	topPad.PaddingBottom = UDim.new(0, pad)
+	topPad.PaddingLeft = UDim.new(0, pad)
+	topPad.PaddingRight = UDim.new(0, pad)
+	topPad.Parent = card
+
+	-- X close button
+	local closeBtn = Instance.new("TextButton")
+	closeBtn.Size = UDim2.fromOffset(28, 28)
+	closeBtn.Position = UDim2.new(1, -6, 0, 6)
+	closeBtn.AnchorPoint = Vector2.new(1, 0)
+	closeBtn.BackgroundColor3 = Color3.fromRGB(255, 80, 80)
+	closeBtn.BackgroundTransparency = 0.85
+	closeBtn.BorderSizePixel = 0
+	closeBtn.Text = "X"
+	closeBtn.TextSize = 14
+	closeBtn.Font = Enum.Font.GothamBold
+	closeBtn.TextColor3 = Color3.fromRGB(255, 100, 100)
+	closeBtn.AutoButtonColor = true
+	closeBtn.ZIndex = 10
+	closeBtn.Parent = card
+	Instance.new("UICorner", closeBtn).CornerRadius = UDim.new(0, 6)
+
+	-- Header row
+	local headerRow = Instance.new("Frame")
+	headerRow.Size = UDim2.new(1, 0, 0, 36)
+	headerRow.BackgroundTransparency = 1
+	headerRow.LayoutOrder = 1
+	headerRow.Parent = card
+
 	local title = Instance.new("TextLabel")
-	title.Size = UDim2.new(1, 0, 0, 40)
-	title.Position = UDim2.fromOffset(0, 24)
+	title.Size = UDim2.new(1, -36, 1, 0)
 	title.BackgroundTransparency = 1
 	title.Text = "CHILLZ ADMIN"
-	title.TextSize = 26
+	title.TextSize = isMobile and 18 or 20
 	title.Font = Enum.Font.GothamBlack
 	title.TextColor3 = Color3.fromRGB(90, 220, 160)
-	title.Parent = card
+	title.TextXAlignment = Enum.TextXAlignment.Left
+	title.Parent = headerRow
 
 	local subtitle = Instance.new("TextLabel")
-	subtitle.Size = UDim2.new(1, 0, 0, 20)
-	subtitle.Position = UDim2.fromOffset(0, 68)
+	subtitle.Size = UDim2.new(1, 0, 0, 16)
 	subtitle.BackgroundTransparency = 1
 	subtitle.Text = "Enter your key to continue"
-	subtitle.TextSize = 13
+	subtitle.TextSize = 11
 	subtitle.Font = Enum.Font.Gotham
-	subtitle.TextColor3 = Color3.fromRGB(140, 145, 165)
+	subtitle.TextColor3 = Color3.fromRGB(100, 105, 125)
+	subtitle.TextXAlignment = Enum.TextXAlignment.Left
+	subtitle.LayoutOrder = 2
 	subtitle.Parent = card
 
+	-- Spacer
+	local sp1 = Instance.new("Frame")
+	sp1.Size = UDim2.new(1, 0, 0, 2)
+	sp1.BackgroundTransparency = 1
+	sp1.LayoutOrder = 3
+	sp1.Parent = card
+
+	-- Input
 	local inputFrame = Instance.new("Frame")
-	inputFrame.Size = UDim2.new(1, -40, 0, 42)
-	inputFrame.Position = UDim2.fromOffset(20, 104)
-	inputFrame.BackgroundColor3 = Color3.fromRGB(14, 15, 20)
+	inputFrame.Size = UDim2.new(1, 0, 0, 40)
+	inputFrame.BackgroundColor3 = Color3.fromRGB(12, 13, 18)
 	inputFrame.BorderSizePixel = 0
+	inputFrame.LayoutOrder = 4
 	inputFrame.Parent = card
-	local inputCorner = Instance.new("UICorner")
-	inputCorner.CornerRadius = UDim.new(0, 10)
-	inputCorner.Parent = inputFrame
+	Instance.new("UICorner", inputFrame).CornerRadius = UDim.new(0, 8)
 	local inputStroke = Instance.new("UIStroke")
-	inputStroke.Color = Color3.fromRGB(90, 220, 160)
-	inputStroke.Transparency = 0.85
+	inputStroke.Color = Color3.fromRGB(50, 52, 65)
 	inputStroke.Thickness = 1
 	inputStroke.Parent = inputFrame
 
 	local input = Instance.new("TextBox")
-	input.Size = UDim2.new(1, -16, 1, 0)
-	input.Position = UDim2.fromOffset(8, 0)
+	input.Size = UDim2.new(1, -14, 1, 0)
+	input.Position = UDim2.fromOffset(7, 0)
 	input.BackgroundTransparency = 1
 	input.Text = ""
-	input.PlaceholderText = "CHILLZ-XXXXXXXXXXXX..."
-	input.PlaceholderColor3 = Color3.fromRGB(80, 85, 100)
-	input.TextSize = 14
+	input.PlaceholderText = "CHILLZ-XXXX-XXXX-XXXX"
+	input.PlaceholderColor3 = Color3.fromRGB(65, 68, 85)
+	input.TextSize = isMobile and 13 or 14
 	input.Font = Enum.Font.GothamMedium
 	input.TextColor3 = Color3.fromRGB(220, 225, 240)
 	input.TextXAlignment = Enum.TextXAlignment.Left
 	input.ClearTextOnFocus = false
 	input.Parent = inputFrame
 
+	-- Status
 	local statusLabel = Instance.new("TextLabel")
-	statusLabel.Size = UDim2.new(1, -40, 0, 18)
-	statusLabel.Position = UDim2.fromOffset(20, 154)
+	statusLabel.Size = UDim2.new(1, 0, 0, 14)
 	statusLabel.BackgroundTransparency = 1
 	statusLabel.Text = ""
-	statusLabel.TextSize = 12
+	statusLabel.TextSize = 11
 	statusLabel.Font = Enum.Font.Gotham
 	statusLabel.TextColor3 = Color3.fromRGB(255, 80, 80)
 	statusLabel.TextXAlignment = Enum.TextXAlignment.Left
+	statusLabel.LayoutOrder = 5
 	statusLabel.Parent = card
 
-	local function makeButton(text, yPos, primary)
+	local function makeButton(text, order, primary)
 		local btn = Instance.new("TextButton")
-		btn.Size = UDim2.new(1, -40, 0, 40)
-		btn.Position = UDim2.fromOffset(20, yPos)
-		btn.BackgroundColor3 = primary and Color3.fromRGB(90, 220, 160) or Color3.fromRGB(30, 32, 42)
+		btn.Size = UDim2.new(1, 0, 0, btnH)
+		btn.BackgroundColor3 = primary and Color3.fromRGB(90, 220, 160) or Color3.fromRGB(28, 30, 40)
 		btn.BorderSizePixel = 0
 		btn.Text = text
-		btn.TextSize = 15
+		btn.TextSize = isMobile and 13 or 14
 		btn.Font = Enum.Font.GothamBold
-		btn.TextColor3 = primary and Color3.fromRGB(14, 15, 20) or Color3.fromRGB(180, 185, 200)
+		btn.TextColor3 = primary and Color3.fromRGB(10, 12, 18) or Color3.fromRGB(160, 165, 180)
 		btn.AutoButtonColor = true
+		btn.LayoutOrder = order
 		btn.Parent = card
-		local c = Instance.new("UICorner")
-		c.CornerRadius = UDim.new(0, 10)
-		c.Parent = btn
+		Instance.new("UICorner", btn).CornerRadius = UDim.new(0, 8)
 		if not primary then
 			local s = Instance.new("UIStroke")
-			s.Color = Color3.fromRGB(50, 55, 70)
+			s.Color = Color3.fromRGB(45, 48, 60)
 			s.Thickness = 1
 			s.Parent = btn
 		end
 		return btn
 	end
 
-	local verifyBtn = makeButton("Verify Key", 184, true)
-	local getKeyBtn = makeButton("Get Key (Linkvertise)", 234, false)
-
+	local verifyBtn = makeButton("Verify Key", 6, true)
+	local getKeyBtn = makeButton("Get Key (Linkvertise)", 7, false)
 	local pasteBtn = nil
 	if isMobile then
-		pasteBtn = makeButton("Paste from Clipboard", 284, false)
+		pasteBtn = makeButton("Paste from Clipboard", 8, false)
 	end
-
-	local footer = Instance.new("TextLabel")
-	footer.Size = UDim2.new(1, 0, 0, 16)
-	footer.Position = UDim2.new(0, 0, 1, -24)
-	footer.BackgroundTransparency = 1
-	footer.Text = "chillzadmin.com"
-	footer.TextSize = 11
-	footer.Font = Enum.Font.Gotham
-	footer.TextColor3 = Color3.fromRGB(60, 65, 80)
-	footer.Parent = card
 
 	return {
 		gui = gui,
@@ -253,6 +286,7 @@ local function createGateUI()
 		verifyBtn = verifyBtn,
 		getKeyBtn = getKeyBtn,
 		pasteBtn = pasteBtn,
+		closeBtn = closeBtn,
 	}
 end
 
@@ -273,6 +307,10 @@ function API.gate()
 	local ui = createGateUI()
 	local passed = false
 	local closed = false
+
+	ui.closeBtn.MouseButton1Click:Connect(function()
+		closed = true
+	end)
 
 	if saved then
 		ui.input.Text = saved
