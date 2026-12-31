@@ -149,21 +149,13 @@ local function applyCustom(plr)
 	t.pfp.Image = img
 	t.logo.Image = img
 	if t.bgImage then
-		if c and c.bg_image and c.bg_image ~= "" then
-			local bgSrc = assetToImage(c.bg_image)
-			t.bgImage.Image = bgSrc
-			t.pill.BackgroundTransparency = 1
-			if t.circleBg then
-				t.circleBg.Image = bgSrc
-				t.circle.BackgroundTransparency = 1
-			end
-		else
-			t.bgImage.Image = ""
-			t.pill.BackgroundTransparency = 0
-			if t.circleBg then
-				t.circleBg.Image = ""
-				t.circle.BackgroundTransparency = 0
-			end
+		local bgId = (c and c.bg_image and c.bg_image ~= "") and c.bg_image or "rbxassetid://89292281343682"
+		local bgSrc = assetToImage(bgId)
+		t.bgImage.Image = bgSrc
+		t.pill.BackgroundTransparency = 1
+		if t.circleBg then
+			t.circleBg.Image = bgSrc
+			t.circle.BackgroundTransparency = 1
 		end
 	end
 end
