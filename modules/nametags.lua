@@ -183,7 +183,7 @@ local function buildTag(plr, isSelf)
 	local pillScale = Instance.new("UIScale")
 	pillScale.Scale = sizeScale()
 	pillScale.Parent = pill
-	corner(pill, 26)
+	corner(pill, 10)
 	stroke(pill, Color3.fromRGB(60, 62, 72), 1.2)
 
 	-- Background image fills the entire pill
