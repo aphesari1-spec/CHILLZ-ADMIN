@@ -1274,6 +1274,17 @@ UI.registerPage({
 				get = function() return ctx.nametags.getSize() end,
 				set = function(v) ctx.nametags.setSize(v) end,
 			})
+			list[#list + 1] = {
+				type = "input",
+				name = "Background image",
+				desc = "Roblox asset id (e.g. rbxassetid://123) or leave empty for solid dark",
+				keywords = "nametag background image bg wallpaper",
+				placeholder = "rbxassetid://...",
+				buttonText = "Set",
+				get = function() return ctx.nametags.getBgImage() end,
+				set = function(txt) ctx.nametags.setBgImage(txt) end,
+				buttonRun = function(txt) ctx.nametags.setBgImage(txt) UI.refresh() end,
+			}
 		elseif settingsOpen == "commands" then
 			list[#list + 1] = {
 				type = "input",

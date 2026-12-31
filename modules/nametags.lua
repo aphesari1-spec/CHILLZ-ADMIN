@@ -76,6 +76,14 @@ end
 local ACCENT = Color3.fromRGB(90, 220, 160)
 local ACCENT_DIM = Color3.fromRGB(50, 140, 100)
 
+local function getTagBg()
+	local raw = ctx.cfg.nametagBgImage
+	if not raw or raw == "" then return nil end
+	local id = tostring(raw):match("(%d+)")
+	if id then return "rbxthumb://type=Asset&id=" .. id .. "&w=420&h=420" end
+	return raw
+end
+
 local function corner(parent, radius)
 	local c = Instance.new("UICorner")
 	if radius <= 1 then
@@ -137,7 +145,10 @@ local function applyCustom(plr)
 	if c and c.display_name and c.display_name ~= "" then
 		name = c.display_name
 	end
-	t.handle.Text = name
+	t.handle.Text = "@" .. name
+	if c and c.role and c.role ~= "" and t.badge then
+		t.badge.Text = c.role
+	end
 	local img = logoOrHeadshot(plr.UserId)
 	if c and c.image_asset and c.image_asset ~= "" then
 		img = assetToImage(c.image_asset)
@@ -154,77 +165,91 @@ local function buildTag(plr, isSelf)
 	local frame = Instance.new("Frame")
 	frame.Name = "Tag_" .. plr.Name
 	frame.AnchorPoint = Vector2.new(0.5, 1)
-	frame.Size = UDim2.fromOffset(210, 50)
+	frame.Size = UDim2.fromOffset(230, 52)
 	frame.BackgroundTransparency = 1
 	frame.Visible = false
 	frame.Parent = gui
 
-	-- Modern pill: frosted dark card with accent left bar + avatar + stacked text
+	-- Pill: wide rounded pill shape
 	local pill = Instance.new("Frame")
 	pill.Size = UDim2.fromScale(1, 1)
 	pill.AnchorPoint = Vector2.new(0.5, 1)
 	pill.Position = UDim2.new(0.5, 0, 1, 0)
-	pill.BackgroundColor3 = Color3.fromRGB(14, 15, 20)
-	pill.BackgroundTransparency = 0.12
+	pill.BackgroundColor3 = Color3.fromRGB(18, 18, 22)
+	pill.BackgroundTransparency = 0
 	pill.BorderSizePixel = 0
+	pill.ClipsDescendants = true
 	pill.Parent = frame
 	local pillScale = Instance.new("UIScale")
 	pillScale.Scale = sizeScale()
 	pillScale.Parent = pill
-	corner(pill, 10)
-	stroke(pill, Color3.fromRGB(55, 58, 68), 1)
+	corner(pill, 26)
+	stroke(pill, Color3.fromRGB(60, 62, 72), 1.2)
 
-	-- Accent bar on the left edge
-	local accentBar = Instance.new("Frame")
-	accentBar.Size = UDim2.new(0, 3, 1, -12)
-	accentBar.Position = UDim2.new(0, 6, 0, 6)
-	accentBar.BackgroundColor3 = ACCENT
-	accentBar.BorderSizePixel = 0
-	accentBar.Parent = pill
-	corner(accentBar, 2)
+	-- Background image fills the entire pill
+	local bgImage = Instance.new("ImageLabel")
+	bgImage.Size = UDim2.fromScale(1, 1)
+	bgImage.BackgroundTransparency = 1
+	bgImage.BorderSizePixel = 0
+	bgImage.ScaleType = Enum.ScaleType.Crop
+	bgImage.ImageTransparency = 0
+	bgImage.ZIndex = 0
+	bgImage.Parent = pill
+	local bg = getTagBg()
+	if bg then
+		bgImage.Image = bg
+		pill.BackgroundTransparency = 1
+	else
+		bgImage.Image = ""
+	end
 
-	-- Profile picture: circular with a thin accent ring
+	-- Profile picture: circular with ring
 	local pfpOuter = Instance.new("Frame")
-	pfpOuter.Position = UDim2.fromOffset(16, 7)
-	pfpOuter.Size = UDim2.fromOffset(36, 36)
-	pfpOuter.BackgroundColor3 = ACCENT_DIM
+	pfpOuter.Position = UDim2.fromOffset(8, 6)
+	pfpOuter.Size = UDim2.fromOffset(40, 40)
+	pfpOuter.BackgroundColor3 = Color3.fromRGB(40, 42, 50)
 	pfpOuter.BorderSizePixel = 0
+	pfpOuter.ZIndex = 2
 	pfpOuter.Parent = pill
-	corner(pfpOuter, 18)
+	corner(pfpOuter, 20)
 
 	local pfp = Instance.new("ImageLabel")
 	pfp.AnchorPoint = Vector2.new(0.5, 0.5)
 	pfp.Position = UDim2.fromScale(0.5, 0.5)
-	pfp.Size = UDim2.fromOffset(32, 32)
+	pfp.Size = UDim2.fromOffset(36, 36)
 	pfp.BackgroundColor3 = Color3.fromRGB(30, 32, 40)
 	pfp.BorderSizePixel = 0
 	pfp.Image = logoOrHeadshot(plr.UserId)
+	pfp.ZIndex = 3
 	pfp.Parent = pfpOuter
-	corner(pfp, 16)
+	corner(pfp, 18)
 
-	-- "CHILLZ" badge — small accent-colored label
+	-- Role text — bold, upper
 	local badge = Instance.new("TextLabel")
 	badge.BackgroundTransparency = 1
-	badge.Position = UDim2.fromOffset(60, 8)
-	badge.Size = UDim2.new(1, -68, 0, 14)
-	badge.Font = Enum.Font.GothamBold
-	badge.Text = "CHILLZ"
-	badge.TextColor3 = ACCENT
-	badge.TextSize = 11
+	badge.Position = UDim2.fromOffset(56, 6)
+	badge.Size = UDim2.new(1, -64, 0, 20)
+	badge.Font = Enum.Font.GothamBlack
+	badge.Text = "CHILLZ USER"
+	badge.TextColor3 = Color3.fromRGB(255, 255, 255)
+	badge.TextSize = 14
 	badge.TextXAlignment = Enum.TextXAlignment.Left
+	badge.TextTruncate = Enum.TextTruncate.AtEnd
+	badge.ZIndex = 2
 	badge.Parent = pill
 
-	-- Display name
+	-- @username
 	local handle = Instance.new("TextLabel")
 	handle.BackgroundTransparency = 1
-	handle.Position = UDim2.fromOffset(60, 24)
-	handle.Size = UDim2.new(1, -68, 0, 18)
+	handle.Position = UDim2.fromOffset(56, 26)
+	handle.Size = UDim2.new(1, -64, 0, 18)
 	handle.Font = Enum.Font.GothamMedium
-	handle.Text = plr.DisplayName
-	handle.TextColor3 = Color3.fromRGB(220, 222, 230)
-	handle.TextSize = 14
+	handle.Text = "@" .. plr.DisplayName
+	handle.TextColor3 = Color3.fromRGB(180, 182, 195)
+	handle.TextSize = 12
 	handle.TextXAlignment = Enum.TextXAlignment.Left
 	handle.TextTruncate = Enum.TextTruncate.AtEnd
+	handle.ZIndex = 2
 	handle.Parent = pill
 
 	local pillTap = Instance.new("TextButton")
@@ -239,18 +264,34 @@ local function buildTag(plr, isSelf)
 		end)
 	end
 
-	-- Circle: minimized dot at distance — accent ring + logo
+	-- Circle: minimized dot at distance
 	local circle = Instance.new("Frame")
 	circle.AnchorPoint = Vector2.new(0.5, 1)
 	circle.Position = UDim2.new(0.5, 0, 1, 0)
 	circle.Size = UDim2.fromOffset(38, 38)
-	circle.BackgroundColor3 = Color3.fromRGB(14, 15, 20)
-	circle.BackgroundTransparency = 0.1
+	circle.BackgroundColor3 = Color3.fromRGB(18, 18, 22)
+	circle.BackgroundTransparency = 0
 	circle.BorderSizePixel = 0
 	circle.Visible = false
+	circle.ClipsDescendants = true
 	circle.Parent = frame
 	corner(circle, 19)
-	stroke(circle, ACCENT_DIM, 1.5)
+	stroke(circle, Color3.fromRGB(60, 62, 72), 1.5)
+
+	-- Circle also gets the background image if set
+	local circleBg = Instance.new("ImageLabel")
+	circleBg.Size = UDim2.fromScale(1, 1)
+	circleBg.BackgroundTransparency = 1
+	circleBg.BorderSizePixel = 0
+	circleBg.ScaleType = Enum.ScaleType.Crop
+	circleBg.ZIndex = 0
+	circleBg.Parent = circle
+	if bg then
+		circleBg.Image = bg
+		circle.BackgroundTransparency = 1
+	else
+		circleBg.Image = ""
+	end
 
 	local logo = Instance.new("ImageLabel")
 	logo.AnchorPoint = Vector2.new(0.5, 0.5)
@@ -258,6 +299,7 @@ local function buildTag(plr, isSelf)
 	logo.Size = UDim2.fromOffset(28, 28)
 	logo.BackgroundTransparency = 1
 	logo.Image = logoOrHeadshot(plr.UserId)
+	logo.ZIndex = 2
 	logo.Parent = circle
 	corner(logo, 14)
 
@@ -273,7 +315,7 @@ local function buildTag(plr, isSelf)
 		end)
 	end
 
-	tags[plr] = { frame = frame, pill = pill, pillScale = pillScale, circle = circle, handle = handle, pfp = pfp, logo = logo, lastTap = -math.huge }
+	tags[plr] = { frame = frame, pill = pill, pillScale = pillScale, circle = circle, handle = handle, pfp = pfp, logo = logo, bgImage = bgImage, circleBg = circleBg, badge = badge, lastTap = -math.huge }
 	applyCustom(plr)
 end
 
@@ -496,6 +538,36 @@ function M.setSize(v)
 	for _, t in pairs(tags) do
 		if t.pillScale then
 			t.pillScale.Scale = n / 100
+		end
+	end
+end
+
+function M.getBgImage()
+	return ctx.cfg.nametagBgImage or ""
+end
+
+function M.setBgImage(asset)
+	ctx.cfg.nametagBgImage = (asset and asset ~= "") and asset or nil
+	ctx.config.autosave()
+	local bg = getTagBg()
+	for _, t in pairs(tags) do
+		if t.bgImage then
+			if bg then
+				t.bgImage.Image = bg
+				t.pill.BackgroundTransparency = 1
+			else
+				t.bgImage.Image = ""
+				t.pill.BackgroundTransparency = 0
+			end
+		end
+		if t.circleBg then
+			if bg then
+				t.circleBg.Image = bg
+				t.circle.BackgroundTransparency = 1
+			else
+				t.circleBg.Image = ""
+				t.circle.BackgroundTransparency = 0
+			end
 		end
 	end
 end
