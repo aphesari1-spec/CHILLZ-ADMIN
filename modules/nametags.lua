@@ -231,15 +231,15 @@ local function buildTag(plr, isSelf)
 	pfp.Parent = pfpOuter
 	corner(pfp, 18)
 
-	-- Role text — bold, upper
+	-- Role text — bold, upper, fills the tag
 	local badge = Instance.new("TextLabel")
 	badge.BackgroundTransparency = 1
-	badge.Position = UDim2.fromOffset(56, 4)
-	badge.Size = UDim2.new(1, -64, 0, 24)
+	badge.Position = UDim2.fromOffset(54, 2)
+	badge.Size = UDim2.new(1, -60, 0, 28)
 	badge.Font = Enum.Font.GothamBlack
 	badge.Text = "CHILLZ USER"
 	badge.TextColor3 = Color3.fromRGB(255, 255, 255)
-	badge.TextSize = 16
+	badge.TextSize = 20
 	badge.TextXAlignment = Enum.TextXAlignment.Left
 	badge.TextTruncate = Enum.TextTruncate.AtEnd
 	badge.ZIndex = 3
@@ -253,12 +253,12 @@ local function buildTag(plr, isSelf)
 	-- @username
 	local handle = Instance.new("TextLabel")
 	handle.BackgroundTransparency = 1
-	handle.Position = UDim2.fromOffset(56, 28)
-	handle.Size = UDim2.new(1, -64, 0, 20)
+	handle.Position = UDim2.fromOffset(54, 28)
+	handle.Size = UDim2.new(1, -60, 0, 22)
 	handle.Font = Enum.Font.GothamBold
 	handle.Text = "@" .. plr.DisplayName
-	handle.TextColor3 = Color3.fromRGB(230, 232, 240)
-	handle.TextSize = 14
+	handle.TextColor3 = Color3.fromRGB(210, 215, 230)
+	handle.TextSize = 15
 	handle.TextXAlignment = Enum.TextXAlignment.Left
 	handle.TextTruncate = Enum.TextTruncate.AtEnd
 	handle.ZIndex = 3
