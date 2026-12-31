@@ -196,109 +196,84 @@ local function createGateUI()
 	blur.Size = 0
 	blur.Parent = Lighting
 
-	-- === DOOR INTRO: split panels with glow line ===
-	local doorHolder = Instance.new("Frame")
-	doorHolder.Size = UDim2.fromScale(1, 1)
-	doorHolder.BackgroundTransparency = 1
-	doorHolder.BorderSizePixel = 0
-	doorHolder.Parent = gui
+	-- === DOOR INTRO (pcall-wrapped so it can never block the UI) ===
+	pcall(function()
+		local dh = Instance.new("Frame")
+		dh.Size = UDim2.fromScale(1, 1)
+		dh.BackgroundTransparency = 1
+		dh.BorderSizePixel = 0
+		dh.Parent = gui
 
-	-- Top half panel
-	local doorTop = Instance.new("Frame")
-	doorTop.Size = UDim2.fromScale(1, 0.5)
-	doorTop.Position = UDim2.fromScale(0, 0)
-	doorTop.BackgroundColor3 = BG_DARK
-	doorTop.BorderSizePixel = 0
-	doorTop.ZIndex = 2
-	doorTop.Parent = doorHolder
+		local dTop = Instance.new("Frame")
+		dTop.Size = UDim2.fromScale(1, 0.5)
+		dTop.Position = UDim2.fromScale(0, 0)
+		dTop.BackgroundColor3 = BG_DARK
+		dTop.BorderSizePixel = 0
+		dTop.Parent = dh
 
-	-- Bottom half panel
-	local doorBot = Instance.new("Frame")
-	doorBot.Size = UDim2.fromScale(1, 0.5)
-	doorBot.Position = UDim2.fromScale(0, 0.5)
-	doorBot.BackgroundColor3 = BG_DARK
-	doorBot.BorderSizePixel = 0
-	doorBot.ZIndex = 2
-	doorBot.Parent = doorHolder
+		local dBot = Instance.new("Frame")
+		dBot.Size = UDim2.fromScale(1, 0.5)
+		dBot.Position = UDim2.fromScale(0, 0.5)
+		dBot.BackgroundColor3 = BG_DARK
+		dBot.BorderSizePixel = 0
+		dBot.Parent = dh
 
-	-- Accent glow line in the center seam
-	local glowLine = Instance.new("Frame")
-	glowLine.Size = UDim2.new(0, 0, 0, 2)
-	glowLine.AnchorPoint = Vector2.new(0.5, 0.5)
-	glowLine.Position = UDim2.fromScale(0.5, 0.5)
-	glowLine.BackgroundColor3 = ACCENT
-	glowLine.BorderSizePixel = 0
-	glowLine.ZIndex = 4
-	glowLine.Parent = doorHolder
+		local gLine = Instance.new("Frame")
+		gLine.Size = UDim2.new(0, 0, 0, 2)
+		gLine.AnchorPoint = Vector2.new(0.5, 0.5)
+		gLine.Position = UDim2.fromScale(0.5, 0.5)
+		gLine.BackgroundColor3 = ACCENT
+		gLine.BorderSizePixel = 0
+		gLine.Parent = dh
 
-	-- Glow aura behind the line
-	local glowAura = Instance.new("Frame")
-	glowAura.Size = UDim2.new(0, 0, 0, 20)
-	glowAura.AnchorPoint = Vector2.new(0.5, 0.5)
-	glowAura.Position = UDim2.fromScale(0.5, 0.5)
-	glowAura.BackgroundColor3 = ACCENT
-	glowAura.BackgroundTransparency = 0.7
-	glowAura.BorderSizePixel = 0
-	glowAura.ZIndex = 3
-	glowAura.Parent = doorHolder
+		local dTitle = Instance.new("TextLabel")
+		dTitle.Size = UDim2.new(1, 0, 0, 40)
+		dTitle.AnchorPoint = Vector2.new(0.5, 0.5)
+		dTitle.Position = UDim2.fromScale(0.5, 0.46)
+		dTitle.BackgroundTransparency = 1
+		dTitle.Text = "CHILLZ ADMIN"
+		dTitle.TextSize = mobile and 26 or 36
+		dTitle.Font = Enum.Font.GothamBlack
+		dTitle.TextColor3 = ACCENT
+		dTitle.TextTransparency = 1
+		dTitle.Parent = dh
 
-	-- Title text on door
-	local doorTitle = Instance.new("TextLabel")
-	doorTitle.Size = UDim2.fromScale(1, 0.1)
-	doorTitle.AnchorPoint = Vector2.new(0.5, 0.5)
-	doorTitle.Position = UDim2.fromScale(0.5, 0.44)
-	doorTitle.BackgroundTransparency = 1
-	doorTitle.Text = "CHILLZ ADMIN"
-	doorTitle.TextSize = mobile and 28 or 38
-	doorTitle.Font = Enum.Font.GothamBlack
-	doorTitle.TextColor3 = ACCENT
-	doorTitle.TextTransparency = 1
-	doorTitle.ZIndex = 5
-	doorTitle.Parent = doorHolder
+		local dSub = Instance.new("TextLabel")
+		dSub.Size = UDim2.new(1, 0, 0, 20)
+		dSub.AnchorPoint = Vector2.new(0.5, 0.5)
+		dSub.Position = UDim2.fromScale(0.5, 0.54)
+		dSub.BackgroundTransparency = 1
+		dSub.Text = "Key System"
+		dSub.TextSize = mobile and 12 or 14
+		dSub.Font = Enum.Font.GothamMedium
+		dSub.TextColor3 = TEXT_DIM
+		dSub.TextTransparency = 1
+		dSub.Parent = dh
 
-	-- Subtitle on door
-	local doorSub = Instance.new("TextLabel")
-	doorSub.Size = UDim2.fromScale(1, 0.06)
-	doorSub.AnchorPoint = Vector2.new(0.5, 0.5)
-	doorSub.Position = UDim2.fromScale(0.5, 0.52)
-	doorSub.BackgroundTransparency = 1
-	doorSub.Text = "Key System"
-	doorSub.TextSize = mobile and 12 or 15
-	doorSub.Font = Enum.Font.GothamMedium
-	doorSub.TextColor3 = TEXT_DIM
-	doorSub.TextTransparency = 1
-	doorSub.ZIndex = 5
-	doorSub.Parent = doorHolder
+		-- Phase 1: blur + glow line
+		tween(blur, 0.3, { Size = 24 })
+		TweenService:Create(gLine, TweenInfo.new(0.4, Enum.EasingStyle.Quart), { Size = UDim2.new(0.5, 0, 0, 2) }):Play()
+		task.wait(0.25)
 
-	-- Phase 1: blur in + glow line expands from center
-	tween(blur, 0.3, { Size = 24 })
-	tween(glowLine, 0.5, { Size = UDim2.new(0.6, 0, 0, 2) }, Enum.EasingStyle.Expo)
-	tween(glowAura, 0.5, { Size = UDim2.new(0.6, 0, 0, 20) }, Enum.EasingStyle.Expo)
-	task.wait(0.3)
+		-- Phase 2: title appears
+		TweenService:Create(dTitle, TweenInfo.new(0.35), { TextTransparency = 0 }):Play()
+		TweenService:Create(dSub, TweenInfo.new(0.35), { TextTransparency = 0 }):Play()
+		task.wait(0.7)
 
-	-- Phase 2: title fades in
-	tween(doorTitle, 0.4, { TextTransparency = 0 })
-	tween(doorSub, 0.4, { TextTransparency = 0 })
-	task.wait(0.8)
+		-- Phase 3: line goes full, doors split
+		TweenService:Create(gLine, TweenInfo.new(0.25), { Size = UDim2.new(1, 0, 0, 3) }):Play()
+		task.wait(0.3)
 
-	-- Phase 3: line expands full width, glow intensifies
-	tween(glowLine, 0.3, { Size = UDim2.new(1, 0, 0, 3) })
-	tween(glowAura, 0.3, { Size = UDim2.new(1, 0, 0, 40), BackgroundTransparency = 0.5 })
-	task.wait(0.35)
+		TweenService:Create(dTop, TweenInfo.new(0.5, Enum.EasingStyle.Quart), { Position = UDim2.fromScale(0, -0.5) }):Play()
+		TweenService:Create(dBot, TweenInfo.new(0.5, Enum.EasingStyle.Quart), { Position = UDim2.fromScale(0, 1) }):Play()
+		TweenService:Create(dTitle, TweenInfo.new(0.25), { TextTransparency = 1 }):Play()
+		TweenService:Create(dSub, TweenInfo.new(0.25), { TextTransparency = 1 }):Play()
+		TweenService:Create(gLine, TweenInfo.new(0.3), { BackgroundTransparency = 1 }):Play()
+		TweenService:Create(blur, TweenInfo.new(0.4), { Size = 20 }):Play()
+		task.wait(0.55)
 
-	-- Phase 4: top half slides up, bottom half slides down
-	tween(doorTop, 0.6, { Position = UDim2.fromScale(0, -0.5) }, Enum.EasingStyle.Back, Enum.EasingDirection.In)
-	tween(doorBot, 0.6, { Position = UDim2.fromScale(0, 1) }, Enum.EasingStyle.Back, Enum.EasingDirection.In)
-	tween(doorTitle, 0.3, { TextTransparency = 1 })
-	tween(doorSub, 0.3, { TextTransparency = 1 })
-	tween(glowLine, 0.4, { BackgroundTransparency = 1 })
-	tween(glowAura, 0.4, { BackgroundTransparency = 1 })
-	tween(blur, 0.5, { Size = 20 })
-	task.wait(0.65)
-
-	-- Cleanup door elements
-	pcall(function() doorHolder:Destroy() end)
-
+		dh:Destroy()
+	end)
 	-- === END DOOR INTRO ===
 
 	-- Dim overlay
