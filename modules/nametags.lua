@@ -73,24 +73,8 @@ local function logoOrHeadshot(userId)
 	return logoReady or headshot(userId)
 end
 
-local TextService = game:GetService("TextService")
 local ACCENT = Color3.fromRGB(90, 220, 160)
 local ACCENT_DIM = Color3.fromRGB(50, 140, 100)
-
-local PILL_PAD_LEFT = 54
-local PILL_PAD_RIGHT = 8
-local PILL_MIN_W = 140
-local PILL_MAX_W = 320
-local PILL_H = 52
-local PFP_AREA = 48
-
-local function measurePillWidth(roleText, handleText)
-	local roleSize = TextService:GetTextSize(roleText, 20, Enum.Font.GothamBlack, Vector2.new(1000, 28))
-	local handleSize = TextService:GetTextSize(handleText, 15, Enum.Font.GothamBold, Vector2.new(1000, 22))
-	local textW = math.max(roleSize.X, handleSize.X)
-	local total = PILL_PAD_LEFT + textW + PILL_PAD_RIGHT
-	return math.clamp(total, PILL_MIN_W, PILL_MAX_W)
-end
 
 
 local function corner(parent, radius)
@@ -154,12 +138,9 @@ local function applyCustom(plr)
 	if c and c.display_name and c.display_name ~= "" then
 		name = c.display_name
 	end
-	local handleText = "@" .. name
-	t.handle.Text = handleText
-	local roleText = "CHILLZ USER"
+	t.handle.Text = "@" .. name
 	if c and c.role and c.role ~= "" and t.badge then
-		roleText = c.role
-		t.badge.Text = roleText
+		t.badge.Text = c.role
 	end
 	local img = logoOrHeadshot(plr.UserId)
 	if c and c.image_asset and c.image_asset ~= "" then
@@ -177,8 +158,6 @@ local function applyCustom(plr)
 			t.circle.BackgroundTransparency = 1
 		end
 	end
-	local newW = measurePillWidth(roleText, handleText)
-	t.frame.Size = UDim2.fromOffset(newW, PILL_H)
 end
 
 local function buildTag(plr, isSelf)
@@ -186,14 +165,10 @@ local function buildTag(plr, isSelf)
 		return
 	end
 
-	local initRole = "CHILLZ USER"
-	local initHandle = "@" .. plr.DisplayName
-	local initW = measurePillWidth(initRole, initHandle)
-
 	local frame = Instance.new("Frame")
 	frame.Name = "Tag_" .. plr.Name
 	frame.AnchorPoint = Vector2.new(0.5, 1)
-	frame.Size = UDim2.fromOffset(initW, PILL_H)
+	frame.Size = UDim2.fromOffset(230, 52)
 	frame.BackgroundTransparency = 1
 	frame.Visible = false
 	frame.Parent = gui
