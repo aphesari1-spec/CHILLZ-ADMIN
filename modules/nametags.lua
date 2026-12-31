@@ -173,15 +173,14 @@ local function buildTag(plr, isSelf)
 	frame.Visible = false
 	frame.Parent = gui
 
-	-- Pill: wide rounded pill shape
-	local pill = Instance.new("Frame")
+	-- Pill: CanvasGroup clips children to rounded corners properly
+	local pill = Instance.new("CanvasGroup")
 	pill.Size = UDim2.fromScale(1, 1)
 	pill.AnchorPoint = Vector2.new(0.5, 1)
 	pill.Position = UDim2.new(0.5, 0, 1, 0)
 	pill.BackgroundColor3 = Color3.fromRGB(18, 18, 22)
 	pill.BackgroundTransparency = 0
 	pill.BorderSizePixel = 0
-	pill.ClipsDescendants = true
 	pill.Parent = frame
 	local pillScale = Instance.new("UIScale")
 	pillScale.Scale = sizeScale()
@@ -199,13 +198,23 @@ local function buildTag(plr, isSelf)
 	bgImage.ZIndex = 0
 	bgImage.Parent = pill
 
+	-- Dark overlay so text stays readable over any background
+	local textOverlay = Instance.new("Frame")
+	textOverlay.Size = UDim2.new(1, 0, 1, 0)
+	textOverlay.Position = UDim2.fromOffset(0, 0)
+	textOverlay.BackgroundColor3 = Color3.fromRGB(0, 0, 0)
+	textOverlay.BackgroundTransparency = 0.45
+	textOverlay.BorderSizePixel = 0
+	textOverlay.ZIndex = 1
+	textOverlay.Parent = pill
+
 	-- Profile picture: circular with ring
 	local pfpOuter = Instance.new("Frame")
 	pfpOuter.Position = UDim2.fromOffset(8, 6)
 	pfpOuter.Size = UDim2.fromOffset(40, 40)
 	pfpOuter.BackgroundColor3 = Color3.fromRGB(40, 42, 50)
 	pfpOuter.BorderSizePixel = 0
-	pfpOuter.ZIndex = 2
+	pfpOuter.ZIndex = 3
 	pfpOuter.Parent = pill
 	corner(pfpOuter, 20)
 
@@ -216,7 +225,7 @@ local function buildTag(plr, isSelf)
 	pfp.BackgroundColor3 = Color3.fromRGB(30, 32, 40)
 	pfp.BorderSizePixel = 0
 	pfp.Image = logoOrHeadshot(plr.UserId)
-	pfp.ZIndex = 3
+	pfp.ZIndex = 4
 	pfp.Parent = pfpOuter
 	corner(pfp, 18)
 
@@ -231,8 +240,13 @@ local function buildTag(plr, isSelf)
 	badge.TextSize = 14
 	badge.TextXAlignment = Enum.TextXAlignment.Left
 	badge.TextTruncate = Enum.TextTruncate.AtEnd
-	badge.ZIndex = 2
+	badge.ZIndex = 3
 	badge.Parent = pill
+	local badgeStroke = Instance.new("UIStroke")
+	badgeStroke.Thickness = 1.5
+	badgeStroke.Color = Color3.fromRGB(0, 0, 0)
+	badgeStroke.Transparency = 0.2
+	badgeStroke.Parent = badge
 
 	-- @username
 	local handle = Instance.new("TextLabel")
@@ -241,12 +255,17 @@ local function buildTag(plr, isSelf)
 	handle.Size = UDim2.new(1, -64, 0, 18)
 	handle.Font = Enum.Font.GothamMedium
 	handle.Text = "@" .. plr.DisplayName
-	handle.TextColor3 = Color3.fromRGB(180, 182, 195)
+	handle.TextColor3 = Color3.fromRGB(220, 222, 230)
 	handle.TextSize = 12
 	handle.TextXAlignment = Enum.TextXAlignment.Left
 	handle.TextTruncate = Enum.TextTruncate.AtEnd
-	handle.ZIndex = 2
+	handle.ZIndex = 3
 	handle.Parent = pill
+	local handleStroke = Instance.new("UIStroke")
+	handleStroke.Thickness = 1
+	handleStroke.Color = Color3.fromRGB(0, 0, 0)
+	handleStroke.Transparency = 0.3
+	handleStroke.Parent = handle
 
 	local pillTap = Instance.new("TextButton")
 	pillTap.BackgroundTransparency = 1
