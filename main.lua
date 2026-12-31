@@ -158,6 +158,7 @@ if queue_on_teleport then
 end
 
 -- Load modules in dependency order
+loadModule("modules/cloud_save.lua")
 loadModule("modules/config_theme.lua")
 loadModule("modules/ui.lua")
 loadModule("modules/bubble.lua")

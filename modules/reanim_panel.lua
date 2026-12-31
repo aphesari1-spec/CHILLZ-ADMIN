@@ -70,6 +70,13 @@ local function ensureEmoteFolder()
 end
 
 local function loadEmoteBinds()
+	if ctx.cloudSave then
+		local cloud = ctx.cloudSave.get("emoteBinds")
+		if type(cloud) == "table" then
+			emoteBinds = cloud
+			return
+		end
+	end
 	local ok, raw = pcall(readfile, EMOTE_BINDS_PATH)
 	if ok and raw and raw ~= "" then
 		local ok2, data = pcall(function() return HttpService:JSONDecode(raw) end)
@@ -78,6 +85,9 @@ local function loadEmoteBinds()
 end
 
 local function saveEmoteBinds()
+	if ctx.cloudSave then
+		ctx.cloudSave.set("emoteBinds", emoteBinds)
+	end
 	pcall(function()
 		ensureEmoteFolder()
 		writefile(EMOTE_BINDS_PATH, HttpService:JSONEncode(emoteBinds))
@@ -85,6 +95,13 @@ local function saveEmoteBinds()
 end
 
 local function loadEmoteFavs()
+	if ctx.cloudSave then
+		local cloud = ctx.cloudSave.get("emoteFavs")
+		if type(cloud) == "table" then
+			for k, v in pairs(cloud) do favoriteEmotes[k] = v end
+			return
+		end
+	end
 	local ok, raw = pcall(readfile, EMOTE_FAVS_PATH)
 	if ok and raw and raw ~= "" then
 		local ok2, data = pcall(function() return HttpService:JSONDecode(raw) end)
@@ -95,6 +112,9 @@ local function loadEmoteFavs()
 end
 
 local function saveEmoteFavs()
+	if ctx.cloudSave then
+		ctx.cloudSave.set("emoteFavs", favoriteEmotes)
+	end
 	pcall(function()
 		ensureEmoteFolder()
 		writefile(EMOTE_FAVS_PATH, HttpService:JSONEncode(favoriteEmotes))

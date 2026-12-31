@@ -80,6 +80,14 @@ local function loadConfig()
 	for k, v in pairs(DEFAULT_CFG) do
 		ctx.cfg[k] = v
 	end
+	if ctx.cloudSave then
+		local cloud = ctx.cloudSave.get("config")
+		if type(cloud) == "table" then
+			for k, v in pairs(cloud) do
+				ctx.cfg[k] = v
+			end
+		end
+	end
 	if isfile and readfile and isfile(CONFIG_PATH) then
 		local ok, decoded = pcall(function()
 			return HttpService:JSONDecode(readfile(CONFIG_PATH))
@@ -94,8 +102,11 @@ local function loadConfig()
 end
 
 function saveConfig()
+	if ctx.cloudSave then
+		ctx.cloudSave.set("config", ctx.cfg)
+	end
 	if not writefile then
-		return false
+		return ctx.cloudSave ~= nil
 	end
 	if makefolder and not (isfolder and isfolder("ChillzAdmin")) then
 		pcall(makefolder, "ChillzAdmin")
