@@ -195,16 +195,114 @@ local function createGateUI()
 	blur.Name = "CZ_KeyGateBlur"
 	blur.Size = 0
 	blur.Parent = Lighting
-	tween(blur, 0.4, { Size = 20 })
+
+	-- === DOOR INTRO: diagonal slash with glow line ===
+	local doorHolder = Instance.new("Frame")
+	doorHolder.Size = UDim2.fromScale(1, 1)
+	doorHolder.BackgroundTransparency = 1
+	doorHolder.BorderSizePixel = 0
+	doorHolder.ClipsDescendants = true
+	doorHolder.Parent = gui
+
+	-- Top-left panel (slides up-left)
+	local doorTop = Instance.new("Frame")
+	doorTop.Size = UDim2.fromScale(1, 1)
+	doorTop.Position = UDim2.fromScale(0, 0)
+	doorTop.BackgroundColor3 = BG_DARK
+	doorTop.BorderSizePixel = 0
+	doorTop.Parent = doorHolder
+
+	-- Bottom-right panel (slides down-right)
+	local doorBot = Instance.new("Frame")
+	doorBot.Size = UDim2.fromScale(1, 1)
+	doorBot.Position = UDim2.fromScale(0, 0)
+	doorBot.BackgroundColor3 = BG_DARK
+	doorBot.BorderSizePixel = 0
+	doorBot.Parent = doorHolder
+
+	-- Accent glow line in the center (horizontal, pulses)
+	local glowLine = Instance.new("Frame")
+	glowLine.Size = UDim2.new(0, 0, 0, 2)
+	glowLine.AnchorPoint = Vector2.new(0.5, 0.5)
+	glowLine.Position = UDim2.fromScale(0.5, 0.5)
+	glowLine.BackgroundColor3 = ACCENT
+	glowLine.BorderSizePixel = 0
+	glowLine.Parent = doorHolder
+
+	-- Glow aura behind the line
+	local glowAura = Instance.new("Frame")
+	glowAura.Size = UDim2.new(0, 0, 0, 20)
+	glowAura.AnchorPoint = Vector2.new(0.5, 0.5)
+	glowAura.Position = UDim2.fromScale(0.5, 0.5)
+	glowAura.BackgroundColor3 = ACCENT
+	glowAura.BackgroundTransparency = 0.7
+	glowAura.BorderSizePixel = 0
+	glowAura.Parent = doorHolder
+
+	-- Title text on door
+	local doorTitle = Instance.new("TextLabel")
+	doorTitle.Size = UDim2.fromScale(1, 0.1)
+	doorTitle.AnchorPoint = Vector2.new(0.5, 0.5)
+	doorTitle.Position = UDim2.fromScale(0.5, 0.44)
+	doorTitle.BackgroundTransparency = 1
+	doorTitle.Text = "CHILLZ ADMIN"
+	doorTitle.TextSize = mobile and 28 or 38
+	doorTitle.Font = Enum.Font.GothamBlack
+	doorTitle.TextColor3 = ACCENT
+	doorTitle.TextTransparency = 1
+	doorTitle.Parent = doorHolder
+
+	-- Subtitle on door
+	local doorSub = Instance.new("TextLabel")
+	doorSub.Size = UDim2.fromScale(1, 0.06)
+	doorSub.AnchorPoint = Vector2.new(0.5, 0.5)
+	doorSub.Position = UDim2.fromScale(0.5, 0.52)
+	doorSub.BackgroundTransparency = 1
+	doorSub.Text = "Key System"
+	doorSub.TextSize = mobile and 12 or 15
+	doorSub.Font = Enum.Font.GothamMedium
+	doorSub.TextColor3 = TEXT_DIM
+	doorSub.TextTransparency = 1
+	doorSub.Parent = doorHolder
+
+	-- Phase 1: blur in + glow line expands from center
+	tween(blur, 0.3, { Size = 24 })
+	tween(glowLine, 0.5, { Size = UDim2.new(0.6, 0, 0, 2) }, Enum.EasingStyle.Expo)
+	tween(glowAura, 0.5, { Size = UDim2.new(0.6, 0, 0, 20) }, Enum.EasingStyle.Expo)
+	task.wait(0.3)
+
+	-- Phase 2: title fades in
+	tween(doorTitle, 0.4, { TextTransparency = 0 })
+	tween(doorSub, 0.4, { TextTransparency = 0 })
+	task.wait(0.8)
+
+	-- Phase 3: line expands full width, glow intensifies
+	tween(glowLine, 0.3, { Size = UDim2.new(1, 0, 0, 3) })
+	tween(glowAura, 0.3, { Size = UDim2.new(1, 0, 0, 40), BackgroundTransparency = 0.5 })
+	task.wait(0.35)
+
+	-- Phase 4: doors slide apart (top goes up, bottom goes down), text fades
+	tween(doorTop, 0.6, { Position = UDim2.fromScale(0, -1) }, Enum.EasingStyle.Back, Enum.EasingDirection.In)
+	tween(doorBot, 0.6, { Position = UDim2.fromScale(0, 1) }, Enum.EasingStyle.Back, Enum.EasingDirection.In)
+	tween(doorTitle, 0.3, { TextTransparency = 1 })
+	tween(doorSub, 0.3, { TextTransparency = 1 })
+	tween(glowLine, 0.4, { BackgroundTransparency = 1 })
+	tween(glowAura, 0.4, { BackgroundTransparency = 1 })
+	tween(blur, 0.5, { Size = 20 })
+	task.wait(0.65)
+
+	-- Cleanup door elements
+	pcall(function() doorHolder:Destroy() end)
+
+	-- === END DOOR INTRO ===
 
 	-- Dim overlay
 	local overlay = Instance.new("Frame")
 	overlay.Size = UDim2.fromScale(1, 1)
 	overlay.BackgroundColor3 = Color3.fromRGB(0, 0, 0)
-	overlay.BackgroundTransparency = 1
+	overlay.BackgroundTransparency = 0.5
 	overlay.BorderSizePixel = 0
 	overlay.Parent = gui
-	tween(overlay, 0.4, { BackgroundTransparency = 0.5 })
 
 	-- Container (this gets dragged and animated)
 	local container = Instance.new("Frame")
@@ -549,14 +647,61 @@ local function createGateUI()
 		end
 	end
 
-	-- Close animation helper
+	-- Close animation helper (reverse door)
 	local function animateClose(callback)
 		if spinConn then spinConn:Disconnect() end
 		if dotsThread then task.cancel(dotsThread) end
-		tween(container, 0.35, { Position = UDim2.new(0.5, 0, -0.5, 0) })
-		tween(overlay, 0.35, { BackgroundTransparency = 1 })
+
+		-- Slide card out
+		tween(container, 0.3, { Position = UDim2.new(0.5, 0, -0.5, 0) })
+		task.wait(0.3)
+
+		-- Reverse doors: two panels slam back together
+		local closeHolder = Instance.new("Frame")
+		closeHolder.Size = UDim2.fromScale(1, 1)
+		closeHolder.BackgroundTransparency = 1
+		closeHolder.BorderSizePixel = 0
+		closeHolder.ClipsDescendants = true
+		closeHolder.Parent = gui
+
+		local cDoorTop = Instance.new("Frame")
+		cDoorTop.Size = UDim2.fromScale(1, 1)
+		cDoorTop.Position = UDim2.fromScale(0, -1)
+		cDoorTop.BackgroundColor3 = BG_DARK
+		cDoorTop.BorderSizePixel = 0
+		cDoorTop.Parent = closeHolder
+
+		local cDoorBot = Instance.new("Frame")
+		cDoorBot.Size = UDim2.fromScale(1, 1)
+		cDoorBot.Position = UDim2.fromScale(0, 1)
+		cDoorBot.BackgroundColor3 = BG_DARK
+		cDoorBot.BorderSizePixel = 0
+		cDoorBot.Parent = closeHolder
+
+		-- Doors slam shut
+		tween(cDoorTop, 0.4, { Position = UDim2.fromScale(0, 0) }, Enum.EasingStyle.Back, Enum.EasingDirection.Out)
+		tween(cDoorBot, 0.4, { Position = UDim2.fromScale(0, 0) }, Enum.EasingStyle.Back, Enum.EasingDirection.Out)
+		task.wait(0.45)
+
+		-- Flash the accent line
+		local closeLine = Instance.new("Frame")
+		closeLine.Size = UDim2.new(1, 0, 0, 3)
+		closeLine.AnchorPoint = Vector2.new(0.5, 0.5)
+		closeLine.Position = UDim2.fromScale(0.5, 0.5)
+		closeLine.BackgroundColor3 = ACCENT
+		closeLine.BorderSizePixel = 0
+		closeLine.Parent = closeHolder
+		task.wait(0.15)
+
+		-- Fade everything out
+		tween(cDoorTop, 0.3, { BackgroundTransparency = 1 })
+		tween(cDoorBot, 0.3, { BackgroundTransparency = 1 })
+		tween(closeLine, 0.3, { BackgroundTransparency = 1 })
+		tween(overlay, 0.3, { BackgroundTransparency = 1 })
 		tween(blur, 0.3, { Size = 0 })
-		task.wait(0.4)
+		task.wait(0.35)
+
+		pcall(function() closeHolder:Destroy() end)
 		pcall(function() blur:Destroy() end)
 		if callback then callback() end
 	end
