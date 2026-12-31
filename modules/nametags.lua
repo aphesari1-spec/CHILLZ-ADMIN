@@ -303,6 +303,7 @@ local function buildTag(plr, isSelf)
 	circleBg.ScaleType = Enum.ScaleType.Crop
 	circleBg.ZIndex = 0
 	circleBg.Parent = circle
+	corner(circleBg, 19)
 
 	local logo = Instance.new("ImageLabel")
 	logo.AnchorPoint = Vector2.new(0.5, 0.5)
