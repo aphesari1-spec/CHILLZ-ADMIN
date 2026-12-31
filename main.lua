@@ -157,6 +157,15 @@ if queue_on_teleport then
 	))
 end
 
+-- Key gate: loads the gate UI + verification. KEY_REQUIRED is false by default
+-- so the script loads freely. Flip KEY_REQUIRED to true inside keygate.lua to enforce.
+local keygate = loadModule("modules/keygate.lua")
+if keygate and not keygate.gate() then
+	env.CHILLZ_RUNNING = nil
+	env.CHILLZ_LOADING = nil
+	return
+end
+
 -- Load modules in dependency order
 loadModule("modules/cloud_save.lua")
 loadModule("modules/config_theme.lua")
