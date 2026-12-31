@@ -13,8 +13,9 @@ local KEY_FILE = "ChillzAdmin/key.txt"
 local API = {}
 
 local function checkServerConfig()
+	local branch = ctx.branch or "main"
 	local ok, res = pcall(function()
-		return game:HttpGet(RENDER_URL .. "/config")
+		return game:HttpGet(RENDER_URL .. "/config?branch=" .. HttpService:UrlEncode(branch))
 	end)
 	if not ok or not res then return false end
 	local ok2, parsed = pcall(function() return HttpService:JSONDecode(res) end)

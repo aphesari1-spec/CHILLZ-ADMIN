@@ -7,6 +7,7 @@ local HttpService = game:GetService("HttpService")
 
 local LP = Players.LocalPlayer
 local BASE_URL = "https://raw.githubusercontent.com/aphesari1-spec/CHILLZ-ADMIN/refs/heads/claude/dreamy-meitner-gsnrai/"
+local BRANCH = BASE_URL:match("refs/heads/(.+)/") or "main"
 local CACHE_BUSTER = "" -- Optional during active dev, e.g. "?v=1"
 local env = (getgenv and getgenv()) or shared or {}
 
@@ -42,6 +43,7 @@ local ctx = {
 		HttpService = HttpService,
 	},
 	LP = LP,
+	branch = BRANCH,
 	cfg = {},
 	-- Test hooks (set by the test place harness through `shared`; nil when run normally)
 	previewSize = shared and shared.CHILLZ_PREVIEW or nil,
