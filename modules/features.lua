@@ -2002,6 +2002,50 @@ local function pairTargetRoot()
 	return c and (pair.anchorPart and pair.anchorPart.Parent == c and pair.anchorPart or pairAnchorPart(c))
 end
 
+-- Where you sit relative to the part you're attached to. Normally that's their root, which stays
+-- upright. When their root is parked and you're held to their torso instead, the torso tilts and
+-- lies down with their emote; following that tilt would lay your whole body over on top of the
+-- pose buddy copies. So on a torso only its position and the way it faces are followed, and you
+-- are lowered by the torso's height above the root, as if attached to their root.
+local function pairLocalOffset(part)
+	local f = pair.offsetFn
+	local base = CFrame.identity
+	if f then
+		local ok, off = pcall(f, CFrame.identity)
+		if ok and typeof(off) == "CFrame" then base = off end
+	end
+	if not (part and part.Parent) or part.Name == "HumanoidRootPart" then return base end
+	local cf = part.CFrame
+	local flat = cf.LookVector * Vector3.new(1, 0, 1)
+	local yaw
+	if flat.Magnitude > 0.3 then
+		yaw = math.atan2(-flat.X, -flat.Z)
+		pair.anchorYaw = yaw
+	else
+		yaw = pair.anchorYaw or 0 -- lying flat: keep the last way they faced
+	end
+	local level = CFrame.new(cf.Position) * CFrame.Angles(0, yaw, 0) * CFrame.new(0, -(pair.torsoLift or 1.2), 0)
+	return cf:Inverse() * level * base
+end
+
+-- Camera while attached: it follows you normally, but when their emote carries you far away it
+-- stays where you were, and comes back when you return (or after 10 seconds away).
+local PAIR_CAM_RANGE = 15
+local function pairCamAnchor()
+	local tr = pairTargetRoot()
+	if not tr then return nil end
+	local pos = (tr.CFrame * pairLocalOffset(tr)).Position
+	local now = os.clock()
+	local home = pair.camHome
+	if not home or (pos - home).Magnitude < PAIR_CAM_RANGE
+		or (pair.camAwaySince and now - pair.camAwaySince > 10) then
+		pair.camHome, pair.camAwaySince = pos, nil
+	else
+		pair.camAwaySince = pair.camAwaySince or now
+	end
+	return pair.camHome
+end
+
 local GHOST_STRIP = { "LuaSourceContainer", "JointInstance", "WeldConstraint", "Constraint", "BodyMover", "ForceField", "Sound", "Animator" }
 
 -- Local-only copy of the real body. Each frame its parts take the real body's limb CFrames, so it
@@ -2091,7 +2135,7 @@ local function startReanimGlue()
 		end
 		local tr = pairTargetRoot()
 		if not (g.map and tr and pair.offsetFn and realRoot.Parent) then return end
-		local toWorld = tr.CFrame * pair.offsetFn(CFrame.identity) * realRoot.CFrame:Inverse()
+		local toWorld = tr.CFrame * pairLocalOffset(tr) * realRoot.CFrame:Inverse()
 		for src, dst in g.map do
 			if src.Parent then dst.CFrame = toWorld * src.CFrame end
 		end
@@ -2247,11 +2291,7 @@ local function pairSafeCFrame()
 	local tr = pairTargetRoot()
 	if not tr then return nil end
 	local tcf = tr.CFrame
-	local goal = tcf
-	if pair.offsetFn then
-		local ok, off = pcall(pair.offsetFn, CFrame.identity)
-		if ok and typeof(off) == "CFrame" then goal = tcf * off end
-	end
+	local goal = tcf * pairLocalOffset(tr)
 	local flat = (goal.Position - tcf.Position) * Vector3.new(1, 0, 1)
 	if flat.Magnitude < 0.5 then flat = tcf.LookVector * Vector3.new(-1, 0, -1) end
 	if flat.Magnitude < 0.01 then flat = Vector3.new(0, 0, 1) end
@@ -2291,14 +2331,26 @@ local function startPairWeld(plr)
 	-- In reanimate mode startReanimGlue draws the local view, so WeldEngine's own ghost is not needed.
 	WE.config.ghostView = pair.glue == nil
 	-- The offset is read every frame, so switching actions on the same player keeps this weld.
+	-- Height of your own torso above your root, to sit right when held to their torso.
+	do
+		local body = getChar()
+		local R = ctx.reanim
+		if isReanimated() and R and R.get_clone then body = R.get_clone(LP) or body end
+		local myRoot = body and body:FindFirstChild("HumanoidRootPart")
+		local myTorso = body and (body:FindFirstChild("UpperTorso") or body:FindFirstChild("Torso"))
+		pair.torsoLift = (myRoot and myTorso) and (myTorso.Position.Y - myRoot.Position.Y) or 1.2
+	end
+	pair.camHome, pair.camAwaySince, pair.anchorYaw = nil, nil, nil
 	WE.attachSession(plr, function(c)
 		local part = pairAnchorPart(c)
 		pair.anchorPart = part
 		return part
 	end, function()
-		local f = pair.offsetFn
-		return f and f(CFrame.identity) or CFrame.identity
+		return pairLocalOffset(pair.anchorPart)
+	end, nil, function()
+		WE.camAnchor = pairCamAnchor
 	end)
+	WE.camAnchor = pairCamAnchor
 	pair.welded = true
 	pair.active = true
 	local nextCheck = 0
@@ -2645,6 +2697,7 @@ local function finishPair()
 	end
 	pair.target, pair.actionId, pair.mode, pair.offsetFn = nil, nil, nil, nil
 	pair.anchorPart = nil
+	pair.camHome, pair.camAwaySince = nil, nil
 end
 
 stopPairAction = function()
