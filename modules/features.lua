@@ -1736,7 +1736,7 @@ end
 local pair = {
 	target = nil, actionId = nil, mode = nil, gen = 0, active = false, welded = false,
 	conns = {}, autoReanim = false, saved = nil, glue = nil,
-	origC0 = {}, animScript = nil, animWas = nil,
+	origC0 = {}, animScript = nil, animWas = nil, offsetFn = nil, buddyTracks = nil,
 }
 local stopPairAction
 
@@ -1831,72 +1831,90 @@ local function pairTargetRoot()
 	return c and c:FindFirstChild("HumanoidRootPart")
 end
 
-local function matchParts(a, b, out)
-	local used = {}
-	for _, ac in a:GetChildren() do
-		for _, bc in b:GetChildren() do
-			if not used[bc] and bc.Name == ac.Name and bc.ClassName == ac.ClassName then
-				used[bc] = true
-				out[#out + 1] = { ac, bc }
-				matchParts(ac, bc, out)
-				break
-			end
+local GHOST_STRIP = { "LuaSourceContainer", "JointInstance", "WeldConstraint", "Constraint", "BodyMover", "ForceField", "Sound", "Animator" }
+
+-- Local-only copy of the real body. Each frame its parts take the real body's limb CFrames, so it
+-- shows whatever moves the real body (emote keyframes, copied animations) without reading joints.
+local function buildGhost(body)
+	local tagged, unarchived = {}, {}
+	for _, d in body:GetDescendants() do
+		if not d.Archivable then
+			unarchived[#unarchived + 1] = d
+			d.Archivable = true
+		end
+		if d:IsA("BasePart") then
+			tagged[#tagged + 1] = d
+			d:SetAttribute("ChillzGhostSrc", #tagged)
 		end
 	end
-	return out
+	local bodyArchivable = body.Archivable
+	body.Archivable = true
+	local ok, ghost = pcall(body.Clone, body)
+	body.Archivable = bodyArchivable
+	for _, d in unarchived do d.Archivable = false end
+	for _, p in tagged do p:SetAttribute("ChillzGhostSrc", nil) end
+	if not ok or not ghost then return nil end
+	for _, d in ghost:GetDescendants() do
+		for _, cls in GHOST_STRIP do
+			if d:IsA(cls) then pcall(d.Destroy, d); break end
+		end
+	end
+	local map = {}
+	for _, d in ghost:GetDescendants() do
+		if d:IsA("BasePart") then
+			local src = tagged[d:GetAttribute("ChillzGhostSrc") or 0]
+			d:SetAttribute("ChillzGhostSrc", nil)
+			d.Anchored = true
+			d.CanCollide = false
+			d.CanQuery = false
+			d.CanTouch = false
+			if src then map[src] = d end
+		elseif d:IsA("Humanoid") then
+			d.DisplayDistanceType = Enum.HumanoidDisplayDistanceType.None
+			d.HealthDisplayType = Enum.HumanoidHealthDisplayType.AlwaysOff
+		end
+	end
+	ghost.Name = "ChillzPairView"
+	ghost.Parent = workspace
+	return ghost, map
 end
 
--- Our Reanimate welds the clone root to the real root (PuppetRoot) and makes the clone invisible.
+-- Our Reanimate welds the clone root to the real root (PuppetRoot) and keeps the clone invisible.
 -- WeldEngine's reanimate mode (_G.__HYPERION_REANIM_ACTIVE) wants two separate bodies: it pins the
 -- real body in relative space and holds the clone at the world pose for the camera. So while a pair
--- runs the weld is off, the clone is shown locally with the real body's pose, and the real body
--- (parked near the origin on your screen) is hidden.
+-- runs the weld is off, the real body (parked near the origin on your screen) is hidden, and a local
+-- ghost of it is drawn at the world pose.
 local function startReanimGlue()
 	if not isReanimated() then return end
 	local R = ctx.reanim
 	local clone = R.get_clone and R.get_clone(LP)
 	local real = R.get_real_character and R.get_real_character(LP)
-	if not (clone and real) then return end
-	local g = { shown = {}, hidden = {}, motors = {} }
+	local realRoot = real and real:FindFirstChild("HumanoidRootPart")
+	if not (clone and realRoot) then return end
+	local g = { hidden = {}, realRoot = realRoot, cloneHum = clone:FindFirstChildOfClass("Humanoid") }
 	local cRoot = clone:FindFirstChild("HumanoidRootPart")
 	local puppet = cRoot and cRoot:FindFirstChild("PuppetRoot")
 	if puppet and puppet:IsA("JointInstance") then
 		g.puppet, g.puppetWas = puppet, puppet.Enabled
 		puppet.Enabled = false
 	end
-	for _, m in matchParts(real, clone, {}) do
-		local r, c = m[1], m[2]
-		if r:IsA("BasePart") then
-			g.shown[#g.shown + 1] = { c, c.Transparency }
-			c.Transparency = r.Transparency
-			g.hidden[#g.hidden + 1] = r
-		elseif r:IsA("Decal") then
-			g.hidden[#g.hidden + 1] = r
-		elseif r:IsA("Motor6D") then
-			g.motors[#g.motors + 1] = { r, c, c.C0 }
-		end
+	for _, d in real:GetDescendants() do
+		if d:IsA("BasePart") or d:IsA("Decal") then g.hidden[#g.hidden + 1] = d end
 	end
-	local cloneHum = clone:FindFirstChildOfClass("Humanoid")
-	g.cloneHum = cloneHum
-	local animScript = clone:FindFirstChild("Animate")
-	if animScript then
-		g.anim, g.animWas = animScript, animScript.Enabled
-		animScript.Enabled = false
+	for _, d in clone:GetDescendants() do
+		if d:IsA("Decal") then g.hidden[#g.hidden + 1] = d end
 	end
-	local animator = cloneHum and cloneHum:FindFirstChildOfClass("Animator")
-	if animator then
-		for _, t in animator:GetPlayingAnimationTracks() do t:Stop(0) end
-	end
-	RunService:BindToRenderStep("ChillzPairMirror", Enum.RenderPriority.Character.Value + 1, function()
-		for _, m in g.motors do
-			local r, c = m[1], m[2]
-			if r.Parent and c.Parent then
-				c.C0 = r.C0
-				c.Transform = r.Transform
-			end
-		end
+	local okG, ghost, map = pcall(buildGhost, real)
+	if okG and ghost then g.ghost, g.map = ghost, map end
+	RunService:BindToRenderStep("ChillzPairView", Enum.RenderPriority.Camera.Value + 2, function()
 		for _, p in g.hidden do
 			p.LocalTransparencyModifier = 1
+		end
+		local tr = pairTargetRoot()
+		if not (g.map and tr and pair.offsetFn and realRoot.Parent) then return end
+		local toWorld = tr.CFrame * pair.offsetFn(CFrame.identity) * realRoot.CFrame:Inverse()
+		for src, dst in g.map do
+			if src.Parent then dst.CFrame = toWorld * src.CFrame end
 		end
 	end)
 	_G.__HYPERION_REANIM_ACTIVE = true
@@ -1905,20 +1923,14 @@ end
 
 local function stopReanimGlue()
 	_G.__HYPERION_REANIM_ACTIVE = nil
-	pcall(RunService.UnbindFromRenderStep, RunService, "ChillzPairMirror")
+	pcall(RunService.UnbindFromRenderStep, RunService, "ChillzPairView")
 	local g = pair.glue
 	pair.glue = nil
 	if not g then return end
-	for _, m in g.motors do
-		if m[2].Parent then m[2].C0 = m[3] end
-	end
-	for _, s in g.shown do
-		if s[1].Parent then s[1].Transparency = s[2] end
-	end
+	if g.ghost then pcall(function() g.ghost:Destroy() end) end
 	for _, p in g.hidden do
 		if p.Parent then p.LocalTransparencyModifier = 0 end
 	end
-	if g.anim and g.anim.Parent then g.anim.Enabled = g.animWas end
 	if g.puppet and g.puppet.Parent then g.puppet.Enabled = g.puppetWas end
 	-- WeldEngine.detach re-enables the Dead state that Reanimate turns off on the clone.
 	if g.cloneHum and g.cloneHum.Parent then
@@ -1952,8 +1964,9 @@ end
 local function startPairWeld(plr, offsetFn)
 	local WE = getWeldEngine()
 	if not WE then return false end
+	pair.offsetFn = offsetFn
 	startReanimGlue()
-	-- In reanimate mode the clone is the local view, so WeldEngine's own ghost is not needed.
+	-- In reanimate mode startReanimGlue draws the local view, so WeldEngine's own ghost is not needed.
 	WE.config.ghostView = pair.glue == nil
 	WE.attachSession(plr, function(c)
 		return c:FindFirstChild("HumanoidRootPart")
@@ -1987,7 +2000,9 @@ local function pairSnapTo(offsetFn)
 	return true
 end
 
--- Buddy copies the target's joint poses onto the body others see, not the invisible clone.
+-- Buddy plays the target's own animation tracks on the body others see, kept in sync with theirs.
+-- Roblox replicates those to everyone directly. When the target has no tracks playing (for example
+-- a keyframe emote), their joint poses are copied instead.
 local function startBuddyPose(plr)
 	local body = pairBody()
 	if not body then return end
@@ -2005,7 +2020,15 @@ local function startBuddyPose(plr)
 		pair.animScript, pair.animWas = animScript, animScript.Enabled
 		animScript.Enabled = false
 	end
-	local tChar, tMotors = nil, {}
+	local hum = body:FindFirstChildOfClass("Humanoid")
+	local animator = hum and hum:FindFirstChildOfClass("Animator")
+	if animator then
+		for _, t in animator:GetPlayingAnimationTracks() do t:Stop(0) end
+	end
+	local mine, failed = {}, {}
+	pair.buddyTracks = mine
+	local jointMode = false
+	local tChar, tMotors, tAnimator = nil, {}, nil
 	pair.conns[#pair.conns + 1] = RunService.Heartbeat:Connect(function()
 		local c = plr.Character
 		if not c then return end
@@ -2014,7 +2037,53 @@ local function startBuddyPose(plr)
 			for _, d in c:GetDescendants() do
 				if d:IsA("Motor6D") then tMotors[#tMotors + 1] = d end
 			end
+			local th = c:FindFirstChildOfClass("Humanoid") or c:FindFirstChildOfClass("AnimationController")
+			tAnimator = th and th:FindFirstChildOfClass("Animator")
 		end
+		local live, any = {}, false
+		if animator and tAnimator and tAnimator.Parent then
+			for _, t in tAnimator:GetPlayingAnimationTracks() do
+				local id = t.Animation and t.Animation.AnimationId
+				if id and id ~= "" and not failed[id] then
+					any = true
+					live[id] = true
+					local m = mine[id]
+					if not m then
+						local a = Instance.new("Animation")
+						a.AnimationId = id
+						local ok, tr = pcall(animator.LoadAnimation, animator, a)
+						if ok and tr then
+							tr.Priority = t.Priority
+							tr.Looped = t.Looped
+							mine[id], m = tr, tr
+						else
+							failed[id] = true
+						end
+					end
+					if m then
+						if not m.IsPlaying then m:Play(0.1, t.WeightTarget, t.Speed) end
+						if m.Speed ~= t.Speed then m:AdjustSpeed(t.Speed) end
+						if math.abs(m.WeightTarget - t.WeightTarget) > 0.01 then m:AdjustWeight(t.WeightTarget, 0.1) end
+						if m.Length > 0 and math.abs(m.TimePosition - t.TimePosition) > 0.15 then
+							m.TimePosition = t.TimePosition
+						end
+					end
+				end
+			end
+		end
+		for id, m in mine do
+			if not live[id] and m.IsPlaying then m:Stop(0.1) end
+		end
+		if any then
+			if jointMode then
+				jointMode = false
+				for m, c0 in pair.origC0 do
+					if m.Parent then m.C0 = c0 end
+				end
+			end
+			return
+		end
+		jointMode = true
 		for _, d in tMotors do
 			local p0, p1 = d.Part0, d.Part1
 			local m = p1 and motors[p1.Name]
@@ -2043,6 +2112,12 @@ stopPairAction = function()
 		if m.Parent then pcall(function() m.C0 = c0 end) end
 	end
 	table.clear(pair.origC0)
+	if pair.buddyTracks then
+		for _, t in pair.buddyTracks do
+			pcall(function() t:Stop(0); t:Destroy() end)
+		end
+		pair.buddyTracks = nil
+	end
 	if pair.animScript and pair.animScript.Parent then pair.animScript.Enabled = pair.animWas end
 	pair.animScript, pair.animWas = nil, nil
 	local R = ctx.reanim
@@ -2071,7 +2146,7 @@ stopPairAction = function()
 			end)
 		end
 	end
-	pair.target, pair.actionId, pair.mode = nil, nil, nil
+	pair.target, pair.actionId, pair.mode, pair.offsetFn = nil, nil, nil, nil
 end
 
 local function beginPair(plr, actionId, mode, offsetFn)
