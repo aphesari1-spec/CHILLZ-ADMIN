@@ -110,34 +110,163 @@ local function openLink()
 	end)
 end
 
-local function createCheckpoint()
-	local hwid = getHWID()
-	local uid = tostring(LP.UserId)
-	local ok, res = pcall(function()
-		local reqFn = (syn and syn.request) or (http and http.request) or http_request or request
-		if not reqFn then return nil end
-		local r = reqFn({
-			Url = RENDER_URL .. "/checkpoint",
-			Method = "POST",
-			Headers = { ["Content-Type"] = "application/json" },
-			Body = HttpService:JSONEncode({ hwid = hwid, user_id = uid }),
-		})
-		return r and r.Body or nil
-	end)
-	if not ok or not res then return nil, nil end
-	local ok2, parsed = pcall(function() return HttpService:JSONDecode(res) end)
-	if not ok2 or not parsed or not parsed.success then return nil, nil end
-	return parsed.checkpoint_id, parsed.verify_code
-end
+local CAPTCHA_POOL = {
+	{ name = "Bloxy Cola", id = "rbxassetid://1647059087" },
+	{ name = "Dominus", id = "rbxassetid://3845429679" },
+	{ name = "Sword", id = "rbxassetid://6969268066" },
+	{ name = "Shield", id = "rbxassetid://6969302266" },
+	{ name = "Crown", id = "rbxassetid://5134781085" },
+	{ name = "Top Hat", id = "rbxassetid://7140796936" },
+	{ name = "Guitar", id = "rbxassetid://6969306610" },
+	{ name = "Potion", id = "rbxassetid://6969267024" },
+	{ name = "Bomb", id = "rbxassetid://6969264543" },
+	{ name = "Pizza", id = "rbxassetid://6969272241" },
+	{ name = "Cookie", id = "rbxassetid://6969265692" },
+	{ name = "Donut", id = "rbxassetid://6969266261" },
+	{ name = "Rocket", id = "rbxassetid://6969273670" },
+	{ name = "Star", id = "rbxassetid://6969275478" },
+	{ name = "Heart", id = "rbxassetid://6969269366" },
+	{ name = "Diamond", id = "rbxassetid://6969265948" },
+	{ name = "Gem", id = "rbxassetid://6969268780" },
+	{ name = "Key", id = "rbxassetid://6969270042" },
+}
 
-local function pollCheckpoint(cpId)
-	local url = RENDER_URL .. "/checkkey?id=" .. HttpService:UrlEncode(cpId)
-	local ok, res = pcall(function() return game:HttpGet(url) end)
-	if not ok or not res then return nil end
-	local ok2, parsed = pcall(function() return HttpService:JSONDecode(res) end)
-	if not ok2 or not parsed then return nil end
-	if parsed.success and parsed.key then return parsed.key end
-	return nil
+local function showCaptcha(parentGui, onPass, onFail)
+	local pool = {}
+	for i, v in ipairs(CAPTCHA_POOL) do pool[i] = v end
+	for i = #pool, 2, -1 do
+		local j = math.random(1, i)
+		pool[i], pool[j] = pool[j], pool[i]
+	end
+
+	local chosen = {}
+	for i = 1, 6 do chosen[i] = pool[i] end
+	local correctIdx = math.random(1, 6)
+	local correctItem = chosen[correctIdx]
+
+	local overlay = Instance.new("Frame")
+	overlay.Size = UDim2.fromScale(1, 1)
+	overlay.BackgroundColor3 = Color3.fromRGB(0, 0, 0)
+	overlay.BackgroundTransparency = 0.4
+	overlay.BorderSizePixel = 0
+	overlay.ZIndex = 8000
+	overlay.Parent = parentGui
+
+	local isMobile = UIS.TouchEnabled and not UIS.KeyboardEnabled
+	local panelW = isMobile and 300 or 360
+	local panelH = isMobile and 340 or 380
+	local panel = Instance.new("Frame")
+	panel.Size = UDim2.fromOffset(panelW, panelH)
+	panel.Position = UDim2.fromScale(0.5, 0.5)
+	panel.AnchorPoint = Vector2.new(0.5, 0.5)
+	panel.BackgroundColor3 = Color3.fromRGB(14, 15, 20)
+	panel.BorderSizePixel = 0
+	panel.ZIndex = 8001
+	panel.Parent = overlay
+	Instance.new("UICorner", panel).CornerRadius = UDim.new(0, 14)
+	local ps = Instance.new("UIStroke")
+	ps.Color = ACCENT
+	ps.Thickness = 1.5
+	ps.Parent = panel
+
+	local title = Instance.new("TextLabel")
+	title.Size = UDim2.new(1, 0, 0, 30)
+	title.Position = UDim2.fromOffset(0, 14)
+	title.BackgroundTransparency = 1
+	title.Text = "Tap the " .. correctItem.name
+	title.TextSize = isMobile and 16 or 18
+	title.Font = Enum.Font.GothamBold
+	title.TextColor3 = ACCENT
+	title.ZIndex = 8002
+	title.Parent = panel
+
+	local gridTop = 54
+	local cols = 3
+	local rows = 2
+	local gap = isMobile and 8 or 10
+	local cellW = math.floor((panelW - gap * (cols + 1)) / cols)
+	local cellH = math.floor((panelH - gridTop - 60 - gap * (rows + 1)) / rows)
+
+	for i, item in ipairs(chosen) do
+		local row = math.floor((i - 1) / cols)
+		local col = (i - 1) % cols
+		local x = gap + col * (cellW + gap)
+		local y = gridTop + gap + row * (cellH + gap)
+
+		local cell = Instance.new("TextButton")
+		cell.Size = UDim2.fromOffset(cellW, cellH)
+		cell.Position = UDim2.fromOffset(x, y)
+		cell.BackgroundColor3 = Color3.fromRGB(26, 28, 38)
+		cell.BorderSizePixel = 0
+		cell.Text = ""
+		cell.AutoButtonColor = false
+		cell.ZIndex = 8002
+		cell.Parent = panel
+		Instance.new("UICorner", cell).CornerRadius = UDim.new(0, 10)
+		local cs = Instance.new("UIStroke")
+		cs.Color = Color3.fromRGB(50, 54, 68)
+		cs.Thickness = 1.5
+		cs.Parent = cell
+
+		local img = Instance.new("ImageLabel")
+		img.Size = UDim2.new(1, -16, 1, -16)
+		img.Position = UDim2.fromScale(0.5, 0.5)
+		img.AnchorPoint = Vector2.new(0.5, 0.5)
+		img.BackgroundTransparency = 1
+		img.Image = item.id
+		img.ScaleType = Enum.ScaleType.Fit
+		img.ZIndex = 8003
+		img.Parent = cell
+
+		cell.MouseEnter:Connect(function()
+			tween(cs, 0.15, { Color = ACCENT })
+		end)
+		cell.MouseLeave:Connect(function()
+			tween(cs, 0.15, { Color = Color3.fromRGB(50, 54, 68) })
+		end)
+
+		cell.MouseButton1Click:Connect(function()
+			if item.name == correctItem.name then
+				tween(cs, 0.15, { Color = ACCENT })
+				tween(cell, 0.15, { BackgroundColor3 = Color3.fromRGB(30, 60, 40) })
+
+				local pass = Instance.new("TextLabel")
+				pass.Size = UDim2.new(1, 0, 0, 30)
+				pass.Position = UDim2.new(0, 0, 1, -50)
+				pass.BackgroundTransparency = 1
+				pass.Text = "Verified!"
+				pass.TextSize = isMobile and 14 or 16
+				pass.Font = Enum.Font.GothamBold
+				pass.TextColor3 = ACCENT
+				pass.ZIndex = 8002
+				pass.Parent = panel
+
+				task.delay(0.6, function()
+					pcall(function() overlay:Destroy() end)
+					if onPass then onPass() end
+				end)
+			else
+				tween(cs, 0.15, { Color = Color3.fromRGB(255, 80, 80) })
+				tween(cell, 0.15, { BackgroundColor3 = Color3.fromRGB(60, 25, 25) })
+
+				local fail = Instance.new("TextLabel")
+				fail.Size = UDim2.new(1, 0, 0, 30)
+				fail.Position = UDim2.new(0, 0, 1, -50)
+				fail.BackgroundTransparency = 1
+				fail.Text = "Wrong! Try again..."
+				fail.TextSize = isMobile and 14 or 16
+				fail.Font = Enum.Font.GothamBold
+				fail.TextColor3 = Color3.fromRGB(255, 80, 80)
+				fail.ZIndex = 8002
+				fail.Parent = panel
+
+				task.delay(1, function()
+					pcall(function() overlay:Destroy() end)
+					if onFail then onFail() end
+				end)
+			end
+		end)
+	end
 end
 
 local function setupDragging(dragHandle, moveTarget)
@@ -1129,58 +1258,24 @@ function API.gate()
 		end
 	end)
 
-	local polling = false
+	local captchaActive = false
 	ui.getKeyBtn.MouseButton1Click:Connect(function()
-		if polling then return end
-		ui.getKeyBtn.Text = "Creating checkpoint..."
-		ui.setStatus("idle", "Preparing...")
+		if captchaActive then return end
+		captchaActive = true
+		ui.getKeyBtn.Text = "Solve captcha..."
 
-		task.spawn(function()
-			local cpId, code = createCheckpoint()
-			if not cpId or not code then
-				ui.setStatus("error", "Could not create checkpoint")
-				ui.getKeyBtn.Text = "Get Key (Linkvertise)"
-				return
-			end
-
-			ui.setStatus("info", "Code: " .. code .. "  |  Enter on webpage")
-			ui.getKeyBtn.Text = "Waiting for key..."
-
+		showCaptcha(ui.gui, function()
+			captchaActive = false
+			ui.getKeyBtn.Text = "Get Key"
+			ui.setStatus("success", "Captcha passed! Opening link...")
 			openLink()
-
-			polling = true
-			local attempts = 0
-			while not closed and attempts < 120 do
-				task.wait(3)
-				attempts = attempts + 1
-				local key = pollCheckpoint(cpId)
-				if key then
-					ui.input.Text = key
-					saveKey(key)
-					ui.setStatus("verifying", "Key received! Verifying...")
-					task.wait(0.5)
-					local ok = verifyKey(key)
-					if ok then
-						ui.setStatus("success", "Key valid!")
-						task.wait(0.8)
-						passed = true
-						ui.animateClose(function()
-							pcall(function() ui.gui:Destroy() end)
-						end)
-						closed = true
-					else
-						ui.setStatus("warn", "Key received but verification failed")
-					end
-					polling = false
-					ui.getKeyBtn.Text = "Get Key (Linkvertise)"
-					return
-				end
-			end
-			polling = false
-			ui.getKeyBtn.Text = "Get Key (Linkvertise)"
-			if not closed then
-				ui.setStatus("error", "Timed out. Try again.")
-			end
+			task.delay(2, function()
+				pcall(function() ui.setStatus("idle", "Paste your key above") end)
+			end)
+		end, function()
+			captchaActive = false
+			ui.getKeyBtn.Text = "Get Key"
+			ui.setStatus("error", "Captcha failed. Try again.")
 		end)
 	end)
 
