@@ -1779,13 +1779,8 @@ local PAIR_EMOTES = {
 
 local function stopPairEmote()
 	if pairEmoteConn then pairEmoteConn:Disconnect(); pairEmoteConn = nil end
-	local char = getChar()
-	if char then
-		for motor, c0 in pairEmoteOrigC0 do
-			if motor.Parent then pcall(function() motor.C0 = c0 end) end
-		end
-		local animScript = char:FindFirstChild("Animate")
-		if animScript then animScript.Enabled = true end
+	for motor, c0 in pairEmoteOrigC0 do
+		if motor.Parent then pcall(function() motor.C0 = c0 end) end
 	end
 	table.clear(pairEmoteOrigC0)
 end
@@ -1799,16 +1794,28 @@ local function playPairEmote(actionId)
 		local data = pairEmoteCache[url]
 		if not data then
 			local dlOk, raw = pcall(game.HttpGet, game, url)
-			if not dlOk or type(raw) ~= "string" or raw == "" then return end
+			if not dlOk or type(raw) ~= "string" or raw == "" then
+				ctx.notify("Pair", "Emote download failed", 2)
+				return
+			end
 			local fnOk, fn = pcall(loadstring, raw)
-			if not fnOk or not fn then return end
+			if not fnOk or not fn then
+				ctx.notify("Pair", "Emote parse failed", 2)
+				return
+			end
 			local runOk, tbl = pcall(fn)
-			if not runOk or type(tbl) ~= "table" then return end
+			if not runOk or type(tbl) ~= "table" then
+				ctx.notify("Pair", "Emote load failed", 2)
+				return
+			end
 			data = tbl
 			pairEmoteCache[url] = data
 		end
-		local keyframes = data[next(data)]
+		local firstKey = next(data)
+		if not firstKey then return end
+		local keyframes = data[firstKey]
 		if not keyframes or #keyframes == 0 then return end
+		if not pairLoopConn then return end
 		local char = getChar()
 		if not char then return end
 		local motors = {}
@@ -1818,16 +1825,6 @@ local function playPairEmote(actionId)
 				if not pairEmoteOrigC0[d] then pairEmoteOrigC0[d] = d.C0 end
 			end
 		end
-		local hum = char:FindFirstChildOfClass("Humanoid")
-		if hum then
-			local animator = hum:FindFirstChildOfClass("Animator")
-			if animator then
-				for _, t in animator:GetPlayingAnimationTracks() do t:Stop(0) end
-			end
-		end
-		local animScript = char:FindFirstChild("Animate")
-		local animWas = animScript and animScript.Enabled
-		if animScript then animScript.Enabled = false end
 		local duration = keyframes[#keyframes].Time
 		if duration <= 0 then return end
 		local elapsed = 0
@@ -1862,33 +1859,83 @@ end
 local function stopPairAction()
 	if pairLoopConn then pairLoopConn:Disconnect(); pairLoopConn = nil end
 	stopPairEmote()
+	local myRoot = getRoot()
+	if myRoot and myRoot.Parent then
+		if type(sethiddenproperty) == "function" then
+			pcall(sethiddenproperty, myRoot, "PhysicsRepRootPart", nil)
+		end
+		myRoot.AssemblyLinearVelocity = Vector3.zero
+		myRoot.AssemblyAngularVelocity = Vector3.zero
+	end
+	local char = getChar()
+	if char then
+		local animScript = char:FindFirstChild("Animate")
+		if animScript then animScript.Enabled = true end
+		local hum = char:FindFirstChildOfClass("Humanoid")
+		if hum then hum.PlatformStand = false end
+	end
 	pairTarget = nil
 end
 
 local function pairLoop(plr, offsetFn)
 	stopPairAction()
 	pairTarget = plr
+	local myRoot = getRoot()
+	local myChar = getChar()
+	if not myRoot or not myChar then return end
+	local hum = myChar:FindFirstChildOfClass("Humanoid")
+	if hum then
+		hum.PlatformStand = true
+		local animator = hum:FindFirstChildOfClass("Animator")
+		if animator then
+			for _, t in animator:GetPlayingAnimationTracks() do t:Stop(0) end
+		end
+	end
+	local animScript = myChar:FindFirstChild("Animate")
+	if animScript then animScript.Enabled = false end
+	local theirRoot = plr.Character and plr.Character:FindFirstChild("HumanoidRootPart")
+	if theirRoot and type(sethiddenproperty) == "function" then
+		pcall(sethiddenproperty, myRoot, "PhysicsRepRootPart", theirRoot)
+	end
 	pairLoopConn = RunService.Heartbeat:Connect(function()
-		local myRoot = getRoot()
-		local theirChar = plr and plr.Character
-		local theirRoot = theirChar and theirChar:FindFirstChild("HumanoidRootPart")
-		if not myRoot or not theirRoot or not plr.Parent then
+		local tChar = plr and plr.Character
+		local tRoot = tChar and tChar:FindFirstChild("HumanoidRootPart")
+		if not myRoot or not myRoot.Parent or not tRoot or not plr.Parent then
 			stopPairAction()
 			return
 		end
-		myRoot.CFrame = offsetFn(theirRoot.CFrame)
+		if type(sethiddenproperty) == "function" then
+			pcall(sethiddenproperty, myRoot, "PhysicsRepRootPart", tRoot)
+		end
+		myRoot.CFrame = offsetFn(tRoot.CFrame)
+		myRoot.AssemblyLinearVelocity = Vector3.zero
 	end)
 end
 
 local function pairSnap(plr, offsetFn)
 	local myRoot = getRoot()
+	local myChar = getChar()
 	local theirChar = plr and plr.Character
 	local theirRoot = theirChar and theirChar:FindFirstChild("HumanoidRootPart")
 	if not myRoot or not theirRoot then
 		ctx.notify("Pair", "Target not found", 2)
 		return
 	end
+	local hum = myChar and myChar:FindFirstChildOfClass("Humanoid")
+	if hum then
+		hum.PlatformStand = true
+		local animator = hum:FindFirstChildOfClass("Animator")
+		if animator then
+			for _, t in animator:GetPlayingAnimationTracks() do t:Stop(0) end
+		end
+	end
+	local animScript = myChar and myChar:FindFirstChild("Animate")
+	if animScript then animScript.Enabled = false end
+	if type(sethiddenproperty) == "function" then
+		pcall(sethiddenproperty, myRoot, "PhysicsRepRootPart", theirRoot)
+	end
 	myRoot.CFrame = offsetFn(theirRoot.CFrame)
+	myRoot.AssemblyLinearVelocity = Vector3.zero
 end
 
 local function runPairAction(plr, actionId)
