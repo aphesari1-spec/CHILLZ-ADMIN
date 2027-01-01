@@ -627,15 +627,767 @@ reg("stop", "Stop music", function()
 	if ctx.music then ctx.music.stopPlaying() end
 end)
 
-reg("cmds", "Show all commands", function()
-	local lines = {}
-	for name, cmd in pairs(COMMANDS) do
-		table.insert(lines, prefix() .. name .. " - " .. cmd.desc)
+-- ======================== Movement, camera, world and info commands ========================
+local RunService = game:GetService("RunService")
+local UIS = game:GetService("UserInputService")
+local Lighting = game:GetService("Lighting")
+
+local function usage(title, text)
+	ctx.notify(title, "Usage: " .. prefix() .. text, 3)
+end
+
+-- Splits "a b c" or "a,b,c" into numbers.
+local function numbers(args)
+	local out = {}
+	for n in string.gmatch(args or "", "[^%s,]+") do
+		out[#out + 1] = tonumber(n)
 	end
-	table.sort(lines)
-	ctx.notify("Commands", table.concat(lines, "\n"), 8)
+	return out
+end
+
+local function myRoot()
+	return ctx.features.getRoot()
+end
+
+local function rootOf(plr)
+	local char = plr and plr.Character
+	return char and char:FindFirstChild("HumanoidRootPart")
+end
+
+-- Moves you and clears your speed, so you don't keep flying after a teleport.
+local function place(cf)
+	local root = myRoot()
+	if not root then
+		ctx.notify("Teleport", "No character", 2)
+		return false
+	end
+	local hum = ctx.features.getHumanoid()
+	if hum and hum.SeatPart then
+		hum.Sit = false
+	end
+	root.AssemblyLinearVelocity = Vector3.zero
+	root.CFrame = cf
+	return true
+end
+
+local function needPlayer(title, args)
+	if not args or args == "" then
+		usage(title, string.lower(title) .. " <player>")
+		return nil
+	end
+	local plr = ctx.features.findPlayer(args)
+	if not plr then
+		ctx.notify(title, "No player matching \"" .. args .. "\"", 2)
+		return nil
+	end
+	if not rootOf(plr) then
+		ctx.notify(title, plr.DisplayName .. " has no character right now", 2)
+		return nil
+	end
+	return plr
+end
+
+local function behind(plr, dist)
+	return rootOf(plr).CFrame * CFrame.new(0, 0, dist or 3)
+end
+
+-- Every live "toggle" command keeps its stop function here, so running it again (or unloading
+-- the script) turns it off.
+local live = {}
+local function toggleCmd(name, title, desc, start)
+	reg(name, desc, function(args)
+		if live[name] then
+			local stop = live[name]
+			live[name] = nil
+			pcall(stop)
+			ctx.notify(title, "Off", 2)
+			return
+		end
+		local stop = start(args)
+		if stop then
+			live[name] = stop
+		end
+	end)
+end
+ctx.onCleanup(function()
+	for name, stop in pairs(live) do
+		live[name] = nil
+		pcall(stop)
+	end
 end)
 
+-- Teleporting ---------------------------------------------------------------------------------
+local function shiftBy(title, args, fn)
+	local n = tonumber(args) or 10
+	local root = myRoot()
+	if root and place(fn(root, n)) then
+		ctx.notify(title, n .. " studs", 2)
+	end
+end
+reg("tpup", "Teleport straight up (!tpup 20)", function(args)
+	shiftBy("TP up", args, function(root, n) return root.CFrame + Vector3.new(0, n, 0) end)
+end)
+reg("tpdown", "Teleport straight down (!tpdown 20)", function(args)
+	shiftBy("TP down", args, function(root, n) return root.CFrame - Vector3.new(0, n, 0) end)
+end)
+reg("thru", "Teleport forward, through a wall (!thru 8)", function(args)
+	shiftBy("Thru", args, function(root, n)
+		local look = root.CFrame.LookVector
+		return root.CFrame + Vector3.new(look.X, 0, look.Z).Unit * n
+	end)
+end)
+
+reg("tppos", "Teleport to coordinates (!tppos 0 50 0)", function(args)
+	local n = numbers(args)
+	if not (n[1] and n[2] and n[3]) then usage("TP pos", "tppos <x> <y> <z>"); return end
+	local root = myRoot()
+	if root and place(CFrame.new(n[1], n[2], n[3]) * root.CFrame.Rotation) then
+		ctx.notify("TP pos", string.format("%d, %d, %d", n[1], n[2], n[3]), 2)
+	end
+end)
+
+reg("position", "Show and copy where you are", function()
+	local root = myRoot()
+	if not root then return end
+	local p = root.Position
+	local text = string.format("%.1f, %.1f, %.1f", p.X, p.Y, p.Z)
+	if setclipboard then pcall(setclipboard, text) end
+	ctx.notify("Position", text .. (setclipboard and " (copied)" or ""), 4)
+end)
+
+local function otherPlayers()
+	local list = {}
+	for _, plr in ipairs(Players:GetPlayers()) do
+		if plr ~= LP and rootOf(plr) then
+			list[#list + 1] = plr
+		end
+	end
+	return list
+end
+
+local function byDistance(pickFarthest)
+	local root = myRoot()
+	if not root then return nil end
+	local best, bestDist
+	for _, plr in ipairs(otherPlayers()) do
+		local d = (rootOf(plr).Position - root.Position).Magnitude
+		if not bestDist or (pickFarthest and d > bestDist) or (not pickFarthest and d < bestDist) then
+			best, bestDist = plr, d
+		end
+	end
+	return best, bestDist
+end
+
+reg("nearest", "Teleport to the closest player", function()
+	local plr, d = byDistance(false)
+	if not plr then ctx.notify("Nearest", "Nobody else is here", 2); return end
+	if place(behind(plr)) then ctx.notify("Nearest", plr.DisplayName .. " (" .. math.floor(d) .. " studs)", 2) end
+end)
+reg("farthest", "Teleport to the farthest player", function()
+	local plr, d = byDistance(true)
+	if not plr then ctx.notify("Farthest", "Nobody else is here", 2); return end
+	if place(behind(plr)) then ctx.notify("Farthest", plr.DisplayName .. " (" .. math.floor(d) .. " studs)", 2) end
+end)
+reg("torandom", "Teleport to a random player", function()
+	local list = otherPlayers()
+	if #list == 0 then ctx.notify("Random", "Nobody else is here", 2); return end
+	local plr = list[math.random(#list)]
+	if place(behind(plr)) then ctx.notify("Random", plr.DisplayName, 2) end
+end)
+reg("creep", "Teleport right behind a player (!creep name)", function(args)
+	local plr = needPlayer("Creep", args)
+	if plr and place(behind(plr, 2.5)) then ctx.notify("Creep", "Behind " .. plr.DisplayName, 2) end
+end)
+
+toggleCmd("loopgoto", "Loop goto", "Keep teleporting behind a player; run again to stop (!loopgoto name)", function(args)
+	local plr = needPlayer("Loop goto", args)
+	if not plr then return nil end
+	local conns = {}
+	conns[1] = RunService.Heartbeat:Connect(function()
+		if rootOf(plr) then place(behind(plr)) end
+	end)
+	conns[2] = Players.PlayerRemoving:Connect(function(left)
+		if left == plr and live.loopgoto then
+			live.loopgoto()
+			live.loopgoto = nil
+			ctx.notify("Loop goto", plr.DisplayName .. " left", 2)
+		end
+	end)
+	ctx.notify("Loop goto", "Following " .. plr.DisplayName .. ". Run it again to stop.", 3)
+	return function()
+		for _, c in ipairs(conns) do c:Disconnect() end
+	end
+end)
+
+-- Gliding moves you a little each frame instead of snapping, at TWEEN_SPEED studs per second.
+local TWEEN_SPEED = 60
+local glideToken = 0
+local function glideTo(title, getGoal)
+	glideToken += 1
+	local token = glideToken
+	task.spawn(function()
+		while token == glideToken do
+			local dt = RunService.Heartbeat:Wait()
+			local root, goal = myRoot(), getGoal()
+			if not (root and goal) then break end
+			local gap = goal.Position - root.Position
+			if gap.Magnitude <= TWEEN_SPEED * dt then
+				place(goal)
+				break
+			end
+			root.AssemblyLinearVelocity = Vector3.zero
+			root.CFrame = root.CFrame.Rotation + (root.Position + gap.Unit * TWEEN_SPEED * dt)
+		end
+		if token == glideToken then ctx.notify(title, "Arrived", 2) end
+	end)
+end
+reg("tweengoto", "Glide to a player instead of snapping (!tweengoto name)", function(args)
+	local plr = needPlayer("Glide", args)
+	if not plr then return end
+	ctx.notify("Glide", "Gliding to " .. plr.DisplayName, 2)
+	glideTo("Glide", function() return rootOf(plr) and behind(plr) end)
+end)
+reg("tweenpos", "Glide to coordinates (!tweenpos 0 50 0)", function(args)
+	local n = numbers(args)
+	if not (n[1] and n[2] and n[3]) then usage("Glide", "tweenpos <x> <y> <z>"); return end
+	local goal = CFrame.new(n[1], n[2], n[3])
+	ctx.notify("Glide", string.format("Gliding to %d, %d, %d", n[1], n[2], n[3]), 2)
+	glideTo("Glide", function()
+		local root = myRoot()
+		return root and goal * root.CFrame.Rotation
+	end)
+end)
+reg("tweenspeed", "Set the glide speed in studs per second (!tweenspeed 100)", function(args)
+	local n = tonumber(args)
+	if not n then usage("Glide", "tweenspeed <number>"); return end
+	TWEEN_SPEED = math.clamp(n, 5, 1000)
+	ctx.notify("Glide", "Speed " .. TWEEN_SPEED, 2)
+end)
+reg("untween", "Stop gliding", function()
+	glideToken += 1
+	ctx.notify("Glide", "Stopped", 2)
+end)
+
+toggleCmd("walkto", "Walk to", "Walk to a player normally; run again to stop (!walkto name)", function(args)
+	local plr = needPlayer("Walk to", args)
+	if not plr then return nil end
+	local on = true
+	task.spawn(function()
+		while on do
+			local hum, theirs = ctx.features.getHumanoid(), rootOf(plr)
+			if not (hum and theirs) or not plr.Parent then break end
+			hum:MoveTo(theirs.Position)
+			task.wait(0.2)
+		end
+	end)
+	ctx.notify("Walk to", "Walking to " .. plr.DisplayName .. ". Run it again to stop.", 3)
+	return function()
+		on = false
+		local hum, root = ctx.features.getHumanoid(), myRoot()
+		if hum and root then hum:MoveTo(root.Position) end
+	end
+end)
+
+-- Where you last died, for !flashback. A death in the void doesn't count.
+local lastDeath
+local function watchDeath(char)
+	local hum = char:WaitForChild("Humanoid", 10)
+	if not hum then return end
+	hum.Died:Connect(function()
+		local root = char:FindFirstChild("HumanoidRootPart")
+		if root and root.Position.Y > workspace.FallenPartsDestroyHeight + 10 then
+			lastDeath = root.CFrame
+		end
+	end)
+end
+if LP.Character then task.spawn(watchDeath, LP.Character) end
+ctx.bind(LP.CharacterAdded, function(char) task.spawn(watchDeath, char) end)
+
+-- Puts a freshly spawned character at spot, holding it there briefly while the game settles.
+local function settleAt(char, spot)
+	local root = char:WaitForChild("HumanoidRootPart", 10)
+	if not root then return end
+	local t0 = os.clock()
+	while root.Parent and os.clock() - t0 < 1 do
+		root.AssemblyLinearVelocity = Vector3.zero
+		root.CFrame = spot
+		RunService.Heartbeat:Wait()
+	end
+end
+
+reg("flashback", "Teleport to where you last died", function()
+	if not lastDeath then ctx.notify("Flashback", "You haven't died yet", 2); return end
+	if place(lastDeath) then ctx.notify("Flashback", "Back where you died", 2) end
+end)
+
+reg("refresh", "Respawn and come back to the same spot", function()
+	local root, hum = myRoot(), ctx.features.getHumanoid()
+	if not (root and hum) then ctx.notify("Refresh", "No character", 2); return end
+	local spot = root.CFrame
+	local conn
+	conn = LP.CharacterAdded:Connect(function(char)
+		conn:Disconnect()
+		settleAt(char, spot)
+	end)
+	task.delay(15, function() if conn.Connected then conn:Disconnect() end end)
+	hum.Health = 0
+	ctx.notify("Refresh", "Respawning here", 2)
+end)
+
+-- Waypoints are saved per game, so each map keeps its own list.
+local function waypointList()
+	ctx.cfg.waypoints = type(ctx.cfg.waypoints) == "table" and ctx.cfg.waypoints or {}
+	local key = tostring(game.PlaceId)
+	ctx.cfg.waypoints[key] = ctx.cfg.waypoints[key] or {}
+	return ctx.cfg.waypoints[key]
+end
+reg("setwaypoint", "Save where you are as a waypoint (!setwaypoint base)", function(args)
+	if not args then usage("Waypoint", "setwaypoint <name>"); return end
+	local root = myRoot()
+	if not root then return end
+	local p = root.Position
+	waypointList()[string.lower(args)] = { p.X, p.Y, p.Z }
+	ctx.config.autosave()
+	ctx.notify("Waypoint", "Saved \"" .. args .. "\"", 2)
+end)
+reg("gotowaypoint", "Teleport to a waypoint (!gotowaypoint base)", function(args)
+	if not args then usage("Waypoint", "gotowaypoint <name>"); return end
+	local w = waypointList()[string.lower(args)]
+	if not w then ctx.notify("Waypoint", "No waypoint named \"" .. args .. "\"", 2); return end
+	local root = myRoot()
+	if root and place(CFrame.new(w[1], w[2], w[3]) * root.CFrame.Rotation) then
+		ctx.notify("Waypoint", "At \"" .. args .. "\"", 2)
+	end
+end)
+reg("deletewaypoint", "Delete a waypoint (!deletewaypoint base)", function(args)
+	if not args then usage("Waypoint", "deletewaypoint <name>"); return end
+	local list = waypointList()
+	if not list[string.lower(args)] then ctx.notify("Waypoint", "No waypoint named \"" .. args .. "\"", 2); return end
+	list[string.lower(args)] = nil
+	ctx.config.autosave()
+	ctx.notify("Waypoint", "Deleted \"" .. args .. "\"", 2)
+end)
+reg("waypoints", "List your waypoints in this game", function()
+	local names = {}
+	for name in pairs(waypointList()) do names[#names + 1] = name end
+	table.sort(names)
+	ctx.notify("Waypoints", #names == 0 and "None saved in this game" or table.concat(names, ", "), 5)
+end)
+
+-- Moving --------------------------------------------------------------------------------------
+-- Pressing or holding a key; does nothing while you type in a text box.
+local function onKey(key, down, up)
+	local c1 = UIS.InputBegan:Connect(function(input, processed)
+		if not processed and input.KeyCode == key then down() end
+	end)
+	local c2 = up and UIS.InputEnded:Connect(function(input)
+		if input.KeyCode == key then up() end
+	end)
+	return function()
+		c1:Disconnect()
+		if c2 then c2:Disconnect() end
+	end
+end
+
+toggleCmd("sprint", "Sprint", "Hold Shift to run faster (!sprint 2 = twice as fast)", function(args)
+	local mult = math.clamp(tonumber(args) or 1.6, 1.1, 10)
+	local base
+	local stopKey = onKey(Enum.KeyCode.LeftShift, function()
+		if not base then base = ctx.F.ws; ctx.F.ws = base * mult end
+	end, function()
+		if base then ctx.F.ws = base; base = nil end
+	end)
+	ctx.notify("Sprint", "Hold Shift to run " .. mult .. "x faster", 3)
+	return function()
+		stopKey()
+		if base then ctx.F.ws = base end
+	end
+end)
+
+toggleCmd("dash", "Dash", "Press X to dash forward", function(args)
+	local power = math.clamp(tonumber(args) or 1, 0.2, 5)
+	local ready = 0
+	local stopKey = onKey(Enum.KeyCode.X, function()
+		if os.clock() < ready then return end
+		ready = os.clock() + 0.6
+		local hum, root = ctx.features.getHumanoid(), myRoot()
+		if not (hum and root) then return end
+		local dir = hum.MoveDirection.Magnitude > 0.1 and hum.MoveDirection or root.CFrame.LookVector
+		dir = Vector3.new(dir.X, 0, dir.Z)
+		if dir.Magnitude < 0.01 then return end
+		root.AssemblyLinearVelocity = dir.Unit * 110 * power + Vector3.new(0, 6, 0)
+	end)
+	ctx.notify("Dash", "Press X to dash", 3)
+	return stopKey
+end)
+
+reg("airwalk", "Toggle airwalk: walk on air, up / down buttons or E / Q change height", function()
+	local on = not ctx.features.airwalkOn()
+	ctx.features.setAirwalk(on)
+	if not on then ctx.notify("Airwalk", "Off", 2) end
+end)
+
+local defaultHip
+reg("hipheight", "Set how high you stand; no number puts it back (!hipheight 5)", function(args)
+	local hum = ctx.features.getHumanoid()
+	if not hum then return end
+	defaultHip = defaultHip or hum.HipHeight
+	local n = tonumber(args)
+	hum.HipHeight = n or defaultHip
+	ctx.notify("Hip height", tostring(hum.HipHeight), 2)
+end)
+ctx.bind(LP.CharacterAdded, function() defaultHip = nil end)
+
+toggleCmd("freeze", "Freeze", "Freeze yourself in place; run again to unfreeze", function()
+	local root = myRoot()
+	if not root then return nil end
+	root.Anchored = true
+	ctx.notify("Freeze", "Frozen. Run it again to unfreeze.", 3)
+	return function()
+		if root.Parent then root.Anchored = false end
+	end
+end)
+
+reg("sit", "Sit down where you are", function()
+	if ctx.S.antisit then ctx.notify("Sit", "Turn Anti-Sit off first", 2); return end
+	local hum = ctx.features.getHumanoid()
+	if hum then hum.Sit = true end
+end)
+
+-- Camera --------------------------------------------------------------------------------------
+reg("maxzoom", "Set how far out your camera can zoom (!maxzoom 500)", function(args)
+	local n = tonumber(args)
+	if not n then usage("Max zoom", "maxzoom <number>"); return end
+	LP.CameraMaxZoomDistance = n
+	ctx.notify("Max zoom", tostring(n), 2)
+end)
+
+toggleCmd("unlockcam", "Unlock camera", "Get out of forced first person and zoom limits", function()
+	local was = { LP.CameraMode, LP.CameraMinZoomDistance, LP.CameraMaxZoomDistance }
+	local function apply()
+		LP.CameraMode = Enum.CameraMode.Classic
+		LP.CameraMinZoomDistance = 0.5
+		if LP.CameraMaxZoomDistance < 400 then LP.CameraMaxZoomDistance = 400 end
+	end
+	apply()
+	local acc = 0
+	local conn = RunService.Heartbeat:Connect(function(dt)
+		acc += dt
+		if acc >= 0.5 then acc = 0; pcall(apply) end -- games often set it back
+	end)
+	ctx.notify("Unlock camera", "On", 2)
+	return function()
+		conn:Disconnect()
+		pcall(function()
+			LP.CameraMode, LP.CameraMinZoomDistance, LP.CameraMaxZoomDistance = was[1], was[2], was[3]
+		end)
+	end
+end)
+
+reg("firstperson", "Lock the camera in first person", function()
+	LP.CameraMode = Enum.CameraMode.LockFirstPerson
+	ctx.notify("Camera", "First person", 2)
+end)
+reg("thirdperson", "Unlock the camera from first person", function()
+	LP.CameraMode = Enum.CameraMode.Classic
+	if LP.CameraMaxZoomDistance < 20 then LP.CameraMaxZoomDistance = 128 end
+	ctx.notify("Camera", "Third person", 2)
+end)
+
+toggleCmd("lookat", "Look at", "Keep your camera pointed at a player (!lookat name)", function(args)
+	local plr = needPlayer("Look at", args)
+	if not plr then return nil end
+	local bind = "ChillzLookAt"
+	RunService:BindToRenderStep(bind, Enum.RenderPriority.Camera.Value + 1, function()
+		local char = plr.Character
+		local aim = char and (char:FindFirstChild("Head") or char:FindFirstChild("HumanoidRootPart"))
+		local cam = workspace.CurrentCamera
+		if aim and cam then cam.CFrame = CFrame.lookAt(cam.CFrame.Position, aim.Position) end
+	end)
+	ctx.notify("Look at", plr.DisplayName .. ". Run it again to stop.", 3)
+	return function() pcall(function() RunService:UnbindFromRenderStep(bind) end) end
+end)
+
+reg("fixcam", "Put your camera back to normal", function()
+	for _, name in ipairs({ "lookat", "unlockcam" }) do
+		if live[name] then pcall(live[name]); live[name] = nil end
+	end
+	ctx.features.viewPlayer(nil)
+	local cam = workspace.CurrentCamera
+	if cam then
+		cam.CameraType = Enum.CameraType.Custom
+		cam.CameraSubject = ctx.features.getHumanoid()
+	end
+	ctx.features.setFov(70)
+	LP.CameraMode = Enum.CameraMode.Classic
+	if LP.CameraMaxZoomDistance < 20 then LP.CameraMaxZoomDistance = 128 end
+	ctx.notify("Camera", "Reset", 2)
+end)
+
+toggleCmd("zoomfov", "Zoom", "Hold Z to zoom in like a scope (!zoomfov 20)", function(args)
+	local fov = math.clamp(tonumber(args) or 20, 5, 60)
+	local was
+	local stopKey = onKey(Enum.KeyCode.Z, function()
+		local cam = workspace.CurrentCamera
+		if cam and not was then was = cam.FieldOfView; cam.FieldOfView = fov end
+	end, function()
+		local cam = workspace.CurrentCamera
+		if cam and was then cam.FieldOfView = was end
+		was = nil
+	end)
+	ctx.notify("Zoom", "Hold Z to zoom", 3)
+	return stopKey
+end)
+
+-- World (only on your screen) -----------------------------------------------------------------
+-- Saves the Lighting properties we touch once, so every toggle can put them back exactly.
+local function saveProps(obj, names)
+	local t = {}
+	for _, n in ipairs(names) do
+		local ok, v = pcall(function() return obj[n] end)
+		if ok then t[n] = v end
+	end
+	return function()
+		for n, v in pairs(t) do pcall(function() obj[n] = v end) end
+	end
+end
+
+toggleCmd("fullbright", "Fullbright", "Light up dark maps; run again to undo", function()
+	local restore = saveProps(Lighting, { "Brightness", "ClockTime", "FogEnd", "GlobalShadows", "Ambient", "OutdoorAmbient" })
+	local function apply()
+		Lighting.Brightness = 2
+		Lighting.ClockTime = 14
+		Lighting.FogEnd = 1e6
+		Lighting.GlobalShadows = false
+		Lighting.Ambient = Color3.fromRGB(178, 178, 178)
+		Lighting.OutdoorAmbient = Color3.fromRGB(178, 178, 178)
+	end
+	apply()
+	local acc = 0
+	local conn = RunService.Heartbeat:Connect(function(dt)
+		acc += dt
+		if acc >= 1 then acc = 0; pcall(apply) end -- day/night scripts change it back
+	end)
+	ctx.notify("Fullbright", "On", 2)
+	return function() conn:Disconnect(); restore() end
+end)
+
+local TIMES = { day = 14, noon = 12, night = 0, midnight = 0, dawn = 6, morning = 8, sunset = 18, dusk = 19 }
+local function setTime(v, label)
+	Lighting.ClockTime = v
+	ctx.notify("Time", label or tostring(v), 2)
+end
+reg("time", "Set the time of day: 0-24, or day / night / dawn / sunset", function(args)
+	local v = tonumber(args) or (args and TIMES[string.lower(args)])
+	if not v then usage("Time", "time <0-24 or day / night / dawn / sunset>"); return end
+	setTime(math.clamp(v, 0, 24), args)
+end)
+reg("day", "Make it day", function() setTime(14, "Day") end)
+reg("night", "Make it night", function() setTime(0, "Night") end)
+
+toggleCmd("nofog", "No fog", "Remove fog; run again to bring it back", function()
+	local restores = { saveProps(Lighting, { "FogStart", "FogEnd" }) }
+	Lighting.FogStart, Lighting.FogEnd = 0, 1e6
+	for _, a in ipairs(Lighting:GetChildren()) do
+		if a:IsA("Atmosphere") then
+			restores[#restores + 1] = saveProps(a, { "Density", "Haze" })
+			a.Density, a.Haze = 0, 0
+		end
+	end
+	ctx.notify("No fog", "On", 2)
+	return function() for _, r in ipairs(restores) do r() end end
+end)
+
+toggleCmd("xray", "X-ray", "See through walls; run again to undo", function()
+	local saved = {}
+	local function isCharacterPart(part)
+		local model = part:FindFirstAncestorOfClass("Model")
+		return model and Players:GetPlayerFromCharacter(model) ~= nil
+	end
+	for _, d in ipairs(workspace:GetDescendants()) do
+		if d:IsA("BasePart") and d.Transparency < 0.6 and not isCharacterPart(d) and d.Name ~= "ChillzAirwalk" then
+			saved[d] = d.Transparency
+			d.Transparency = 0.6
+		end
+	end
+	ctx.notify("X-ray", "On", 2)
+	return function()
+		for part, t in pairs(saved) do
+			if part.Parent then part.Transparency = t end
+		end
+	end
+end)
+
+toggleCmd("antilag", "Anti-lag", "Lower graphics for more FPS; run again to undo", function()
+	local restores = { saveProps(Lighting, { "GlobalShadows" }) }
+	Lighting.GlobalShadows = false
+	for _, e in ipairs(Lighting:GetChildren()) do
+		if e:IsA("PostEffect") and e.Enabled then
+			restores[#restores + 1] = saveProps(e, { "Enabled" })
+			e.Enabled = false
+		end
+	end
+	for _, d in ipairs(workspace:GetDescendants()) do
+		if (d:IsA("ParticleEmitter") or d:IsA("Trail") or d:IsA("Smoke") or d:IsA("Fire") or d:IsA("Sparkles")) and d.Enabled then
+			restores[#restores + 1] = saveProps(d, { "Enabled" })
+			d.Enabled = false
+		end
+	end
+	local terrain = workspace:FindFirstChildOfClass("Terrain")
+	if terrain then
+		restores[#restores + 1] = saveProps(terrain, { "Decoration" })
+		pcall(function() terrain.Decoration = false end)
+	end
+	local quality
+	pcall(function()
+		quality = settings().Rendering.QualityLevel
+		settings().Rendering.QualityLevel = Enum.QualityLevel.Level01
+	end)
+	ctx.notify("Anti-lag", "On", 2)
+	return function()
+		for _, r in ipairs(restores) do r() end
+		if quality then pcall(function() settings().Rendering.QualityLevel = quality end) end
+	end
+end)
+
+-- Servers -------------------------------------------------------------------------------------
+local function hopBy(title, pickMost)
+	ctx.notify(title, "Looking for a server...", 2)
+	task.spawn(function()
+		local best
+		for _, s in ipairs(ctx.features.fetchServers(100)) do
+			if s.id ~= game.JobId and (s.playing or 0) < (s.maxPlayers or 0) then
+				if not best or (pickMost and s.playing > best.playing) or (not pickMost and s.playing < best.playing) then
+					best = s
+				end
+			end
+		end
+		if not best then ctx.notify(title, "No open servers found", 3); return end
+		ctx.notify(title, best.playing .. "/" .. best.maxPlayers .. " players", 3)
+		ctx.features.joinServer(best.id)
+	end)
+end
+reg("shlowest", "Server hop to the emptiest server", function() hopBy("Emptiest server", false) end)
+reg("shmost", "Server hop to the fullest server that has room", function() hopBy("Fullest server", true) end)
+
+reg("join", "Join a server by its job ID (!join <id>)", function(args)
+	if not args then usage("Join", "join <job id>"); return end
+	ctx.features.joinServer((string.gsub(args, "%s", "")))
+end)
+
+local function copy(title, text)
+	if not setclipboard then ctx.notify(title, "Your executor can't copy to the clipboard", 3); return end
+	pcall(setclipboard, text)
+	ctx.notify(title, "Copied", 2)
+end
+reg("copyjoinscript", "Copy a line others can run to join this exact server", function()
+	copy("Join script", string.format(
+		'game:GetService("TeleportService"):TeleportToPlaceInstance(%d, "%s", game:GetService("Players").LocalPlayer)',
+		game.PlaceId, game.JobId))
+end)
+reg("jobid", "Copy this server's job ID", function() copy("Job ID", game.JobId) end)
+
+-- Info ----------------------------------------------------------------------------------------
+reg("ping", "Show your ping", function()
+	local ms
+	pcall(function() ms = game:GetService("Stats").Network.ServerStatsItem["Data Ping"]:GetValue() end)
+	if not ms then pcall(function() ms = LP:GetNetworkPing() * 2000 end) end
+	ctx.notify("Ping", ms and (math.floor(ms + 0.5) .. " ms") or "Unknown", 3)
+end)
+reg("fps", "Show your frame rate", function()
+	task.spawn(function()
+		local frames, t0 = 0, os.clock()
+		while os.clock() - t0 < 0.5 do
+			RunService.RenderStepped:Wait()
+			frames += 1
+		end
+		ctx.notify("FPS", math.floor(frames / (os.clock() - t0) + 0.5) .. " fps", 3)
+	end)
+end)
+reg("playercount", "Show how many players are in the server", function()
+	ctx.notify("Players", #Players:GetPlayers() .. " / " .. Players.MaxPlayers, 3)
+end)
+reg("serverinfo", "Show info about this server", function()
+	local uptime = math.floor(workspace.DistributedGameTime / 60)
+	ctx.notify("Server", string.format("%d / %d players\nPlace %d\nUp %d min\nJob %s...",
+		#Players:GetPlayers(), Players.MaxPlayers, game.PlaceId, uptime, string.sub(game.JobId, 1, 8)), 5)
+end)
+
+local function joinedDate(days)
+	return os.date("%d %b %Y", os.time() - days * 86400)
+end
+reg("whois", "Show who a player is (!whois name)", function(args)
+	if not args then usage("Who is", "whois <player>"); return end
+	local plr = ctx.features.findPlayer(args)
+	if not plr then ctx.notify("Who is", "No player matching \"" .. args .. "\"", 2); return end
+	local lines = {
+		plr.DisplayName .. " (@" .. plr.Name .. ")",
+		"User ID " .. plr.UserId,
+		"Account " .. plr.AccountAge .. " days old (joined " .. joinedDate(plr.AccountAge) .. ")",
+	}
+	if plr.Team then lines[#lines + 1] = "Team " .. plr.Team.Name end
+	if ctx.features.isFriendsWith and ctx.features.isFriendsWith(plr) then lines[#lines + 1] = "Your friend" end
+	ctx.notify("Who is", table.concat(lines, "\n"), 6)
+end)
+reg("age", "Show a player's account age (!age name)", function(args)
+	if not args then usage("Age", "age <player>"); return end
+	local plr = ctx.features.findPlayer(args)
+	if not plr then ctx.notify("Age", "No player matching \"" .. args .. "\"", 2); return end
+	ctx.notify("Age", plr.DisplayName .. ": " .. plr.AccountAge .. " days (joined " .. joinedDate(plr.AccountAge) .. ")", 4)
+end)
+reg("copyname", "Copy a player's username (!copyname name)", function(args)
+	local plr = args and ctx.features.findPlayer(args)
+	if not plr then usage("Copy name", "copyname <player>"); return end
+	copy("Copy name", plr.Name)
+end)
+reg("copyid", "Copy a player's user ID (!copyid name)", function(args)
+	local plr = args and ctx.features.findPlayer(args)
+	if not plr then usage("Copy ID", "copyid <player>"); return end
+	copy("Copy ID", tostring(plr.UserId))
+end)
+
+toggleCmd("joinlogs", "Join logs", "Show a popup when someone joins or leaves", function()
+	local a = Players.PlayerAdded:Connect(function(plr)
+		ctx.notify("Joined", plr.DisplayName .. " (@" .. plr.Name .. ")", 3)
+	end)
+	local b = Players.PlayerRemoving:Connect(function(plr)
+		if plr ~= LP then ctx.notify("Left", plr.DisplayName .. " (@" .. plr.Name .. ")", 3) end
+	end)
+	ctx.notify("Join logs", "On", 2)
+	return function() a:Disconnect(); b:Disconnect() end
+end)
+
+toggleCmd("antiafk", "Anti-AFK", "Stop the game kicking you for being idle", function()
+	local conn = LP.Idled:Connect(function()
+		pcall(function()
+			local vu = game:GetService("VirtualUser")
+			vu:CaptureController()
+			vu:ClickButton2(Vector2.new())
+		end)
+	end)
+	ctx.notify("Anti-AFK", "On", 2)
+	return function() conn:Disconnect() end
+end)
+
+reg("cmds", "List commands; !cmds <name> explains one", function(args)
+	if args then
+		local cmd = COMMANDS[string.lower(args)]
+		if cmd then
+			ctx.notify(prefix() .. string.lower(args), cmd.desc, 5)
+		else
+			ctx.notify("Commands", "No command called \"" .. args .. "\"", 3)
+		end
+		return
+	end
+	local names = {}
+	for name in pairs(COMMANDS) do
+		table.insert(names, name)
+	end
+	table.sort(names)
+	ctx.notify("Commands (" .. #names .. ")", table.concat(names, ", ") .. "\n\n" .. prefix() .. "cmds <name> explains one.", 12)
+end)
+
+local lastCmd -- for !r
 local function onChat(msg)
 	local P = prefix()
 	if string.sub(msg, 1, #P) ~= P then return end
@@ -643,9 +1395,16 @@ local function onChat(msg)
 	local cmd, args = string.match(rest, "^(%S+)%s*(.*)")
 	if not cmd then return end
 	cmd = string.lower(cmd)
+	args = args ~= "" and args or nil
+	if cmd == "r" then
+		-- Repeat the last command you ran
+		if not lastCmd then ctx.notify("Repeat", "No command to repeat yet", 2); return end
+		cmd, args = lastCmd.cmd, lastCmd.args
+	end
 	local entry = COMMANDS[cmd]
 	if not entry then return end
-	local ok, err = pcall(entry.fn, args ~= "" and args or nil)
+	lastCmd = { cmd = cmd, args = args }
+	local ok, err = pcall(entry.fn, args)
 	if not ok then
 		ctx.notify("Error", tostring(err), 3)
 	end

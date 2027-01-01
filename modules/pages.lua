@@ -83,6 +83,14 @@ UI.registerPage({
 				set = function(v) ctx.features.setClickTp(v) end,
 			},
 			{
+				type = "toggle",
+				name = "Airwalk",
+				desc = "Walk on an invisible floor. Up and down buttons (or E / Q) change height. Works with click teleport",
+				keywords = "air walk float platform sky stand",
+				get = function() return ctx.features.airwalkOn() end,
+				set = function(v) ctx.features.setAirwalk(v) end,
+			},
+			{
 				type = "button",
 				name = "Rejoin",
 				desc = "Reconnect to this server",

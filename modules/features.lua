@@ -103,7 +103,7 @@ local function setFly(v)
 	ctx.cfg.fly = v
 	ctx.config.autosave()
 	if ctx.ui and ctx.ui.setFlyControlsVisible then
-		ctx.ui.setFlyControlsVisible(v)
+		ctx.ui.setFlyControlsVisible(v or S.airwalk)
 	end
 end
 
@@ -559,6 +559,29 @@ local function removeClickTool()
 	end
 end
 
+-- Teleports to the clicked point. Normally it lands on solid ground; with airwalk on it lands
+-- exactly where you clicked and airwalk's floor moves there, so you can stand anywhere in the air.
+local function clickTeleport()
+	local root = getRoot()
+	local hit = mouse.Hit
+	if not (root and hit) then
+		return
+	end
+	local dest
+	if S.airwalk then
+		if not mouse.Target then
+			return -- clicked the sky: nothing to aim at
+		end
+		dest = hit.Position + Vector3.new(0, 3, 0)
+	else
+		dest = safeTPTarget(hit)
+	end
+	if dest then
+		root.AssemblyLinearVelocity = Vector3.zero
+		root.CFrame = CFrame.new(dest) * (root.CFrame - root.CFrame.Position)
+	end
+end
+
 local function giveClickTool()
 	removeClickTool()
 	local backpack = LP:FindFirstChildOfClass("Backpack") or LP:WaitForChild("Backpack", 5)
@@ -571,14 +594,7 @@ local function giveClickTool()
 	tool.RequiresHandle = false
 	tool.CanBeDropped = false
 	tool.Activated:Connect(function()
-		local root = getRoot()
-		local hit = mouse.Hit
-		if root and hit then
-			local dest = safeTPTarget(hit)
-			if dest then
-				root.CFrame = CFrame.new(dest) * (root.CFrame - root.CFrame.Position)
-			end
-		end
+		clickTeleport()
 	end)
 	tool.Parent = backpack
 	clickTool = tool
@@ -609,14 +625,7 @@ local function startPcClick()
 				return
 			end
 		end
-		local root = getRoot()
-		local hit = mouse.Hit
-		if root and hit then
-			local dest = safeTPTarget(hit)
-			if dest then
-				root.CFrame = CFrame.new(dest) * (root.CFrame - root.CFrame.Position)
-			end
-		end
+		clickTeleport()
 	end)
 end
 
@@ -686,6 +695,107 @@ end)
 if S.clicktp and isPC() then
 	startPcClick()
 end
+
+-- ======================== Airwalk ========================
+-- An invisible floor that follows you under your feet, so you can walk on air. The floor only
+-- exists on your screen; your character standing on it is what others see. Up / down come from the
+-- on-screen buttons (phones and PC) or E / Q. A teleport (click TP, goto, waypoints) moves the
+-- floor to your new height.
+local AIRWALK_SPEED = 24 -- studs per second while holding up / down
+local air = { part = nil, conn = nil, y = nil, last = nil }
+
+local function airBody()
+	local R = ctx.reanim
+	if R and R.is_reanimated and R.get_clone then
+		local okR, on = pcall(R.is_reanimated)
+		local clone = okR and on and R.get_clone(LP)
+		local r = clone and clone:FindFirstChild("HumanoidRootPart")
+		if r then
+			return r, clone:FindFirstChildOfClass("Humanoid")
+		end
+	end
+	return getRoot(), getHumanoid()
+end
+
+local function airFeet(root, hum)
+	if hum and hum.RigType == Enum.HumanoidRigType.R15 then
+		return hum.HipHeight + root.Size.Y / 2
+	end
+	return root.Size.Y / 2 + 2
+end
+
+local function airVertical()
+	local v = F.flyVertical or 0
+	if not UserInputService:GetFocusedTextBox() then
+		if UserInputService:IsKeyDown(Enum.KeyCode.E) then v += 1 end
+		if UserInputService:IsKeyDown(Enum.KeyCode.Q) then v -= 1 end
+	end
+	return math.clamp(v, -1, 1)
+end
+
+local function stopAirwalk()
+	if air.conn then air.conn:Disconnect() end
+	if air.part then air.part:Destroy() end
+	air.part, air.conn, air.y, air.last = nil, nil, nil, nil
+end
+
+local function setAirwalk(v)
+	S.airwalk = v and true or false
+	stopAirwalk()
+	if ctx.ui and ctx.ui.setFlyControlsVisible then
+		ctx.ui.setFlyControlsVisible(S.airwalk or S.fly)
+	end
+	if not S.airwalk then
+		return
+	end
+	local p = Instance.new("Part")
+	p.Name = "ChillzAirwalk"
+	p.Size = Vector3.new(8, 1, 8)
+	p.Anchored = true
+	p.CanCollide = true
+	p.CanQuery = false
+	p.CanTouch = false
+	p.CastShadow = false
+	p.Transparency = 1
+	p.Parent = workspace
+	air.part = p
+	air.conn = RunService.Heartbeat:Connect(function(dt)
+		local root, hum = airBody()
+		if not (root and root.Parent) then
+			return
+		end
+		local feet = root.Position.Y - airFeet(root, hum)
+		-- First frame, or a teleport (a big jump in one frame): the floor goes to your new feet.
+		if not air.y or (air.last and (root.Position - air.last).Magnitude > 12) then
+			air.y = feet
+		end
+		air.last = root.Position
+		if S.fly then
+			air.y = feet -- flying: follow along, so you stay where you stop flying
+			p.CFrame = CFrame.new(root.Position.X, -1e5, root.Position.Z)
+			return
+		end
+		local dir = airVertical()
+		if dir ~= 0 then
+			air.y += dir * AIRWALK_SPEED * dt
+		end
+		-- Keep you on top: lift you if you sank below the floor (going up, or a laggy frame).
+		if feet < air.y - 0.05 then
+			local vel = root.AssemblyLinearVelocity
+			root.CFrame = root.CFrame + Vector3.new(0, air.y - feet, 0)
+			if vel.Y < 0 then
+				root.AssemblyLinearVelocity = Vector3.new(vel.X, 0, vel.Z)
+			end
+		end
+		p.CFrame = CFrame.new(root.Position.X, air.y - p.Size.Y / 2, root.Position.Z)
+	end)
+	ctx.notify("Airwalk", "On. Hold the up / down buttons (or E / Q) to change height.", 3)
+end
+
+ctx.bind(LP.CharacterAdded, function()
+	air.y, air.last = nil, nil
+end)
+ctx.onCleanup(stopAirwalk)
 
 -- ======================== Antivoid ========================
 local antivoidOn = false
@@ -2632,6 +2742,8 @@ local Features = {
 	setFov = setFov,
 	setGravity = setGravity,
 	setFlyVertical = setFlyVertical,
+	setAirwalk = setAirwalk,
+	airwalkOn = function() return S.airwalk == true end,
 	resetMovement = resetMovement,
 	fetchFriends = fetchFriends,
 	friendPresence = friendPresence,
