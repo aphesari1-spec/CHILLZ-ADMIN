@@ -63,7 +63,7 @@ local S = {
     pole        = {list = {}, skip = {}, render = nil},
     reach       = {arms = {}, skip = {}, render = nil, last = nil, step = nil},
     free        = {skip = {}},
-    -- Emote protection: parks the real root far away and keeps it moving, so scripts that copy a
+    -- Emote protection: moves the real root away from the body every frame, so scripts that copy a
     -- pose relative to the root get garbage. holds pauses it (pair actions, turning reanimate off).
     protect     = {on = false, holds = {}, parked = false, seed = 0},
     trickStep   = nil,
@@ -744,11 +744,13 @@ API.reanimate = function(enable, remote, args)
                 if pr.on and next(pr.holds) == nil and realHRP.Parent and cRoot and torso
                     and not pSkip[realHRP] and not rSkip[realHRP] and not fSkip[realHRP]
                     and realHRP.AssemblyRootPart == realHRP and torso.AssemblyRootPart ~= realHRP then
+                    -- A new random spot 8-15 studs from your body every frame: enough that a pose
+                    -- copied from the root is garbage, close enough that your voice (which comes
+                    -- from your root) can still be heard by the people around you.
                     local t = os.clock() + pr.seed
-                    local off = Vector3.new(
-                        math.sin(t * 1.7) * 1800 + math.random(-60, 60),
-                        2500 + math.sin(t * 2.3) * 900 + math.random(-60, 60),
-                        math.cos(t * 1.3) * 1800 + math.random(-60, 60))
+                    local dir = Vector3.new(math.random() - 0.5, math.random() * 0.6, math.random() - 0.5)
+                    if dir.Magnitude < 0.05 then dir = Vector3.new(1, 0.3, 0) end
+                    local off = dir.Unit * (8 + math.random() * 7)
                     realHRP.CFrame = CFrame.new(cRoot.Position + off) * CFrame.Angles(t * 3, t * 5, t * 2)
                     realHRP.AssemblyLinearVelocity = Vector3.zero
                     realHRP.AssemblyAngularVelocity = Vector3.zero
