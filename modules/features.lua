@@ -1801,7 +1801,10 @@ end
 local function stopPairAction()
 	if pairLoopConn then pairLoopConn:Disconnect(); pairLoopConn = nil end
 	local R = ctx.reanim
-	if R and R.stop_animation then pcall(R.stop_animation) end
+	if R then
+		if R.stop_animation then pcall(R.stop_animation) end
+		if R.mimic_active and R.mimic_active() then pcall(R.mimic_stop, "Stopped") end
+	end
 	for motor, c0 in pairOrigC0 do
 		if motor.Parent then pcall(function() motor.C0 = c0 end) end
 	end
@@ -1924,47 +1927,49 @@ local function runPairAction(plr, actionId)
 	elseif actionId == "quick_hug" then
 		pairSnap(plr, function(cf) return cf * CFrame.new(0, 0, -1.8) * CFrame.Angles(0, math.pi, 0) end)
 	elseif actionId == "buddy_left" or actionId == "buddy_right" then
-		local xOff = actionId == "buddy_left" and -3 or 3
+		local R = ctx.reanim
+		if not R or not R.mimic_start then
+			local xOff = actionId == "buddy_left" and -3 or 3
+			pairLoop(plr, function(cf) return cf * CFrame.new(xOff, 0, 0) end)
+			return
+		end
+		if R.mimic_active and R.mimic_active() and R.mimic_target and R.mimic_target() == plr then
+			R.mimic_stop("Stopped")
+			if pairAutoReanim then
+				pairAutoReanim = false
+				pcall(R.reanimate, false)
+			end
+			ctx.notify("Pair", "Stopped", 1)
+			return
+		end
 		stopPairAction()
-		pairTarget = plr
-		local myChar = getChar()
-		local myRoot = getRoot()
-		if not myChar or not myRoot then return end
-		local myMotors = {}
-		for _, d in myChar:GetDescendants() do
-			if d:IsA("Motor6D") and d.Part1 then
-				myMotors[d.Part1.Name] = d
-				pairOrigC0[d] = d.C0
-			end
-		end
-		local animScript = myChar:FindFirstChild("Animate")
-		if animScript then animScript.Enabled = false end
-		local hum = myChar:FindFirstChildOfClass("Humanoid")
-		if hum then
-			hum.PlatformStand = true
-			local animator = hum:FindFirstChildOfClass("Animator")
-			if animator then
-				for _, t in animator:GetPlayingAnimationTracks() do t:Stop(0) end
-			end
-		end
-		pairLoopConn = RunService.Heartbeat:Connect(function()
-			local theirChar = plr and plr.Character
-			local theirRoot = theirChar and theirChar:FindFirstChild("HumanoidRootPart")
-			if not myRoot or not myRoot.Parent or not theirRoot or not plr.Parent then
-				stopPairAction()
+		local wasOff = not (R.is_reanimated and R.is_reanimated())
+		if wasOff then
+			local rok, rerr = pcall(R.reanimate, true)
+			if not rok or (type(rerr) == "string" and rerr ~= "" and rerr ~= "Already active") then
+				ctx.notify("Pair", "Could not start reanim", 2)
 				return
 			end
-			myRoot.CFrame = theirRoot.CFrame * CFrame.new(xOff, 0, 0)
-			for _, d in theirChar:GetDescendants() do
-				if d:IsA("Motor6D") and d.Part0 and d.Part1 then
-					local myMotor = myMotors[d.Part1.Name]
-					if myMotor and pairOrigC0[myMotor] then
-						local pose = (d.Part0.CFrame * d.C0):Inverse() * (d.Part1.CFrame * d.C1)
-						myMotor.C0 = pairOrigC0[myMotor] * pose
+			task.wait(0.15)
+		end
+		local xOff = actionId == "buddy_left" and -3 or 3
+		local ok, err = R.mimic_start(plr, CFrame.new(xOff, 0, 0))
+		if ok then
+			pairAutoReanim = wasOff
+			pairTarget = plr
+			if wasOff then
+				R.mimic_on_stop(function()
+					if pairAutoReanim then
+						pairAutoReanim = false
+						pcall(R.reanimate, false)
 					end
-				end
+					pairTarget = nil
+				end)
 			end
-		end)
+		else
+			ctx.notify("Pair", err or "Failed", 2)
+			if wasOff then pcall(R.reanimate, false) end
+		end
 		return
 
 	elseif actionId == "piggyback" then
