@@ -1,5 +1,6 @@
 -- Infinite baseplate: endless anchored floor tiles that follow your character.
--- The floor height is measured while you are grounded, then kept. Reanimate does not move it:
+-- Switching it on puts the floor right under your feet (mid-jump too), and it then stays at that
+-- height until you switch it off and on again. After a respawn it is measured on the ground. Reanimate does not move it:
 -- the floor search ignores every character model (the visible reanimate copy and the real
 -- puppet body included), so neither can be mistaken for the floor.
 local ctx = ...
@@ -117,9 +118,34 @@ local function spawnTiles(root)
 	end
 end
 
+-- The body you are moving: the reanimate copy while reanimated, otherwise your character.
+local function activeBody()
+	local R = ctx.reanim
+	if R and R.is_reanimated and R.get_clone then
+		local okR, on = pcall(R.is_reanimated)
+		local clone = okR and on and R.get_clone(LP)
+		local r = clone and clone:FindFirstChild("HumanoidRootPart")
+		if r then
+			return r, clone:FindFirstChildOfClass("Humanoid"), clone
+		end
+	end
+	local c = LP.Character
+	return c and c:FindFirstChild("HumanoidRootPart"), c and c:FindFirstChildOfClass("Humanoid"), c
+end
+
+-- Distance from the root's center down to the soles of the feet.
+local function feetDepth(root, hum, char)
+	if hum and hum.RigType == Enum.HumanoidRigType.R15 then
+		return hum.HipHeight + root.Size.Y / 2
+	end
+	local leg = char and (char:FindFirstChild("Left Leg") or char:FindFirstChild("Right Leg"))
+	return root.Size.Y / 2 + (leg and leg.Size.Y or 2)
+end
+
 local function stop()
 	state.gen += 1
 	state.enabled = false
+
 	if state.folder then
 		pcall(function()
 			state.folder:Destroy()
@@ -130,7 +156,9 @@ local function stop()
 	state.top = nil
 end
 
-local function start()
+-- atFeet: put the floor right under your feet now, even mid-jump (used when you switch it on).
+-- Otherwise the floor is measured the next time you stand on the ground.
+local function start(atFeet)
 	stop()
 	local folder = Instance.new("Folder")
 	folder.Name = "CHILLZ_Baseplates"
@@ -139,6 +167,13 @@ local function start()
 	state.enabled = true
 	state.gen += 1
 	local gen = state.gen
+	if atFeet then
+		local root, hum, char = activeBody()
+		if root then
+			setTop(root.Position.Y - feetDepth(root, hum, char) - 0.05)
+			spawnTiles(root)
+		end
+	end
 
 	task.spawn(function()
 		while gen == state.gen and state.folder and state.folder.Parent do
@@ -179,7 +214,7 @@ end)
 
 function M.set(on)
 	if on then
-		start()
+		start(true)
 	else
 		stop()
 	end
@@ -190,6 +225,24 @@ end
 
 function M.get()
 	return state.enabled
+end
+
+-- Puts the floor back on the ground below you (undoes setting it higher mid-jump).
+function M.lowerToGround()
+	if not state.enabled then
+		ctx.notify("Baseplate", "Turn the baseplate on first", 2)
+		return
+	end
+	local char = LP.Character
+	local root = char and char:FindFirstChild("HumanoidRootPart")
+	local y = root and floorHeight(root)
+	if y then
+		setTop(y - 0.05)
+		spawnTiles(root)
+		ctx.notify("Baseplate", "Back on the ground", 2)
+	else
+		ctx.notify("Baseplate", "No ground below you to go back to", 2)
+	end
 end
 
 function M.styleNames()

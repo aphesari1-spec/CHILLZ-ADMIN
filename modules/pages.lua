@@ -62,7 +62,7 @@ UI.registerPage({
 	title = "Commands",
 	subtitle = "Script features",
 	items = function()
-		return {
+		local items = {
 			{ type = "section", name = "Commands" },
 			toggleOf("Fly", "Move with the stick or WASD; up and down buttons for height", "fly", "flight"),
 			toggleOf("Noclip", "Walk through walls", "noclip", "collide clip"),
@@ -74,6 +74,14 @@ UI.registerPage({
 				keywords = "tap mouse tool click teleport",
 				get = function() return ctx.S.clicktp end,
 				set = function(v) ctx.features.setClickTp(v) end,
+			},
+			{
+				type = "toggle",
+				name = "Airwalk",
+				desc = "Walk on an invisible floor. Up and down buttons (or E / Q) change height. Works with click teleport",
+				keywords = "air walk float platform sky stand",
+				get = function() return ctx.features.airwalkOn() end,
+				set = function(v) ctx.features.setAirwalk(v) end,
 			},
 			{
 				type = "button",
@@ -124,6 +132,16 @@ UI.registerPage({
 				set = function(v) ctx.features.setAntiragdoll(v) end,
 			},
 		}
+		-- Every chat command that isn't on the menu elsewhere, added by chatcmds.lua itself.
+		if ctx.commands and ctx.commands.menuItems then
+			local ok, extra = pcall(ctx.commands.menuItems)
+			if ok and type(extra) == "table" then
+				for _, row in ipairs(extra) do
+					table.insert(items, row)
+				end
+			end
+		end
+		return items
 	end,
 })
 
@@ -361,7 +379,7 @@ UI.registerPage({
 			{
 				type = "toggle",
 				name = "Infinite baseplate",
-				desc = "Endless floor that follows you",
+				desc = "Endless floor under your feet. Jump and switch it off and on to set it higher",
 				keywords = "baseplate floor platform",
 				get = function() return ctx.infbaseplate.get() end,
 				set = function(v) ctx.infbaseplate.set(v) end,
@@ -374,6 +392,13 @@ UI.registerPage({
 				options = ctx.infbaseplate.styleNames(),
 				get = function() return ctx.infbaseplate.getStyle() end,
 				set = function(v) ctx.infbaseplate.setStyle(v) end,
+			},
+			{
+				type = "button",
+				name = "Lower to ground",
+				desc = "Put the floor back on the ground below you",
+				keywords = "baseplate reset height lower",
+				run = function() ctx.infbaseplate.lowerToGround() end,
 			},
 		}
 	end,
@@ -572,6 +597,9 @@ UI.registerPage({
 
 local settingsOpen = nil
 
+-- Pages whose toggles are left out of Auto Execute's "Run on start" list (none on this branch).
+local AUTORUN_SKIP = {}
+
 UI.registerPage({
 	id = "settings",
 	group = 5,
@@ -598,13 +626,25 @@ UI.registerPage({
 				type = "settings_grid",
 				cards = {
 					{
-						icon = "\xF0\x9F\x8E\xA8",
+						icon = "zap",
+						name = "Auto Execute",
+						subtitle = function()
+							local n = 0
+							for _, on in pairs(cfg.autoRun or {}) do
+								if on then n += 1 end
+							end
+							return (cfg.autoExecute ~= false and "On" or "Off") .. " · " .. n .. " on start"
+						end,
+						run = openCard("autoexec"),
+					},
+					{
+						icon = "palette",
 						name = "Themes",
 						subtitle = function() return cfg.theme or "Default" end,
 						run = openCard("themes"),
 					},
 					{
-						icon = "\xF0\x9F\x96\xA5",
+						icon = "monitor",
 						name = "Interface",
 						subtitle = function()
 							return "Scale " .. math.floor((cfg.uiScale or 1) * 100 + 0.5) .. "%"
@@ -612,7 +652,7 @@ UI.registerPage({
 						run = openCard("interface"),
 					},
 					{
-						icon = "\xF0\x9F\x94\x94",
+						icon = "bell",
 						name = "Notifications",
 						subtitle = function()
 							return cfg.notifications ~= false and "On" or "Off"
@@ -620,7 +660,7 @@ UI.registerPage({
 						run = openCard("notifications"),
 					},
 					{
-						icon = "\xF0\x9F\x8E\xAF",
+						icon = "mouse-pointer-click",
 						name = "Click Teleport",
 						subtitle = function()
 							return ctx.cfg.clickKey or "Plain click"
@@ -628,7 +668,7 @@ UI.registerPage({
 						run = openCard("clicktp"),
 					},
 					{
-						icon = "\xF0\x9F\x8F\xB7",
+						icon = "tag",
 						name = "Nametags",
 						subtitle = function()
 							return ctx.nametags.get() and "On" or "Off"
@@ -636,7 +676,7 @@ UI.registerPage({
 						run = openCard("nametags"),
 					},
 					{
-						icon = "\xF0\x9F\x92\xAC",
+						icon = "message-square",
 						name = "Commands",
 						subtitle = function()
 							return "Prefix: " .. (cfg.prefix or "!")
@@ -644,13 +684,13 @@ UI.registerPage({
 						run = openCard("commands"),
 					},
 					{
-						icon = "\xF0\x9F\x92\xBE",
+						icon = "save",
 						name = "Config",
 						subtitle = "Save & reload",
 						run = openCard("config"),
 					},
 					{
-						icon = "\xE2\x9B\x94",
+						icon = "power",
 						name = "Unload",
 						subtitle = "Remove script",
 						run = function() ctx.destroy() end,
@@ -667,6 +707,7 @@ UI.registerPage({
 			clicktp = "Click Teleport",
 			nametags = "Nametags",
 			commands = "Chat Commands",
+			autoexec = "Auto Execute",
 			config = "Config",
 		}
 
@@ -725,6 +766,7 @@ UI.registerPage({
 				keywords = "appearance size",
 				run = function()
 					cfg.uiScale, cfg.panelW, cfg.panelH, cfg.panelTransparency = nil, nil, nil, nil
+					if UI.resetPanelPosition then UI.resetPanelPosition() end
 					UI.layout()
 					UI.refresh()
 					ctx.config.autosave()
@@ -781,6 +823,46 @@ UI.registerPage({
 				set = function(txt) applyPrefix(txt) end,
 				buttonRun = function(txt) applyPrefix(txt) UI.refresh() end,
 			}
+		elseif settingsOpen == "autoexec" then
+			list[#list + 1] = {
+				type = "toggle",
+				name = "Auto execute",
+				desc = "Run the script again by itself after you teleport, rejoin or server hop",
+				keywords = "auto execute autoexec rejoin teleport hop reload",
+				noFav = true,
+				get = function() return cfg.autoExecute ~= false end,
+				set = function(v)
+					cfg.autoExecute = v
+					if ctx.setAutoexec then ctx.setAutoexec(v) end
+					ctx.config.autosave()
+				end,
+			}
+			list[#list + 1] = { type = "section", name = "Run on start" }
+			list[#list + 1] = {
+				type = "label",
+				text = "Ticked commands turn on by themselves every time the script loads.",
+			}
+			local lastPage
+			for _, e in ipairs(UI.listToggles(AUTORUN_SKIP)) do
+				if e.page ~= lastPage then
+					lastPage = e.page
+					list[#list + 1] = { type = "section", name = e.page }
+				end
+				local id = e.id
+				list[#list + 1] = {
+					type = "toggle",
+					name = e.def.name,
+					desc = e.def.desc,
+					keywords = "auto execute start " .. (e.def.keywords or ""),
+					noFav = true,
+					get = function() return cfg.autoRun ~= nil and cfg.autoRun[id] == true end,
+					set = function(v)
+						cfg.autoRun = cfg.autoRun or {}
+						cfg.autoRun[id] = v or nil
+						ctx.config.autosave()
+					end,
+				}
+			end
 		elseif settingsOpen == "config" then
 			list[#list + 1] = { type = "label", text = "Settings save automatically a moment after you change them." }
 			list[#list + 1] = {
@@ -816,6 +898,31 @@ end
 ctx.bind(Players.PlayerAdded, refreshPlayers)
 ctx.bind(Players.PlayerRemoving, function()
 	task.defer(refreshPlayers)
+end)
+
+-- Auto Execute: keep the teleport re-run off if it was turned off, and switch on the commands
+-- picked under "Run on start" once your character has loaded.
+if cfg.autoExecute == false and ctx.setAutoexec then
+	ctx.setAutoexec(false)
+end
+task.spawn(function()
+	local picked = cfg.autoRun
+	if not (picked and next(picked)) then return end
+	if not LP.Character then LP.CharacterAdded:Wait() end
+	task.wait(1)
+	local names = {}
+	for _, e in ipairs(UI.listToggles(AUTORUN_SKIP)) do
+		if picked[e.id] then
+			local okG, on = pcall(e.def.get)
+			if okG and not on and pcall(e.def.set, true) then
+				names[#names + 1] = e.def.name
+			end
+		end
+	end
+	if #names > 0 then
+		ctx.notify("Auto Execute", "Turned on: " .. table.concat(names, ", "), 3)
+		UI.refresh()
+	end
 end)
 
 local Pages = {}

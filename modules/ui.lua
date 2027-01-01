@@ -6,6 +6,7 @@ assert(type(ctx) == "table", "modules/ui.lua expected context table")
 local C = ctx.C
 local TweenService = ctx.services.TweenService
 local UserInputService = ctx.services.UserInputService
+local RunService = ctx.services.RunService
 local LP = ctx.LP
 
 local UI = {}
@@ -96,6 +97,117 @@ local function track(inst, signal, fn)
 end
 
 ----------------------------------------------------------------------
+-- Lucide icons (https://lucide.dev, ISC License), using the Roblox uploads made by lucide-roblox
+-- 0.1.3 (https://github.com/latte-soft/lucide-roblox, MIT License, Copyright (c) 2023 Latte
+-- Softworks) of Lucide 0.363.0. Full notices: LICENSES/lucide-roblox.md.
+-- Each entry is { sheet, x, y }: a 48x48 white icon on LUCIDE_SHEETS[sheet], tinted with
+-- ImageColor3. Only the icons this script uses are listed.
+----------------------------------------------------------------------
+local LUCIDE_SHEETS = { 16898612629, 16898612819, 16898613044, 16898613353, 16898613509, 16898613613, 16898613699, 16898613777, 16898613869 }
+local LUCIDE = {
+	["angry"] = { 1, 257, 918 },
+	["armchair"] = { 1, 820, 147 },
+	["arrow-big-up"] = { 1, 918, 306 },
+	["arrow-left"] = { 1, 98, 918 },
+	["arrow-right"] = { 1, 453, 820 },
+	["baby"] = { 1, 771, 808 },
+	["backpack"] = { 1, 710, 869 },
+	["ban"] = { 1, 196, 967 },
+	["bed"] = { 2, 771, 0 },
+	["bell"] = { 2, 820, 257 },
+	["bomb"] = { 2, 257, 869 },
+	["chevron-down"] = { 2, 196, 918 },
+	["chevron-up"] = { 2, 710, 918 },
+	["cross"] = { 3, 869, 453 },
+	["crown"] = { 3, 404, 918 },
+	["dog"] = { 3, 869, 808 },
+	["droplet"] = { 3, 820, 955 },
+	["droplets"] = { 3, 967, 857 },
+	["dumbbell"] = { 3, 967, 906 },
+	["eye"] = { 4, 771, 563 },
+	["eye-off"] = { 4, 820, 514 },
+	["flame"] = { 4, 967, 306 },
+	["flip-vertical"] = { 4, 918, 612 },
+	["flip-vertical-2"] = { 4, 967, 563 },
+	["frown"] = { 4, 967, 196 },
+	["ghost"] = { 4, 869, 906 },
+	["globe"] = { 5, 771, 563 },
+	["hand"] = { 5, 563, 820 },
+	["hand-heart"] = { 5, 869, 514 },
+	["handshake"] = { 5, 514, 869 },
+	["heart"] = { 5, 661, 771 },
+	["heart-handshake"] = { 5, 869, 563 },
+	["home"] = { 5, 820, 147 },
+	["lollipop"] = { 5, 967, 857 },
+	["map-pin"] = { 6, 820, 257 },
+	["message-circle-heart"] = { 6, 771, 355 },
+	["message-square"] = { 6, 355, 820 },
+	["mic"] = { 6, 820, 612 },
+	["minus"] = { 6, 771, 196 },
+	["monitor"] = { 6, 404, 820 },
+	["mouse-pointer-click"] = { 6, 771, 710 },
+	["music"] = { 6, 967, 563 },
+	["orbit"] = { 6, 967, 612 },
+	["palette"] = { 6, 453, 918 },
+	["pause"] = { 7, 0, 771 },
+	["person-standing"] = { 7, 563, 771 },
+	["piggy-bank"] = { 7, 820, 563 },
+	["play"] = { 7, 918, 257 },
+	["plus"] = { 7, 257, 918 },
+	["power"] = { 7, 820, 147 },
+	["repeat"] = { 7, 820, 710 },
+	["repeat-1"] = { 7, 918, 612 },
+	["rotate-cw"] = { 7, 869, 453 },
+	["save"] = { 7, 918, 453 },
+	["search"] = { 7, 918, 857 },
+	["server"] = { 8, 771, 0 },
+	["shuffle"] = { 8, 257, 869 },
+	["skip-back"] = { 8, 147, 771 },
+	["skip-forward"] = { 8, 98, 820 },
+	["skull"] = { 8, 49, 869 },
+	["sliders-horizontal"] = { 8, 820, 355 },
+	["sparkle"] = { 8, 967, 0 },
+	["sparkles"] = { 8, 918, 49 },
+	["star"] = { 8, 967, 147 },
+	["tag"] = { 8, 967, 906 },
+	["user"] = { 9, 661, 869 },
+	["users"] = { 9, 967, 98 },
+	["video"] = { 9, 355, 967 },
+	["volume-2"] = { 9, 771, 808 },
+	["volume-x"] = { 9, 710, 869 },
+	["x"] = { 9, 869, 906 },
+	["zap"] = { 9, 918, 906 },
+	["activity"] = { 1, 514, 771 },
+	["clapperboard"] = { 3, 257, 869 },
+	["copy"] = { 3, 918, 612 },
+	["scan-eye"] = { 7, 869, 759 },
+	["scan-face"] = { 7, 820, 808 },
+	["smile"] = { 8, 869, 563 },
+	["wand-sparkles"] = { 9, 453, 918 },
+}
+
+-- Older icon names used by pages and panels, mapped to their Lucide icons.
+local ICON_ALIASES = {
+	person = "user",
+	players = "users",
+	figure = "person-standing",
+	sliders = "sliders-horizontal",
+	chevronUp = "chevron-up",
+	chevronDown = "chevron-down",
+}
+
+local function lucideOf(name)
+	if type(name) ~= "string" then
+		return nil
+	end
+	return LUCIDE[ICON_ALIASES[name] or name]
+end
+
+function UI.hasIcon(name)
+	return lucideOf(name) ~= nil
+end
+
+----------------------------------------------------------------------
 -- Line icons drawn from UI shapes (22x22 grid), so they stay crisp and tint with the theme
 ----------------------------------------------------------------------
 local ICONS = {}
@@ -180,8 +292,45 @@ ICONS.chevronDown = function(b)
 	b.fill(b.root, 9, 10, 9, 2, 1, -40)
 end
 
--- Returns { root, setColor(color, animate) } or nil if the name is unknown.
+-- Returns { root, setColor(color, animate), setSize(size) } or nil if the name is unknown.
+-- Lucide icons also have setName(name), to swap the picture in place (play / pause and so on).
 local function newIcon(name, size, parent)
+	local lu = lucideOf(name)
+	if lu then
+		local px = size or 20
+		local img = UI.new("ImageLabel", {
+			AnchorPoint = Vector2.new(0.5, 0.5),
+			Position = UDim2.fromScale(0.5, 0.5),
+			Size = UDim2.fromOffset(px, px),
+			BackgroundTransparency = 1,
+			BorderSizePixel = 0,
+			Image = "rbxassetid://" .. LUCIDE_SHEETS[lu[1]],
+			ImageRectSize = Vector2.new(48, 48),
+			ImageRectOffset = Vector2.new(lu[2], lu[3]),
+			ImageColor3 = C.subtext,
+			Parent = parent,
+		})
+		local icon = { root = img, name = name }
+		function icon.setColor(color, animate)
+			if animate then
+				tween(img, QUICK, { ImageColor3 = color })
+			else
+				img.ImageColor3 = color
+			end
+		end
+		function icon.setSize(newSize)
+			img.Size = UDim2.fromOffset(newSize, newSize)
+		end
+		function icon.setName(newName)
+			local l = lucideOf(newName)
+			if l and newName ~= icon.name then
+				icon.name = newName
+				img.Image = "rbxassetid://" .. LUCIDE_SHEETS[l[1]]
+				img.ImageRectOffset = Vector2.new(l[2], l[3])
+			end
+		end
+		return icon
+	end
 	local draw = ICONS[name]
 	if not draw then
 		return nil
@@ -264,6 +413,26 @@ local function newIcon(name, size, parent)
 	return icon
 end
 UI.newIcon = newIcon
+
+-- Puts a Lucide icon on a text button or label in place of its text symbol, centered. Returns the
+-- icon, or nil when the name has no Lucide icon (the text is then left as it was). themeKey keeps
+-- the color in step with the theme; otherwise color is used as is.
+local function glyph(target, name, size, color, themeKey)
+	if not (target and lucideOf(name)) then
+		return nil
+	end
+	local ic = newIcon(name, size, target)
+	if target:IsA("TextButton") or target:IsA("TextLabel") then
+		target.Text = ""
+	end
+	if themeKey then
+		UI.themed(ic.root, { ImageColor3 = themeKey })
+	elseif color then
+		ic.setColor(color, false)
+	end
+	return ic
+end
+UI.glyph = glyph
 
 -- Tap handlers are remembered so tests can trigger a "tap" (Activated cannot be fired by hand).
 local tapHandlers = setmetatable({}, { __mode = "k" })
@@ -367,6 +536,15 @@ UI.themed(indicatorStroke, { Color = "accent" })
 local PANEL_OPEN = UDim2.new(1, -(NAV_W + MARGIN * 2), 0.5, 0)
 local PANEL_CLOSED = UDim2.new(1, 500, 0.5, 0)
 
+-- The open panel can be dragged anywhere by its header; this is how far it sits from its normal
+-- spot (unscaled px, saved as cfg.panelX / cfg.panelY). A "Reset position" button shows while moved.
+local panelXOff = tonumber(ctx.cfg.panelX) or 0
+local panelYOff = tonumber(ctx.cfg.panelY) or 0
+local function panelOpenPos()
+	return UDim2.new(1, -(NAV_W + MARGIN * 2) + panelXOff, 0.5, panelYOff)
+end
+local updateResetBtn = function() end -- set once the reset button exists
+
 local panel = UI.new("Frame", {
 	Name = "Panel",
 	AnchorPoint = Vector2.new(1, 0.5),
@@ -442,6 +620,7 @@ local closeBtn = UI.new("TextButton", {
 })
 UI.themed(closeBtn, { BackgroundColor3 = "panel", TextColor3 = "subtext" })
 UI.corner(closeBtn, 15)
+glyph(closeBtn, "x", 16, nil, "subtext")
 
 -- Search
 local searchBar = UI.new("Frame", {
@@ -461,7 +640,7 @@ local searchIconHolder = UI.new("Frame", {
 	BackgroundTransparency = 1,
 	Parent = searchBar,
 })
-newIcon("search", 16, searchIconHolder)
+glyph(searchIconHolder, "search", 16, nil, "subtext")
 
 local searchBox = UI.new("TextBox", {
 	Position = UDim2.new(0, 34, 0, 0),
@@ -491,6 +670,7 @@ local clearBtn = UI.new("TextButton", {
 })
 UI.themed(clearBtn, { BackgroundColor3 = "border", TextColor3 = "text" })
 UI.corner(clearBtn, 14)
+glyph(clearBtn, "x", 14, nil, "text")
 
 -- Scrolling content
 local list = UI.new("ScrollingFrame", {
@@ -543,7 +723,8 @@ local function makeRow(height, order, idx)
 	return holder, row
 end
 
--- Small diamond "favorite" marker. Tap to pin/unpin an option onto the Favorites page.
+-- Star "favorite" marker: an outlined star when off, a filled accent star when on. Tap to
+-- pin/unpin an option onto the Favorites page.
 local function makeFavStar(row, favId)
 	local btn = UI.new("TextButton", {
 		AnchorPoint = Vector2.new(0, 0.5),
@@ -554,32 +735,50 @@ local function makeFavStar(row, favId)
 		ZIndex = 6,
 		Parent = row,
 	})
-	local diamond = UI.new("Frame", {
-		AnchorPoint = Vector2.new(0.5, 0.5),
-		Position = UDim2.fromScale(0.5, 0.5),
-		Size = UDim2.fromOffset(11, 11),
-		Rotation = 45,
+	-- Off: Lucide's outlined star (falls back to a dimmed text star if the icon is missing).
+	local outline = lucideOf("star") and newIcon("star", 15, btn) or nil
+	local outlineText
+	if not outline then
+		outlineText = UI.new("TextLabel", {
+			Size = UDim2.fromScale(1, 1),
+			BackgroundTransparency = 1,
+			Text = "★",
+			TextSize = 16,
+			TextTransparency = 0.45,
+			Font = Enum.Font.GothamBold,
+			ZIndex = 7,
+			Parent = btn,
+		})
+	end
+	-- On: a solid star in the accent color.
+	local filled = UI.new("TextLabel", {
+		Size = UDim2.fromScale(1, 1),
 		BackgroundTransparency = 1,
-		BorderSizePixel = 0,
+		Text = "★",
+		TextSize = 18,
+		Font = Enum.Font.GothamBold,
+		TextTransparency = 1,
+		ZIndex = 7,
 		Parent = btn,
 	})
-	UI.corner(diamond, 3)
-	local stroke = UI.new("UIStroke", { Thickness = 1.6, Parent = diamond })
 
 	local function isOn()
 		return ctx.cfg.favorites ~= nil and ctx.cfg.favorites[favId] == true
 	end
 	local function paint(animate)
 		local on = isOn()
-		local bgT = on and 0 or 1
-		local col = on and C.accent or C.subtext
+		filled.TextColor3 = C.accent
 		if animate then
-			tween(diamond, QUICK, { BackgroundTransparency = bgT, BackgroundColor3 = C.accent })
-			tween(stroke, QUICK, { Color = col })
+			tween(filled, QUICK, { TextTransparency = on and 0 or 1 })
 		else
-			diamond.BackgroundTransparency = bgT
-			diamond.BackgroundColor3 = C.accent
-			stroke.Color = col
+			filled.TextTransparency = on and 0 or 1
+		end
+		if outline then
+			outline.root.Visible = not on
+			outline.setColor(C.subtext)
+		elseif outlineText then
+			outlineText.Visible = not on
+			outlineText.TextColor3 = C.subtext
 		end
 	end
 	paint(false)
@@ -1265,6 +1464,72 @@ function builders.input(def, sub, order, idx)
 	end
 end
 
+-- A row of tab pills that scrolls sideways when they don't fit. def.options, def.get, def.set;
+-- def.key remembers how far the row was scrolled across refreshes.
+local tabScroll = {}
+function builders.tabs(def, sub, order)
+	local holder = UI.new("Frame", {
+		Size = UDim2.new(1, 0, 0, 38),
+		BackgroundTransparency = 1,
+		LayoutOrder = order,
+		Parent = list,
+	})
+	local strip = UI.new("ScrollingFrame", {
+		Size = UDim2.new(1, 0, 1, 0),
+		BackgroundTransparency = 1,
+		BorderSizePixel = 0,
+		ScrollingDirection = Enum.ScrollingDirection.X,
+		AutomaticCanvasSize = Enum.AutomaticSize.X,
+		CanvasSize = UDim2.new(0, 0, 0, 0),
+		ScrollBarThickness = 0,
+		ElasticBehavior = Enum.ElasticBehavior.Never,
+		Parent = holder,
+	})
+	UI.new("UIListLayout", {
+		FillDirection = Enum.FillDirection.Horizontal,
+		VerticalAlignment = Enum.VerticalAlignment.Center,
+		Padding = UDim.new(0, 6),
+		SortOrder = Enum.SortOrder.LayoutOrder,
+		Parent = strip,
+	})
+	UI.pad(strip, 0, 0, 0, 2, 2)
+	local cur = def.get()
+	for i, opt in ipairs(def.options) do
+		local on = opt == cur
+		local b = UI.new("TextButton", {
+			Size = UDim2.new(0, 0, 0, 30),
+			AutomaticSize = Enum.AutomaticSize.X,
+			LayoutOrder = i,
+			Text = tostring(opt),
+			Font = Enum.Font.GothamBold,
+			TextSize = 12,
+			AutoButtonColor = false,
+			BorderSizePixel = 0,
+			Parent = strip,
+		})
+		UI.pad(b, 0, 0, 0, 14, 14)
+		UI.corner(b, 15)
+		if on then
+			UI.themed(b, { BackgroundColor3 = "accent" })
+			b.TextColor3 = Color3.new(1, 1, 1)
+		else
+			UI.themed(b, { BackgroundColor3 = "border", TextColor3 = "subtext" })
+		end
+		onTap(b, function()
+			if def.key then tabScroll[def.key] = strip.CanvasPosition end
+			if opt ~= cur and def.set then
+				def.set(opt)
+			end
+		end)
+	end
+	if def.key and tabScroll[def.key] then
+		local at = tabScroll[def.key]
+		task.defer(function()
+			if strip.Parent then strip.CanvasPosition = at end
+		end)
+	end
+end
+
 function builders.section(def, sub, order)
 	local holder = UI.new("Frame", {
 		Size = UDim2.new(1, 0, 0, 24),
@@ -1334,9 +1599,12 @@ function builders.settings_back(def, sub, order)
 end
 
 function builders.settings_grid(def, sub, order)
+	-- Compact two-column cards: small icon top-left, bold title and a dim status line under it,
+	-- all left-aligned, on a dark card with a faint outline.
 	local cards = def.cards or {}
-	local GAP = 8
-	local CARD_H = 100
+	local GAP = 6
+	local CARD_H = 74
+	local PAD = 12
 	local rows = math.ceil(#cards / 2)
 	local totalH = rows * CARD_H + (rows - 1) * GAP
 	local holder = UI.new("Frame", {
@@ -1348,38 +1616,51 @@ function builders.settings_grid(def, sub, order)
 	for i, card in ipairs(cards) do
 		local col = (i - 1) % 2
 		local row = math.floor((i - 1) / 2)
-		local cardFrame = UI.new("CanvasGroup", {
+		local cardFrame = UI.new("Frame", {
 			Position = UDim2.new(col * 0.5, col == 0 and 0 or (GAP / 2), 0, row * (CARD_H + GAP)),
 			Size = UDim2.new(0.5, -(GAP / 2), 0, CARD_H),
 			BorderSizePixel = 0,
+			ClipsDescendants = true,
 		})
 		UI.themed(cardFrame, { BackgroundColor3 = "panel" })
-		UI.corner(cardFrame, 16)
+		UI.corner(cardFrame, 12)
+		local cardStroke = UI.new("UIStroke", { Thickness = 1, Transparency = 0.45, Parent = cardFrame })
+		UI.themed(cardStroke, { Color = "border" })
 		cardFrame.Parent = holder
 		local iconLabel = UI.new("TextLabel", {
-			Position = UDim2.fromOffset(16, 16),
-			Size = UDim2.fromOffset(28, 28),
+			Position = UDim2.fromOffset(PAD, PAD),
+			Size = UDim2.fromOffset(16, 16),
 			BackgroundTransparency = 1,
 			Text = card.icon or "",
 			Font = Enum.Font.GothamBold,
-			TextSize = 20,
+			TextSize = 14,
 			TextXAlignment = Enum.TextXAlignment.Left,
 			Parent = cardFrame,
 		})
-		UI.themed(iconLabel, { TextColor3 = "accent" })
+		UI.themed(iconLabel, { TextColor3 = "subtext" })
+		local ic = glyph(iconLabel, card.icon, 16, nil, "subtext")
+		if ic and ic.root then
+			-- Pin the icon to the card's top-left corner instead of centring it in its box.
+			ic.root.AnchorPoint = Vector2.new(0, 0)
+			ic.root.Position = UDim2.fromOffset(0, 0)
+		end
 		local titleLabel = text(cardFrame, {
-			Position = UDim2.fromOffset(16, 52),
-			Size = UDim2.new(1, -32, 0, 18),
+			Position = UDim2.fromOffset(PAD, 36),
+			Size = UDim2.new(1, -PAD * 2, 0, 16),
 			Text = card.name or "",
 			Font = Enum.Font.GothamBold,
-			TextSize = 13,
+			TextSize = 12,
+			TextXAlignment = Enum.TextXAlignment.Left,
+			TextTruncate = Enum.TextTruncate.AtEnd,
 		})
 		UI.themed(titleLabel, { TextColor3 = "text" })
 		local subLabel = text(cardFrame, {
-			Position = UDim2.fromOffset(16, 72),
-			Size = UDim2.new(1, -32, 0, 16),
+			Position = UDim2.fromOffset(PAD, 52),
+			Size = UDim2.new(1, -PAD * 2, 0, 14),
 			Text = type(card.subtitle) == "function" and card.subtitle() or (card.subtitle or ""),
-			TextSize = 11,
+			TextSize = 10,
+			TextXAlignment = Enum.TextXAlignment.Left,
+			TextTruncate = Enum.TextTruncate.AtEnd,
 		})
 		UI.themed(subLabel, { TextColor3 = "subtext" })
 		local btn = UI.new("TextButton", {
@@ -1460,7 +1741,7 @@ local function build(def, sub, order, idx, pageId)
 	if not fn then
 		return false
 	end
-	if pageId and not def.favId and FAVORITABLE[def.type] and def.name then
+	if pageId and not def.favId and not def.noFav and FAVORITABLE[def.type] and def.name then
 		def.favId = pageId .. ":" .. tostring(def.name)
 	end
 	local ok, err = pcall(fn, def, sub or "", order, idx)
@@ -1522,9 +1803,13 @@ function UI.refresh(preserveScroll)
 	subLbl.Text = type(page.subtitle) == "function" and page.subtitle() or (page.subtitle or "")
 	local n = 0
 	for _, def in ipairs(resolve(page)) do
-		order += 1
-		n += 1
-		build(def, def.desc, order, n, page.id)
+		-- hidden rows (another tab's commands) are left out of the page, but search,
+		-- Favorites and Auto Execute still see them
+		if not def.hidden then
+			order += 1
+			n += 1
+			build(def, def.desc, order, n, page.id)
+		end
 	end
 	if savedScroll then
 		task.defer(function()
@@ -1539,7 +1824,9 @@ local fitToken = 0
 
 -- The panel is a compact card: it grows/shrinks to fit its content (up to maxPanelH).
 local function fitPanel(animate)
-	local want = HEADER_H + listLayout.AbsoluteContentSize.Y + 16
+	-- AbsoluteContentSize is in screen pixels, after the UI scale; the panel's size is set before
+	-- it, so convert back or the panel comes out too short (scale < 1) or too tall (scale > 1).
+	local want = HEADER_H + listLayout.AbsoluteContentSize.Y / uiScale.Scale + 16
 	local size = UDim2.fromOffset(panelW, math.clamp(want, 150, maxPanelH))
 	if animate and panel.Visible then
 		tween(panel, SMOOTH, { Size = size })
@@ -1577,6 +1864,7 @@ local function setOpen(open)
 		return
 	end
 	isOpen = open
+	updateResetBtn()
 	tween(indicator, QUICK, { BackgroundTransparency = open and 0.78 or 1 })
 	tween(indicatorStroke, QUICK, { Transparency = open and 0.2 or 1 })
 	openToken += 1
@@ -1586,7 +1874,7 @@ local function setOpen(open)
 		panel.BackgroundTransparency = alpha
 		if nav then nav.BackgroundTransparency = alpha end
 		panel.Visible = true
-		tween(panel, SMOOTH, { Position = PANEL_OPEN })
+		tween(panel, SMOOTH, { Position = panelOpenPos() })
 	else
 		searchBox:ReleaseFocus()
 		local t = tween(panel, TweenInfo.new(0.28, Enum.EasingStyle.Quint, Enum.EasingDirection.In), { Position = PANEL_CLOSED })
@@ -1615,6 +1903,127 @@ function UI.close()
 	paintTabs()
 end
 
+----------------------------------------------------------------------
+-- Moving the panel around, and the reset button
+----------------------------------------------------------------------
+-- Keeps the whole panel on screen (unscaled px). Its right edge normally sits left of the navbar;
+-- moved, it may go anywhere from the left edge to the right edge, over the navbar too.
+local function clampPanel(x, y, logicalW, logicalH)
+	local k = math.max(uiScale.Scale, 0.01)
+	local w = logicalW or (root.AbsoluteSize.X / k)
+	local h = logicalH or (root.AbsoluteSize.Y / k)
+	if not (w and w > 50 and h and h > 50) then
+		return x, y
+	end
+	local limY = math.max(0, (h - panel.Size.Y.Offset) / 2 - MARGIN)
+	local minX = math.min(0, MARGIN + panel.Size.X.Offset - w + NAV_W + MARGIN * 2)
+	local maxX = NAV_W + MARGIN
+	return math.clamp(x, minX, maxX), math.clamp(y, -limY, limY)
+end
+
+local function isMoved()
+	return math.abs(panelXOff) > 0.5 or math.abs(panelYOff) > 0.5
+end
+
+local function savePanelPos()
+	ctx.cfg.panelX = math.abs(panelXOff) > 0.5 and math.floor(panelXOff + 0.5) or nil
+	ctx.cfg.panelY = math.abs(panelYOff) > 0.5 and math.floor(panelYOff + 0.5) or nil
+	ctx.config.autosave()
+end
+
+-- Top-right of the screen, just left of the navbar, only while the panel is open and moved.
+local resetBtn = UI.new("TextButton", {
+	Name = "ResetPanelPosition",
+	AnchorPoint = Vector2.new(1, 0),
+	Position = UDim2.new(1, -(NAV_W + MARGIN * 2), 0, MARGIN),
+	Size = UDim2.fromOffset(134, 30),
+	AutoButtonColor = false,
+	Text = "",
+	BorderSizePixel = 0,
+	Visible = false,
+	ZIndex = 20,
+	Parent = root,
+})
+UI.themed(resetBtn, { BackgroundColor3 = "panel" })
+UI.corner(resetBtn, 15)
+local resetStroke = UI.new("UIStroke", { Thickness = 1, Parent = resetBtn })
+UI.themed(resetStroke, { Color = "border" })
+local resetIconHolder = UI.new("Frame", {
+	Position = UDim2.fromOffset(8, 7),
+	Size = UDim2.fromOffset(16, 16),
+	BackgroundTransparency = 1,
+	ZIndex = 21,
+	Parent = resetBtn,
+})
+local resetIcon = lucideOf("rotate-cw") and newIcon("rotate-cw", 14, resetIconHolder) or nil
+if resetIcon then
+	UI.themed(resetIcon.root, { ImageColor3 = "accent" })
+end
+local resetLbl = text(resetBtn, {
+	Position = UDim2.fromOffset(resetIcon and 28 or 12, 0),
+	Size = UDim2.new(1, resetIcon and -34 or -24, 1, 0),
+	Text = "Reset position",
+	Font = Enum.Font.GothamBold,
+	TextSize = 12,
+	TextXAlignment = Enum.TextXAlignment.Left,
+	ZIndex = 21,
+})
+UI.themed(resetLbl, { TextColor3 = "text" })
+
+updateResetBtn = function()
+	resetBtn.Visible = isOpen and isMoved()
+end
+
+function UI.resetPanelPosition()
+	panelXOff, panelYOff = 0, 0
+	savePanelPos()
+	if isOpen then
+		tween(panel, SMOOTH, { Position = panelOpenPos() })
+	end
+	updateResetBtn()
+end
+
+onTap(resetBtn, function()
+	UI.resetPanelPosition()
+end)
+
+-- Drag strip over the header (right of the close button, above the search bar).
+local dragZone = UI.new("TextButton", {
+	Name = "PanelDrag",
+	Position = UDim2.fromOffset(46, 0),
+	Size = UDim2.new(1, -56, 0, 48),
+	BackgroundTransparency = 1,
+	Text = "",
+	ZIndex = 5,
+	Parent = panel,
+})
+local dragInput, dragStart, dragStartX, dragStartY = nil, Vector2.zero, 0, 0
+ctx.bind(dragZone.InputBegan, function(input)
+	local t = input.UserInputType
+	if isOpen and (t == Enum.UserInputType.MouseButton1 or t == Enum.UserInputType.Touch) then
+		dragInput = input
+		dragStart = Vector2.new(input.Position.X, input.Position.Y)
+		dragStartX, dragStartY = panelXOff, panelYOff
+	end
+end)
+ctx.bind(UserInputService.InputChanged, function(input)
+	if not dragInput then return end
+	if input ~= dragInput and input.UserInputType ~= Enum.UserInputType.MouseMovement then return end
+	local k = math.max(uiScale.Scale, 0.01)
+	local dx = (input.Position.X - dragStart.X) / k
+	local dy = (input.Position.Y - dragStart.Y) / k
+	panelXOff, panelYOff = clampPanel(dragStartX + dx, dragStartY + dy)
+	panel.Position = panelOpenPos()
+	updateResetBtn()
+end)
+ctx.bind(UserInputService.InputEnded, function(input)
+	if not dragInput then return end
+	if input == dragInput or input.UserInputType == Enum.UserInputType.MouseButton1 then
+		dragInput = nil
+		savePanelPos()
+	end
+end)
+
 function UI.select(id)
 	if not pageById[id] then
 		return
@@ -1641,6 +2050,22 @@ end
 
 function UI.isSearching()
 	return query ~= ""
+end
+
+-- Every on/off toggle on the pages, in page order, as { id = "page:name", page = title, def = def }.
+-- Settings and Favorites are always skipped (Settings lists these itself), plus any ids in skip.
+function UI.listToggles(skip)
+	local out = {}
+	for _, p in ipairs(pages) do
+		if p.id ~= "settings" and p.id ~= "favorites" and not (skip and skip[p.id]) then
+			for _, def in ipairs(resolve(p)) do
+				if def.type == "toggle" and type(def.name) == "string" and def.get and def.set then
+					out[#out + 1] = { id = p.id .. ":" .. def.name, page = p.title or p.id, def = def }
+				end
+			end
+		end
+	end
+	return out
 end
 
 -- Pins/unpins favId on the Favorites page; returns the new state (true = now favorited).
@@ -2190,7 +2615,9 @@ function UI.layout()
 	maxPanelH = math.floor(math.min(math.max(160, h - MARGIN * 2) * math.clamp(tonumber(ctx.cfg.panelH) or 1, 0.5, 1), 560))
 	fitPanel(false)
 	PANEL_CLOSED = UDim2.new(1, panelW + 60, 0.5, 0)
-	panel.Position = isOpenRef() and PANEL_OPEN or PANEL_CLOSED
+	panelXOff, panelYOff = clampPanel(panelXOff, panelYOff, w, h)
+	panel.Position = isOpenRef() and panelOpenPos() or PANEL_CLOSED
+	updateResetBtn()
 
 	-- The navbar is allowed almost the full screen height; rows already shrink (down to
 	-- TAB_H_MIN) so the full content height should always fit within that.
@@ -2215,6 +2642,13 @@ function UI.setPreviewSize(size)
 		stageStroke.Enabled = false
 	end
 	task.defer(UI.layout)
+end
+
+-- The user's UI scale. Absolute sizes (AbsoluteSize, AbsoluteContentSize) inside the panel are
+-- this many times their Size offsets; divide by it before feeding one back into a Size.
+function UI.getScale()
+	local s = uiScale.Scale
+	return s > 0 and s or 1
 end
 
 function UI.getLogicalSize()
@@ -2259,7 +2693,7 @@ UI.registerPage({
 		if #items == 0 then
 			items[#items + 1] = {
 				type = "label",
-				text = "No favorites yet. Tap the ◆ on any option to pin it here.",
+				text = "No favorites yet. Tap the ★ on any option to pin it here.",
 			}
 		end
 		return items
