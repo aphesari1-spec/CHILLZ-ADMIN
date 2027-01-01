@@ -426,7 +426,7 @@ UI.registerPage({
 			{
 				type = "toggle",
 				name = "Infinite baseplate",
-				desc = "Endless floor that follows you",
+				desc = "Endless floor under your feet. Jump and switch it off and on to set it higher",
 				keywords = "baseplate floor platform",
 				get = function() return ctx.infbaseplate.get() end,
 				set = function(v) ctx.infbaseplate.set(v) end,
@@ -439,14 +439,6 @@ UI.registerPage({
 				options = ctx.infbaseplate.styleNames(),
 				get = function() return ctx.infbaseplate.getStyle() end,
 				set = function(v) ctx.infbaseplate.setStyle(v) end,
-			},
-			{
-				type = "toggle",
-				name = "Raise on jump",
-				desc = "Each jump lifts the floor up to under your feet, with or without reanimate",
-				keywords = "baseplate jump height raise climb",
-				get = function() return ctx.infbaseplate.getJumpRaise() end,
-				set = function(v) ctx.infbaseplate.setJumpRaise(v) end,
 			},
 			{
 				type = "button",

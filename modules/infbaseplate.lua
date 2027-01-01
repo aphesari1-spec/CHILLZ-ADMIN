@@ -1,12 +1,12 @@
 -- Infinite baseplate: endless anchored floor tiles that follow your character.
--- The floor height is measured while you are grounded, then kept. Reanimate does not move it:
+-- Switching it on puts the floor right under your feet (mid-jump too), and it then stays at that
+-- height until you switch it off and on again. After a respawn it is measured on the ground. Reanimate does not move it:
 -- the floor search ignores every character model (the visible reanimate copy and the real
 -- puppet body included), so neither can be mistaken for the floor.
 local ctx = ...
 assert(type(ctx) == "table", "modules/infbaseplate.lua expected context table")
 
 local Players = ctx.services.Players
-local RunService = game:GetService("RunService")
 local LP = ctx.LP
 
 local TILE = 2000 -- studs per tile side
@@ -29,7 +29,6 @@ local state = {
 	top = nil, -- floor height the tile tops sit on; nil until measured while grounded
 	gen = 0, -- bumped to stop an old loop
 	style = "Normal",
-	jumpConn = nil, -- Heartbeat watch that raises the floor at the top of each jump
 }
 
 local M = {}
@@ -143,45 +142,10 @@ local function feetDepth(root, hum, char)
 	return root.Size.Y / 2 + (leg and leg.Size.Y or 2)
 end
 
-local function jumpRaiseOn()
-	return ctx.cfg.infbaseplateJump ~= false
-end
-
--- At the top of each jump, lift the floor to just under your feet. Only while jumping: not when
--- flying or being flung, and never lower (use "Lower to ground" for that).
-local function watchJumps()
-	local rising = false
-	return RunService.Heartbeat:Connect(function()
-		if not (state.enabled and state.top and jumpRaiseOn()) or (ctx.S and ctx.S.fly) then
-			rising = false
-			return
-		end
-		local root, hum, char = activeBody()
-		if not root then return end
-		local vy = root.AssemblyLinearVelocity.Y
-		if vy > 4 then
-			local st = hum and hum:GetState()
-			if st == Enum.HumanoidStateType.Jumping or st == Enum.HumanoidStateType.Freefall then
-				rising = true
-			end
-		elseif rising and vy <= 0 then
-			rising = false
-			local feet = root.Position.Y - feetDepth(root, hum, char)
-			if feet > state.top + 0.3 and feet - state.top < 100 then
-				setTop(feet - 0.05)
-				spawnTiles(root)
-			end
-		end
-	end)
-end
-
 local function stop()
 	state.gen += 1
 	state.enabled = false
-	if state.jumpConn then
-		state.jumpConn:Disconnect()
-		state.jumpConn = nil
-	end
+
 	if state.folder then
 		pcall(function()
 			state.folder:Destroy()
@@ -192,7 +156,9 @@ local function stop()
 	state.top = nil
 end
 
-local function start()
+-- atFeet: put the floor right under your feet now, even mid-jump (used when you switch it on).
+-- Otherwise the floor is measured the next time you stand on the ground.
+local function start(atFeet)
 	stop()
 	local folder = Instance.new("Folder")
 	folder.Name = "CHILLZ_Baseplates"
@@ -201,7 +167,13 @@ local function start()
 	state.enabled = true
 	state.gen += 1
 	local gen = state.gen
-	state.jumpConn = watchJumps()
+	if atFeet then
+		local root, hum, char = activeBody()
+		if root then
+			setTop(root.Position.Y - feetDepth(root, hum, char) - 0.05)
+			spawnTiles(root)
+		end
+	end
 
 	task.spawn(function()
 		while gen == state.gen and state.folder and state.folder.Parent do
@@ -242,7 +214,7 @@ end)
 
 function M.set(on)
 	if on then
-		start()
+		start(true)
 	else
 		stop()
 	end
@@ -255,16 +227,7 @@ function M.get()
 	return state.enabled
 end
 
-function M.getJumpRaise()
-	return jumpRaiseOn()
-end
-
-function M.setJumpRaise(on)
-	ctx.cfg.infbaseplateJump = on
-	ctx.config.autosave()
-end
-
--- Puts the floor back on the ground below you (undoes any raising from jumps).
+-- Puts the floor back on the ground below you (undoes setting it higher mid-jump).
 function M.lowerToGround()
 	if not state.enabled then
 		ctx.notify("Baseplate", "Turn the baseplate on first", 2)
