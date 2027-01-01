@@ -1821,8 +1821,6 @@ local function stopPairAction()
 	if char then
 		local animScript = char:FindFirstChild("Animate")
 		if animScript then animScript.Enabled = true end
-		local hum = char:FindFirstChildOfClass("Humanoid")
-		if hum then hum.PlatformStand = false end
 	end
 	if pairAutoReanim then
 		pairAutoReanim = false
@@ -1839,7 +1837,6 @@ local function pairLoop(plr, offsetFn)
 	if not myRoot or not myChar then return end
 	local hum = myChar:FindFirstChildOfClass("Humanoid")
 	if hum then
-		hum.PlatformStand = true
 		local animator = hum:FindFirstChildOfClass("Animator")
 		if animator then
 			for _, t in animator:GetPlayingAnimationTracks() do t:Stop(0) end
@@ -1882,7 +1879,6 @@ local function pairSnap(plr, offsetFn)
 	end
 	local hum = myChar and myChar:FindFirstChildOfClass("Humanoid")
 	if hum then
-		hum.PlatformStand = true
 		local animator = hum:FindFirstChildOfClass("Animator")
 		if animator then
 			for _, t in animator:GetPlayingAnimationTracks() do t:Stop(0) end
@@ -1935,7 +1931,6 @@ local function runPairAction(plr, actionId)
 		if not myRoot or not myChar then return end
 		local hum = myChar:FindFirstChildOfClass("Humanoid")
 		if hum then
-			hum.PlatformStand = true
 			local animator = hum:FindFirstChildOfClass("Animator")
 			if animator then
 				for _, t in animator:GetPlayingAnimationTracks() do t:Stop(0) end
