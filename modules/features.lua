@@ -1733,8 +1733,8 @@ end
 
 -- Pair actions: position local player relative to a target player.
 -- Real root moves for positioning (no lag); reanim clone plays the emote (others can see it).
+-- We never touch the clone root — the reanim engine syncs it to the real root on its own.
 local pairLoopConn = nil
-local pairSteppedConn = nil
 local pairTarget = nil
 local pairAutoReanim = false
 local pairOrigC0 = {}
@@ -1804,11 +1804,6 @@ end
 
 local function stopPairAction()
 	if pairLoopConn then pairLoopConn:Disconnect(); pairLoopConn = nil end
-	if pairSteppedConn then pairSteppedConn:Disconnect(); pairSteppedConn = nil end
-	local myRoot = getRoot()
-	if myRoot and typeof(sethiddenproperty) == "function" then
-		pcall(sethiddenproperty, myRoot, "PhysicsRepRootPart", nil)
-	end
 	local R = ctx.reanim
 	if R and R.stop_animation then pcall(R.stop_animation) end
 	for motor, c0 in pairOrigC0 do
@@ -1885,14 +1880,6 @@ local function pairLoop(plr, offsetFn)
 	if not myRoot or not myChar then return end
 	freezeHumanoid(myChar)
 	local R = ctx.reanim
-	pairSteppedConn = RunService.Stepped:Connect(function()
-		local tChar = plr and plr.Character
-		local tRoot = tChar and tChar:FindFirstChild("HumanoidRootPart")
-		if not myRoot or not myRoot.Parent or not tRoot then return end
-		if typeof(sethiddenproperty) == "function" then
-			pcall(sethiddenproperty, myRoot, "PhysicsRepRootPart", tRoot)
-		end
-	end)
 	pairLoopConn = RunService.Heartbeat:Connect(function()
 		local tChar = plr and plr.Character
 		local tRoot = tChar and tChar:FindFirstChild("HumanoidRootPart")
@@ -1930,9 +1917,6 @@ local function pairSnap(plr, offsetFn)
 		return
 	end
 	if myChar then freezeHumanoid(myChar) end
-	if typeof(sethiddenproperty) == "function" then
-		pcall(sethiddenproperty, myRoot, "PhysicsRepRootPart", theirRoot)
-	end
 	local cf = offsetFn(theirRoot.CFrame)
 	myRoot.CFrame = cf
 	myRoot.AssemblyLinearVelocity = Vector3.zero
@@ -2015,14 +1999,6 @@ local function runPairAction(plr, actionId)
 				cloneRoot = clone:FindFirstChild("HumanoidRootPart")
 			end
 		end
-		pairSteppedConn = RunService.Stepped:Connect(function()
-			local tc = plr and plr.Character
-			local tr = tc and tc:FindFirstChild("HumanoidRootPart")
-			if not myRoot or not myRoot.Parent or not tr then return end
-			if typeof(sethiddenproperty) == "function" then
-				pcall(sethiddenproperty, myRoot, "PhysicsRepRootPart", tr)
-			end
-		end)
 		pairLoopConn = RunService.Heartbeat:Connect(function()
 			local theirChar = plr and plr.Character
 			local theirRoot = theirChar and theirChar:FindFirstChild("HumanoidRootPart")
