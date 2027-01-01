@@ -1976,10 +1976,30 @@ local function pairBody()
 	return getChar()
 end
 
+-- Some reanimate scripts (Veritas, for one) protect their emotes by moving the real root part
+-- (and head) far away and keeping it moving, while the limbs everyone sees stay in place. Anything
+-- that follows the root then flies off into the sky. When a player's root is further than
+-- PARKED_ROOT studs from their torso, pair actions and buddy go by the torso instead.
+local PARKED_ROOT = 6
+local function visibleTorso(c)
+	return c:FindFirstChild("UpperTorso") or c:FindFirstChild("Torso")
+end
+local function rootParked(c)
+	local hrp = c:FindFirstChild("HumanoidRootPart")
+	local torso = visibleTorso(c)
+	return hrp and torso and torso:IsA("BasePart") and (hrp.Position - torso.Position).Magnitude > PARKED_ROOT
+end
+-- The part of a character to attach to: their root, or their torso when the root is parked.
+local function pairAnchorPart(c)
+	if not c then return nil end
+	if rootParked(c) then return visibleTorso(c) end
+	return c:FindFirstChild("HumanoidRootPart")
+end
+
 local function pairTargetRoot()
 	local t = pair.target
 	local c = t and t.Parent and t.Character
-	return c and c:FindFirstChild("HumanoidRootPart")
+	return c and (pair.anchorPart and pair.anchorPart.Parent == c and pair.anchorPart or pairAnchorPart(c))
 end
 
 local GHOST_STRIP = { "LuaSourceContainer", "JointInstance", "WeldConstraint", "Constraint", "BodyMover", "ForceField", "Sound", "Animator" }
@@ -2263,17 +2283,31 @@ local function startPairWeld(plr)
 	WE.config.ghostView = pair.glue == nil
 	-- The offset is read every frame, so switching actions on the same player keeps this weld.
 	WE.attachSession(plr, function(c)
-		return c:FindFirstChild("HumanoidRootPart")
+		local part = pairAnchorPart(c)
+		pair.anchorPart = part
+		return part
 	end, function()
 		local f = pair.offsetFn
 		return f and f(CFrame.identity) or CFrame.identity
 	end)
 	pair.welded = true
 	pair.active = true
+	local nextCheck = 0
 	pair.watch = RunService.Heartbeat:Connect(function()
 		local t = pair.target
 		if not (t and t.Parent) or (pair.glue and not isReanimated()) then
 			stopPairAction()
+			return
+		end
+		-- Their root can start or stop being parked mid-action (an emote turning the protection on
+		-- or off). Twice a second, move the weld to the part that is actually where they are.
+		local now = os.clock()
+		if now < nextCheck then return end
+		nextCheck = now + 0.5
+		local c = t.Character
+		local want = c and pairAnchorPart(c)
+		if want and want ~= pair.anchorPart and WE._doAttach then
+			pcall(WE._doAttach)
 		end
 	end)
 	return true
@@ -2346,6 +2380,7 @@ local function buddyAnchor(K, char, rig)
 	-- reanimated emote turns their body, only their limbs turn, so measuring from that part keeps
 	-- the turn. Measuring from their torso would cancel it out, and you'd keep facing the same way.
 	local hrp = char:FindFirstChild("HumanoidRootPart")
+	if hrp and rootParked(char) then hrp = nil end -- parked far away: measure from their body
 	if not (hrp and hrp:IsA("BasePart")) then
 		hrp = root.p0
 		if not (hrp and hrp.Parent == char and K.rigid(root)) then
@@ -2599,6 +2634,7 @@ local function finishPair()
 		end
 	end
 	pair.target, pair.actionId, pair.mode, pair.offsetFn = nil, nil, nil, nil
+	pair.anchorPart = nil
 end
 
 stopPairAction = function()
