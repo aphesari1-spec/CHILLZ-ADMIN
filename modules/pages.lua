@@ -62,7 +62,7 @@ UI.registerPage({
 	title = "Commands",
 	subtitle = "Script features",
 	items = function()
-		return {
+		local items = {
 			{ type = "section", name = "Commands" },
 			toggleOf("Fly", "Move with the stick or WASD; up and down buttons for height", "fly", "flight"),
 			toggleOf("Noclip", "Walk through walls", "noclip", "collide clip"),
@@ -139,6 +139,16 @@ UI.registerPage({
 				set = function(v) ctx.features.setAntiragdoll(v) end,
 			},
 		}
+		-- Every chat command that isn't on the menu elsewhere, added by chatcmds.lua itself.
+		if ctx.commands and ctx.commands.menuItems then
+			local ok, extra = pcall(ctx.commands.menuItems)
+			if ok and type(extra) == "table" then
+				for _, row in ipairs(extra) do
+					table.insert(items, row)
+				end
+			end
+		end
+		return items
 	end,
 })
 

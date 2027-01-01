@@ -13,9 +13,18 @@ local function prefix()
 end
 
 local COMMANDS = {}
+local ORDER = {} -- registration order, so the menu lists commands in the order they're written
+local currentCategory = "Other"
 
-local function reg(name, desc, fn)
-	COMMANDS[name] = { desc = desc, fn = fn }
+-- Every command registered here also shows up on the Commands tab by itself (see menuItems at
+-- the bottom). meta can say what it needs: { args = "player", optional = true } gives it a text box.
+local function reg(name, desc, fn, meta)
+	if not COMMANDS[name] then ORDER[#ORDER + 1] = name end
+	COMMANDS[name] = { desc = desc, fn = fn, meta = meta or {}, category = currentCategory }
+end
+
+local function category(name)
+	currentCategory = name
 end
 
 reg("fly", "Toggle fly", function()
@@ -694,7 +703,9 @@ end
 -- Every live "toggle" command keeps its stop function here, so running it again (or unloading
 -- the script) turns it off.
 local live = {}
-local function toggleCmd(name, title, desc, start)
+local function toggleCmd(name, title, desc, start, meta)
+	meta = meta or {}
+	meta.isOn = function() return live[name] ~= nil end
 	reg(name, desc, function(args)
 		if live[name] then
 			local stop = live[name]
@@ -707,7 +718,7 @@ local function toggleCmd(name, title, desc, start)
 		if stop then
 			live[name] = stop
 		end
-	end)
+	end, meta)
 end
 ctx.onCleanup(function()
 	for name, stop in pairs(live) do
@@ -717,6 +728,7 @@ ctx.onCleanup(function()
 end)
 
 -- Teleporting ---------------------------------------------------------------------------------
+category("Teleport")
 local function shiftBy(title, args, fn)
 	local n = tonumber(args) or 10
 	local root = myRoot()
@@ -726,16 +738,16 @@ local function shiftBy(title, args, fn)
 end
 reg("tpup", "Teleport straight up (!tpup 20)", function(args)
 	shiftBy("TP up", args, function(root, n) return root.CFrame + Vector3.new(0, n, 0) end)
-end)
+end, { args = "studs, default 10", optional = true })
 reg("tpdown", "Teleport straight down (!tpdown 20)", function(args)
 	shiftBy("TP down", args, function(root, n) return root.CFrame - Vector3.new(0, n, 0) end)
-end)
+end, { args = "studs, default 10", optional = true })
 reg("thru", "Teleport forward, through a wall (!thru 8)", function(args)
 	shiftBy("Thru", args, function(root, n)
 		local look = root.CFrame.LookVector
 		return root.CFrame + Vector3.new(look.X, 0, look.Z).Unit * n
 	end)
-end)
+end, { args = "studs, default 10", optional = true })
 
 reg("tppos", "Teleport to coordinates (!tppos 0 50 0)", function(args)
 	local n = numbers(args)
@@ -744,7 +756,7 @@ reg("tppos", "Teleport to coordinates (!tppos 0 50 0)", function(args)
 	if root and place(CFrame.new(n[1], n[2], n[3]) * root.CFrame.Rotation) then
 		ctx.notify("TP pos", string.format("%d, %d, %d", n[1], n[2], n[3]), 2)
 	end
-end)
+end, { args = "x y z" })
 
 reg("position", "Show and copy where you are", function()
 	local root = myRoot()
@@ -797,7 +809,7 @@ end)
 reg("creep", "Teleport right behind a player (!creep name)", function(args)
 	local plr = needPlayer("Creep", args)
 	if plr and place(behind(plr, 2.5)) then ctx.notify("Creep", "Behind " .. plr.DisplayName, 2) end
-end)
+end, { args = "player" })
 
 toggleCmd("loopgoto", "Loop goto", "Keep teleporting behind a player; run again to stop (!loopgoto name)", function(args)
 	local plr = needPlayer("Loop goto", args)
@@ -817,7 +829,7 @@ toggleCmd("loopgoto", "Loop goto", "Keep teleporting behind a player; run again 
 	return function()
 		for _, c in ipairs(conns) do c:Disconnect() end
 	end
-end)
+end, { args = "player" })
 
 -- Gliding moves you a little each frame instead of snapping, at TWEEN_SPEED studs per second.
 local TWEEN_SPEED = 60
@@ -846,7 +858,7 @@ reg("tweengoto", "Glide to a player instead of snapping (!tweengoto name)", func
 	if not plr then return end
 	ctx.notify("Glide", "Gliding to " .. plr.DisplayName, 2)
 	glideTo("Glide", function() return rootOf(plr) and behind(plr) end)
-end)
+end, { args = "player" })
 reg("tweenpos", "Glide to coordinates (!tweenpos 0 50 0)", function(args)
 	local n = numbers(args)
 	if not (n[1] and n[2] and n[3]) then usage("Glide", "tweenpos <x> <y> <z>"); return end
@@ -856,13 +868,13 @@ reg("tweenpos", "Glide to coordinates (!tweenpos 0 50 0)", function(args)
 		local root = myRoot()
 		return root and goal * root.CFrame.Rotation
 	end)
-end)
+end, { args = "x y z" })
 reg("tweenspeed", "Set the glide speed in studs per second (!tweenspeed 100)", function(args)
 	local n = tonumber(args)
 	if not n then usage("Glide", "tweenspeed <number>"); return end
 	TWEEN_SPEED = math.clamp(n, 5, 1000)
 	ctx.notify("Glide", "Speed " .. TWEEN_SPEED, 2)
-end)
+end, { args = "studs per second" })
 reg("untween", "Stop gliding", function()
 	glideToken += 1
 	ctx.notify("Glide", "Stopped", 2)
@@ -886,7 +898,7 @@ toggleCmd("walkto", "Walk to", "Walk to a player normally; run again to stop (!w
 		local hum, root = ctx.features.getHumanoid(), myRoot()
 		if hum and root then hum:MoveTo(root.Position) end
 	end
-end)
+end, { args = "player" })
 
 -- Where you last died, for !flashback. A death in the void doesn't count.
 local lastDeath
@@ -949,7 +961,7 @@ reg("setwaypoint", "Save where you are as a waypoint (!setwaypoint base)", funct
 	waypointList()[string.lower(args)] = { p.X, p.Y, p.Z }
 	ctx.config.autosave()
 	ctx.notify("Waypoint", "Saved \"" .. args .. "\"", 2)
-end)
+end, { args = "waypoint name" })
 reg("gotowaypoint", "Teleport to a waypoint (!gotowaypoint base)", function(args)
 	if not args then usage("Waypoint", "gotowaypoint <name>"); return end
 	local w = waypointList()[string.lower(args)]
@@ -958,7 +970,7 @@ reg("gotowaypoint", "Teleport to a waypoint (!gotowaypoint base)", function(args
 	if root and place(CFrame.new(w[1], w[2], w[3]) * root.CFrame.Rotation) then
 		ctx.notify("Waypoint", "At \"" .. args .. "\"", 2)
 	end
-end)
+end, { args = "waypoint name" })
 reg("deletewaypoint", "Delete a waypoint (!deletewaypoint base)", function(args)
 	if not args then usage("Waypoint", "deletewaypoint <name>"); return end
 	local list = waypointList()
@@ -966,7 +978,7 @@ reg("deletewaypoint", "Delete a waypoint (!deletewaypoint base)", function(args)
 	list[string.lower(args)] = nil
 	ctx.config.autosave()
 	ctx.notify("Waypoint", "Deleted \"" .. args .. "\"", 2)
-end)
+end, { args = "waypoint name" })
 reg("waypoints", "List your waypoints in this game", function()
 	local names = {}
 	for name in pairs(waypointList()) do names[#names + 1] = name end
@@ -975,6 +987,7 @@ reg("waypoints", "List your waypoints in this game", function()
 end)
 
 -- Moving --------------------------------------------------------------------------------------
+category("Moving")
 -- Pressing or holding a key; does nothing while you type in a text box.
 local function onKey(key, down, up)
 	local c1 = UIS.InputBegan:Connect(function(input, processed)
@@ -1035,7 +1048,7 @@ reg("hipheight", "Set how high you stand; no number puts it back (!hipheight 5)"
 	local n = tonumber(args)
 	hum.HipHeight = n or defaultHip
 	ctx.notify("Hip height", tostring(hum.HipHeight), 2)
-end)
+end, { args = "number, empty resets", optional = true })
 ctx.bind(LP.CharacterAdded, function() defaultHip = nil end)
 
 toggleCmd("freeze", "Freeze", "Freeze yourself in place; run again to unfreeze", function()
@@ -1055,12 +1068,13 @@ reg("sit", "Sit down where you are", function()
 end)
 
 -- Camera --------------------------------------------------------------------------------------
+category("Camera")
 reg("maxzoom", "Set how far out your camera can zoom (!maxzoom 500)", function(args)
 	local n = tonumber(args)
 	if not n then usage("Max zoom", "maxzoom <number>"); return end
 	LP.CameraMaxZoomDistance = n
 	ctx.notify("Max zoom", tostring(n), 2)
-end)
+end, { args = "zoom distance" })
 
 toggleCmd("unlockcam", "Unlock camera", "Get out of forced first person and zoom limits", function()
 	local was = { LP.CameraMode, LP.CameraMinZoomDistance, LP.CameraMaxZoomDistance }
@@ -1106,7 +1120,7 @@ toggleCmd("lookat", "Look at", "Keep your camera pointed at a player (!lookat na
 	end)
 	ctx.notify("Look at", plr.DisplayName .. ". Run it again to stop.", 3)
 	return function() pcall(function() RunService:UnbindFromRenderStep(bind) end) end
-end)
+end, { args = "player" })
 
 reg("fixcam", "Put your camera back to normal", function()
 	for _, name in ipairs({ "lookat", "unlockcam" }) do
@@ -1140,6 +1154,7 @@ toggleCmd("zoomfov", "Zoom", "Hold Z to zoom in like a scope (!zoomfov 20)", fun
 end)
 
 -- World (only on your screen) -----------------------------------------------------------------
+category("World")
 -- Saves the Lighting properties we touch once, so every toggle can put them back exactly.
 local function saveProps(obj, names)
 	local t = {}
@@ -1181,7 +1196,7 @@ reg("time", "Set the time of day: 0-24, or day / night / dawn / sunset", functio
 	local v = tonumber(args) or (args and TIMES[string.lower(args)])
 	if not v then usage("Time", "time <0-24 or day / night / dawn / sunset>"); return end
 	setTime(math.clamp(v, 0, 24), args)
-end)
+end, { args = "0-24, day, night, sunset" })
 reg("day", "Make it day", function() setTime(14, "Day") end)
 reg("night", "Make it night", function() setTime(0, "Night") end)
 
@@ -1251,6 +1266,7 @@ toggleCmd("antilag", "Anti-lag", "Lower graphics for more FPS; run again to undo
 end)
 
 -- Servers -------------------------------------------------------------------------------------
+category("Servers")
 local function hopBy(title, pickMost)
 	ctx.notify(title, "Looking for a server...", 2)
 	task.spawn(function()
@@ -1273,7 +1289,7 @@ reg("shmost", "Server hop to the fullest server that has room", function() hopBy
 reg("join", "Join a server by its job ID (!join <id>)", function(args)
 	if not args then usage("Join", "join <job id>"); return end
 	ctx.features.joinServer((string.gsub(args, "%s", "")))
-end)
+end, { args = "job id" })
 
 local function copy(title, text)
 	if not setclipboard then ctx.notify(title, "Your executor can't copy to the clipboard", 3); return end
@@ -1288,6 +1304,7 @@ end)
 reg("jobid", "Copy this server's job ID", function() copy("Job ID", game.JobId) end)
 
 -- Info ----------------------------------------------------------------------------------------
+category("Info")
 reg("ping", "Show your ping", function()
 	local ms
 	pcall(function() ms = game:GetService("Stats").Network.ServerStatsItem["Data Ping"]:GetValue() end)
@@ -1328,23 +1345,23 @@ reg("whois", "Show who a player is (!whois name)", function(args)
 	if plr.Team then lines[#lines + 1] = "Team " .. plr.Team.Name end
 	if ctx.features.isFriendsWith and ctx.features.isFriendsWith(plr) then lines[#lines + 1] = "Your friend" end
 	ctx.notify("Who is", table.concat(lines, "\n"), 6)
-end)
+end, { args = "player" })
 reg("age", "Show a player's account age (!age name)", function(args)
 	if not args then usage("Age", "age <player>"); return end
 	local plr = ctx.features.findPlayer(args)
 	if not plr then ctx.notify("Age", "No player matching \"" .. args .. "\"", 2); return end
 	ctx.notify("Age", plr.DisplayName .. ": " .. plr.AccountAge .. " days (joined " .. joinedDate(plr.AccountAge) .. ")", 4)
-end)
+end, { args = "player" })
 reg("copyname", "Copy a player's username (!copyname name)", function(args)
 	local plr = args and ctx.features.findPlayer(args)
 	if not plr then usage("Copy name", "copyname <player>"); return end
 	copy("Copy name", plr.Name)
-end)
+end, { args = "player" })
 reg("copyid", "Copy a player's user ID (!copyid name)", function(args)
 	local plr = args and ctx.features.findPlayer(args)
 	if not plr then usage("Copy ID", "copyid <player>"); return end
 	copy("Copy ID", tostring(plr.UserId))
-end)
+end, { args = "player" })
 
 toggleCmd("joinlogs", "Join logs", "Show a popup when someone joins or leaves", function()
 	local a = Players.PlayerAdded:Connect(function(plr)
@@ -1369,6 +1386,7 @@ toggleCmd("antiafk", "Anti-AFK", "Stop the game kicking you for being idle", fun
 	return function() conn:Disconnect() end
 end)
 
+category("Other")
 reg("cmds", "List commands; !cmds <name> explains one", function(args)
 	if args then
 		local cmd = COMMANDS[string.lower(args)]
@@ -1386,6 +1404,113 @@ reg("cmds", "List commands; !cmds <name> explains one", function(args)
 	table.sort(names)
 	ctx.notify("Commands (" .. #names .. ")", table.concat(names, ", ") .. "\n\n" .. prefix() .. "cmds <name> explains one.", 12)
 end)
+
+-- ======================== Commands tab ========================
+-- Builds the Commands tab rows from every registered command, grouped by category. New commands
+-- appear here without touching pages.lua. Commands the menu already has elsewhere are left out.
+local ON_MENU_ALREADY = {
+	fly = true, noclip = true, infjump = true, antislide = true, antisit = true, antiragdoll = true,
+	clicktp = true, antivoid = true, esp = true, chams = true, airwalk = true, rejoin = true,
+	speed = true, jumppower = true, flyspeed = true, fov = true, gravity = true, reset = true,
+	goto = true, view = true, unview = true, friend = true, unfriend = true, hide = true, unhide = true,
+	hush = true, unhush = true, play = true, skip = true, stop = true, cmds = true,
+}
+local CATEGORY_ORDER = { "Teleport", "Moving", "Camera", "World", "Servers", "Info", "Other" }
+
+local function runFromMenu(name, args)
+	local entry = COMMANDS[name]
+	if not entry then return end
+	local ok, err = pcall(entry.fn, args)
+	if not ok then ctx.notify("Error", tostring(err), 3) end
+	if ctx.ui and ctx.ui.refresh then
+		task.defer(function() pcall(ctx.ui.refresh, true) end)
+	end
+end
+
+local function title(name)
+	return prefix() .. name
+end
+
+local function menuRow(name, entry)
+	local meta = entry.meta
+	local kw = name .. " " .. entry.category .. " chat command"
+	local args = meta.args
+	if not args and not meta.isOn then
+		-- A command written later without meta: spot "(!name something)" in its description.
+		local usageArg = string.match(entry.desc, "%(!" .. name .. " ([^%)]+)%)")
+		if usageArg then args = usageArg end
+	end
+	if args then
+		local typed = ""
+		local on = meta.isOn and meta.isOn()
+		return {
+			type = "input",
+			name = title(name),
+			desc = entry.desc,
+			keywords = kw,
+			placeholder = meta.optional and (args .. " (optional)") or args,
+			buttonText = meta.isOn and (on and "Stop" or "Start") or "Run",
+			get = function() return typed end,
+			set = function(v) typed = v end,
+			buttonRun = function(v)
+				typed = v
+				local a = string.match(v or "", "^%s*(.-)%s*$")
+				if a == "" and not meta.optional and not on then
+					ctx.notify(title(name), "Type " .. args .. " first", 2)
+					return
+				end
+				runFromMenu(name, a ~= "" and a or nil)
+			end,
+		}
+	end
+	if meta.isOn then
+		return {
+			type = "toggle",
+			name = title(name),
+			desc = entry.desc,
+			keywords = kw,
+			get = meta.isOn,
+			set = function(v)
+				if v ~= meta.isOn() then runFromMenu(name, nil) end
+			end,
+		}
+	end
+	return {
+		type = "button",
+		name = title(name),
+		desc = entry.desc,
+		keywords = kw,
+		run = function() runFromMenu(name, nil) end,
+	}
+end
+
+local function menuItems()
+	local byCat = {}
+	for _, name in ipairs(ORDER) do
+		local entry = COMMANDS[name]
+		if entry and not ON_MENU_ALREADY[name] then
+			byCat[entry.category] = byCat[entry.category] or {}
+			table.insert(byCat[entry.category], menuRow(name, entry))
+		end
+	end
+	local items = {}
+	local seen = {}
+	local cats = table.clone(CATEGORY_ORDER)
+	for cat in pairs(byCat) do
+		if not table.find(cats, cat) then table.insert(cats, cat) end
+	end
+	for _, cat in ipairs(cats) do
+		if byCat[cat] and not seen[cat] then
+			seen[cat] = true
+			table.insert(items, { type = "section", name = cat })
+			for _, row in ipairs(byCat[cat]) do
+				table.insert(items, row)
+			end
+		end
+	end
+	return items
+end
+ctx.commands = { menuItems = menuItems, run = runFromMenu, list = COMMANDS }
 
 local lastCmd -- for !r
 local function onChat(msg)
