@@ -2133,6 +2133,40 @@ end
 -- Buddy plays the target's own animation tracks on the body others see, kept in sync with theirs.
 -- Roblox replicates those to everyone directly. When the target has no tracks playing (for example
 -- a keyframe emote), their joint poses are copied instead.
+-- Reanimate's rig reader (the one its mimic uses). It rebuilds a player's joints from their
+-- actual limb positions, so it still works when their body is loose because they are reanimated
+-- and their own script is moving the limbs (their animation tracks then show only the idle or walk
+-- underneath, not the emote others see). Loaded on first use; nil if it fails to load.
+local buddyK, buddyKTried = nil, false
+local function getBuddyK()
+	if not buddyKTried then
+		buddyKTried = true
+		local ok, res = pcall(function()
+			return ctx.loadFactory("modules/reanim_keyframes.lua")()
+		end)
+		if ok and type(res) == "table" and res.rig and res.pose and res.rigid then
+			buddyK = res
+		end
+	end
+	return buddyK
+end
+
+-- Upright, yaw-only frame of a rig's root: their HumanoidRootPart when it is still attached or
+-- standing, otherwise rebuilt from the torso (same rule as reanimate's mimic).
+local function buddyAnchor(K, char, rig)
+	local root = rig.root
+	if not (root and root.p1 and root.p1.Parent == char) then return nil end
+	local hrp = root.p0
+	if not (hrp and hrp.Parent == char and K.rigid(root)) then
+		hrp = K.upright and K.upright(char, rig) or nil
+	end
+	local cf = hrp and hrp.CFrame or (root.p1.CFrame * root.c1 * root.c0:Inverse())
+	local _, _, _, r00, _, r02, _, _, _, r20, _, r22 = cf:GetComponents()
+	local sn, cs = r02 - r20, r00 + r22
+	local yaw = sn * sn + cs * cs > 0.04 and math.atan2(sn, cs) or select(2, cf:ToOrientation())
+	return CFrame.new(cf.Position) * CFrame.Angles(0, yaw, 0)
+end
+
 local function startBuddyPose(plr)
 	local body = pairBody()
 	if not body then return end
@@ -2159,6 +2193,7 @@ local function startBuddyPose(plr)
 	pair.buddyTracks = mine
 	local jointMode = false
 	local tChar, tMotors, tAnimator = nil, {}, nil
+	local rig, rigChar, rigAt = nil, nil, 0
 	pair.conns[#pair.conns + 1] = RunService.Heartbeat:Connect(function()
 		local c = plr.Character
 		if not c then return end
@@ -2169,6 +2204,49 @@ local function startBuddyPose(plr)
 			end
 			local th = c:FindFirstChildOfClass("Humanoid") or c:FindFirstChildOfClass("AnimationController")
 			tAnimator = th and th:FindFirstChildOfClass("Animator")
+		end
+		-- A reanimated target: copy where their limbs really are instead of their tracks.
+		local K = getBuddyK()
+		if K then
+			local now = os.clock()
+			if c ~= rigChar or now - rigAt > 1 then
+				rigChar, rigAt = c, now
+				local okR, r = pcall(K.rig, c)
+				rig = okR and r or nil
+			end
+		end
+		local loose = false
+		if K and rig and rig.root then
+			local n = K.rigid(rig.root) and 0 or 2
+			for _, j in rig.joints do
+				if not K.rigid(j) then n += 1 end
+			end
+			loose = n >= 2
+		end
+		if loose then
+			for _, m in mine do
+				if m.IsPlaying then m:Stop(0.1) end
+			end
+			jointMode = true
+			for _, j in rig.joints do
+				local m = motors[j.name]
+				local c0 = m and pair.origC0[m]
+				if c0 then
+					local ok, t = pcall(K.pose, j)
+					if ok and t then m.C0 = c0 * t end
+				end
+			end
+			local rr = rig.root
+			local m = rr.p1 and motors[rr.name]
+			local c0 = m and pair.origC0[m]
+			local ref = c0 and buddyAnchor(K, c, rig)
+			if ref then
+				local t = (ref * rr.c0):Inverse() * (rr.p1.CFrame * rr.c1)
+				-- Keep the torso on your root: copy its lean and turn, not a far-off position.
+				if t.Position.Magnitude > 3 then t = t - t.Position end
+				m.C0 = c0 * t
+			end
+			return
 		end
 		local live, any = {}, false
 		if animator and tAnimator and tAnimator.Parent then
