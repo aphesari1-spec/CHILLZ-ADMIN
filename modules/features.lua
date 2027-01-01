@@ -1735,62 +1735,81 @@ end
 local pairLoopConn = nil
 local pairTarget = nil
 local buddyAutoReanim = false
-local pairAnimTrack = nil
+local pairEmotePlaying = false
+local pairAutoReanim = false
 
-local PAIR_ANIMS = {
-	kiss = "rbxassetid://10714448515",
-	hug = "rbxassetid://10714448515",
-	back_hug = "rbxassetid://10714448515",
-	piggyback = "rbxassetid://10921155160",
-	piggyback2 = "rbxassetid://10921155160",
-	carry = "rbxassetid://10921155160",
-	carry_high = "rbxassetid://10921155160",
-	sit_on_head = "rbxassetid://2506281703",
-	headstand = "rbxassetid://2506281703",
-	orbit = "rbxassetid://5917459365",
-	spin = "rbxassetid://5917459365",
-	cross = "rbxassetid://2506281703",
-	licking = "rbxassetid://10714448515",
-	sucking = "rbxassetid://10714448515",
-	backshots = "rbxassetid://10714448515",
-	backshots2 = "rbxassetid://10714448515",
-	doggy = "rbxassetid://10714448515",
-	thrust = "rbxassetid://10714448515",
+local EMOTE_BASE = "https://raw.githubusercontent.com/aphesari1-spec/CHILLZ-ADMIN/refs/heads/claude/dreamy-meitner-gsnrai/"
+
+local PAIR_EMOTES = {
+	kiss = "emotes/library/kiss_kiss.lua",
+	hug = "emotes/library/hug.lua",
+	back_hug = "emotes/library/sharp_hug.lua",
+	quick_kiss = "emotes/library/kiss_kiss.lua",
+	quick_hug = "emotes/library/hug_intro.lua",
+	piggyback = "emotes/library/Astros_Carry_Bounce.lua",
+	piggyback2 = "emotes/library/Astros_carry_bounce_f.lua",
+	backpack = "emotes/library/Astros_Carry_Bounce.lua",
+	carry = "emotes/library/Astros_Carry_Bounce.lua",
+	carry_high = "emotes/library/Astros_Bring_her_up.lua",
+	shoulder_sit = "emotes/library/Sit_On_it.lua",
+	sit_on_head = "emotes/library/Sit_On_it.lua",
+	headstand = "emotes/library/Special_Handstand.lua",
+	orbit = "emotes/library/Uni's_Spinner.lua",
+	spin = "emotes/library/Floor_Spin.lua",
+	upside_down = "emotes/library/Upside_Down_Shocked.lua",
+	cross = "emotes/library/Astros_cross_legs_missionary.lua",
+	ghost = "emotes/library/ghost_dive_2.lua",
+	block_view = "emotes/library/Astros_pose.lua",
+	block_jump = "emotes/library/Astros_pose.lua",
+	headbutt = "emotes/library/Meat_Slap_Slow.lua",
+	slap = "emotes/library/Meat_Slap_Slow.lua",
+	jumpscare = "emotes/library/ghost_flip.lua",
+	licking = "emotes/library/Astros_give_blowjob.lua",
+	sucking = "emotes/library/Astros_blowjob_2.lua",
+	suck_it = "emotes/library/Astros_blowjob_3.lua",
+	facefuck = "emotes/library/Astros_blowjob_4.lua",
+	backshots = "emotes/library/Astros_doggy_hump.lua",
+	backshots2 = "emotes/library/Astros_Doggy_2.lua",
+	doggy = "emotes/library/Astro_Doggy.lua",
+	lay = "emotes/library/Astros_lay.lua",
+	spread = "emotes/library/Astros_Open_Those_Legs.lua",
+	thrust = "emotes/library/6sydeney_thrust_up.lua",
 }
 
-local function playPairAnim(animId)
-	pcall(function()
-		if pairAnimTrack then pairAnimTrack:Stop(); pairAnimTrack = nil end
-		if not animId then return end
-		local char = getChar()
-		if not char then return end
-		local hum = char:FindFirstChildOfClass("Humanoid")
-		local animator = hum and hum:FindFirstChildOfClass("Animator")
-		if not animator then
-			animator = Instance.new("Animator")
-			animator.Parent = hum
-		end
-		local anim = Instance.new("Animation")
-		anim.AnimationId = animId
-		local track = animator:LoadAnimation(anim)
-		track.Looped = true
-		track.Priority = Enum.AnimationPriority.Action4
-		track:Play()
-		pairAnimTrack = track
-		anim:Destroy()
-	end)
+local function playPairEmote(actionId)
+	local R = ctx.reanim
+	if not R then return end
+	local file = PAIR_EMOTES[actionId]
+	if not file then return end
+	local wasOff = not (R.is_reanimated and R.is_reanimated())
+	if wasOff then
+		local rok, rerr = pcall(R.reanimate, true)
+		if not rok or (type(rerr) == "string" and rerr ~= "") then return end
+		pairAutoReanim = true
+		task.wait(0.15)
+	end
+	local err = R.play_animation(EMOTE_BASE .. file, 1)
+	if err then
+		if pairAutoReanim then pairAutoReanim = false; pcall(R.reanimate, false) end
+		return
+	end
+	pairEmotePlaying = true
 end
 
-local function stopPairAnim()
-	if pairAnimTrack then
-		pcall(function() pairAnimTrack:Stop() end)
-		pairAnimTrack = nil
+local function stopPairEmote()
+	if not pairEmotePlaying then return end
+	pairEmotePlaying = false
+	local R = ctx.reanim
+	if R and R.stop_animation then pcall(R.stop_animation) end
+	if pairAutoReanim then
+		pairAutoReanim = false
+		if R then pcall(R.reanimate, false) end
 	end
 end
 
 local function stopPairAction()
 	if pairLoopConn then pairLoopConn:Disconnect(); pairLoopConn = nil end
-	stopPairAnim()
+	stopPairEmote()
 	pairTarget = nil
 end
 
@@ -1959,9 +1978,8 @@ local function runPairAction(plr, actionId)
 		ctx.notify("Pair", "Unknown action: " .. tostring(actionId), 2)
 		return
 	end
-	local animUrl = PAIR_ANIMS[actionId]
-	if animUrl and pairLoopConn then
-		playPairAnim(animUrl)
+	if PAIR_EMOTES[actionId] then
+		playPairEmote(actionId)
 	end
 end
 
