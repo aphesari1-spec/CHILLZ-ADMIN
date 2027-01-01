@@ -1735,7 +1735,6 @@ end
 -- Emote animations play directly on the character's joints (no reanimate needed).
 local pairLoopConn = nil
 local pairTarget = nil
-local buddyAutoReanim = false
 local pairEmoteConn = nil
 local pairEmoteOrigC0 = {}
 local pairEmoteCache = {}
@@ -1915,46 +1914,47 @@ local function runPairAction(plr, actionId)
 	elseif actionId == "quick_hug" then
 		pairSnap(plr, function(cf) return cf * CFrame.new(0, 0, -1.8) * CFrame.Angles(0, math.pi, 0) end)
 	elseif actionId == "buddy_left" or actionId == "buddy_right" then
-		local R = ctx.reanim
-		if not R or not R.mimic_start then
-			local xOff = actionId == "buddy_left" and -3 or 3
-			pairLoop(plr, function(cf) return cf * CFrame.new(xOff, 0, 0) end)
-			return
-		end
-		if R.mimic_active and R.mimic_active() and R.mimic_target and R.mimic_target() == plr then
-			R.mimic_stop("Stopped")
-			if buddyAutoReanim then
-				buddyAutoReanim = false
-				pcall(R.reanimate, false)
+		local xOff = actionId == "buddy_left" and -3 or 3
+		stopPairAction()
+		pairTarget = plr
+		local myChar = getChar()
+		local myRoot = getRoot()
+		if not myChar or not myRoot then return end
+		local myMotors, myOrigC0 = {}, {}
+		for _, d in myChar:GetDescendants() do
+			if d:IsA("Motor6D") and d.Part1 then
+				myMotors[d.Part1.Name] = d
+				myOrigC0[d] = d.C0
+				pairEmoteOrigC0[d] = d.C0
 			end
-			ctx.notify("Pair", "Stopped", 1)
-			return
 		end
-		local wasOff = not (R.is_reanimated and R.is_reanimated())
-		if wasOff then
-			local rok, rerr = pcall(R.reanimate, true)
-			if not rok or (type(rerr) == "string" and rerr ~= "") then
-				ctx.notify("Pair", "Could not start reanim", 2)
+		local animScript = myChar:FindFirstChild("Animate")
+		if animScript then animScript.Enabled = false end
+		local hum = myChar:FindFirstChildOfClass("Humanoid")
+		if hum then
+			local animator = hum:FindFirstChildOfClass("Animator")
+			if animator then
+				for _, t in animator:GetPlayingAnimationTracks() do t:Stop(0) end
+			end
+		end
+		pairLoopConn = RunService.Heartbeat:Connect(function()
+			local theirChar = plr and plr.Character
+			local theirRoot = theirChar and theirChar:FindFirstChild("HumanoidRootPart")
+			if not myRoot or not myRoot.Parent or not theirRoot or not plr.Parent then
+				stopPairAction()
 				return
 			end
-			task.wait(0.15)
-		end
-		local xOff = actionId == "buddy_left" and -3 or 3
-		local ok, err = R.mimic_start(plr, CFrame.new(xOff, 0, 0))
-		if ok then
-			buddyAutoReanim = wasOff
-			if wasOff then
-				R.mimic_on_stop(function()
-					if buddyAutoReanim then
-						buddyAutoReanim = false
-						pcall(R.reanimate, false)
+			myRoot.CFrame = theirRoot.CFrame * CFrame.new(xOff, 0, 0)
+			for _, d in theirChar:GetDescendants() do
+				if d:IsA("Motor6D") and d.Part0 and d.Part1 then
+					local myMotor = myMotors[d.Part1.Name]
+					if myMotor and myOrigC0[myMotor] then
+						local pose = (d.Part0.CFrame * d.C0):Inverse() * (d.Part1.CFrame * d.C1)
+						myMotor.C0 = myOrigC0[myMotor] * pose
 					end
-				end)
+				end
 			end
-		else
-			ctx.notify("Pair", err or "Failed", 2)
-			if wasOff then pcall(R.reanimate, false) end
-		end
+		end)
 		return
 
 	elseif actionId == "piggyback" then
