@@ -561,6 +561,37 @@ end
 
 -- Teleports to the clicked point. Normally it lands on solid ground; with airwalk on it lands
 -- exactly where you clicked and airwalk's floor moves there, so you can stand anywhere in the air.
+-- Blocks placed by clicking mid-air with airwalk on. Only on your screen; others see you standing
+-- in the air. The oldest goes once there are more than AIR_BLOCK_MAX, and all go when airwalk stops.
+local AIR_BLOCK_MAX = 12
+local airBlocks = {}
+local function clearAirBlocks()
+	for _, b in ipairs(airBlocks) do
+		if b.Parent then b:Destroy() end
+	end
+	table.clear(airBlocks)
+end
+local function placeAirBlock(top)
+	local b = Instance.new("Part")
+	b.Name = "ChillzAirBlock"
+	b.Size = Vector3.new(6, 1, 6)
+	b.Anchored = true
+	b.CanCollide = true
+	b.CanTouch = false
+	b.CastShadow = false
+	b.Material = Enum.Material.SmoothPlastic
+	b.Color = (ctx.C and ctx.C.accent) or Color3.fromRGB(90, 200, 160)
+	b.Transparency = 0.45
+	b.CFrame = CFrame.new(top - Vector3.new(0, 0.5, 0))
+	b.Parent = workspace
+	table.insert(airBlocks, b)
+	while #airBlocks > AIR_BLOCK_MAX do
+		local old = table.remove(airBlocks, 1)
+		if old.Parent then old:Destroy() end
+	end
+end
+ctx.onCleanup(clearAirBlocks)
+
 local function clickTeleport()
 	local root = getRoot()
 	local hit = mouse.Hit
@@ -569,10 +600,19 @@ local function clickTeleport()
 	end
 	local dest
 	if S.airwalk then
-		if not mouse.Target then
-			return -- clicked the sky: nothing to aim at
+		if mouse.Target then
+			dest = hit.Position + Vector3.new(0, 3, 0)
+		else
+			-- Clicked the sky: pick a spot along where you clicked, a bit past your character,
+			-- and put a block there to stand on so you don't fall.
+			local cam = workspace.CurrentCamera
+			local ray = mouse.UnitRay
+			if not (cam and ray) then return end
+			local dist = math.min((root.Position - ray.Origin).Magnitude + 40, 300)
+			local top = ray.Origin + ray.Direction * dist
+			placeAirBlock(top)
+			dest = top + Vector3.new(0, 3, 0)
 		end
-		dest = hit.Position + Vector3.new(0, 3, 0)
 	else
 		dest = safeTPTarget(hit)
 	end
@@ -734,6 +774,7 @@ local function airVertical()
 end
 
 local function stopAirwalk()
+	clearAirBlocks()
 	if air.conn then air.conn:Disconnect() end
 	if air.part then air.part:Destroy() end
 	air.part, air.conn, air.y, air.last = nil, nil, nil, nil
@@ -789,7 +830,7 @@ local function setAirwalk(v)
 		end
 		p.CFrame = CFrame.new(root.Position.X, air.y - p.Size.Y / 2, root.Position.Z)
 	end)
-	ctx.notify("Airwalk", "On. Hold the up / down buttons (or E / Q) to change height.", 3)
+	ctx.notify("Airwalk", "On. Up / down buttons (or E / Q) change height. Click TP into the sky to drop a block there.", 4)
 end
 
 ctx.bind(LP.CharacterAdded, function()

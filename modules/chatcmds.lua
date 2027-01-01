@@ -1220,7 +1220,7 @@ toggleCmd("xray", "X-ray", "See through walls; run again to undo", function()
 		return model and Players:GetPlayerFromCharacter(model) ~= nil
 	end
 	for _, d in ipairs(workspace:GetDescendants()) do
-		if d:IsA("BasePart") and d.Transparency < 0.6 and not isCharacterPart(d) and d.Name ~= "ChillzAirwalk" then
+		if d:IsA("BasePart") and d.Transparency < 0.6 and not isCharacterPart(d) and d.Name ~= "ChillzAirwalk" and d.Name ~= "ChillzAirBlock" then
 			saved[d] = d.Transparency
 			d.Transparency = 0.6
 		end
