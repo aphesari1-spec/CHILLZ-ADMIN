@@ -1807,7 +1807,9 @@ local fitToken = 0
 
 -- The panel is a compact card: it grows/shrinks to fit its content (up to maxPanelH).
 local function fitPanel(animate)
-	local want = HEADER_H + listLayout.AbsoluteContentSize.Y + 16
+	-- AbsoluteContentSize is in screen pixels, after the UI scale; the panel's size is set before
+	-- it, so convert back or the panel comes out too short (scale < 1) or too tall (scale > 1).
+	local want = HEADER_H + listLayout.AbsoluteContentSize.Y / uiScale.Scale + 16
 	local size = UDim2.fromOffset(panelW, math.clamp(want, 150, maxPanelH))
 	if animate and panel.Visible then
 		tween(panel, SMOOTH, { Size = size })
@@ -2483,6 +2485,13 @@ function UI.setPreviewSize(size)
 		stageStroke.Enabled = false
 	end
 	task.defer(UI.layout)
+end
+
+-- The user's UI scale. Absolute sizes (AbsoluteSize, AbsoluteContentSize) inside the panel are
+-- this many times their Size offsets; divide by it before feeding one back into a Size.
+function UI.getScale()
+	local s = uiScale.Scale
+	return s > 0 and s or 1
 end
 
 function UI.getLogicalSize()

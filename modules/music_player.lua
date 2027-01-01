@@ -1008,13 +1008,17 @@ updateConn = RunService.Heartbeat:Connect(function()
 
 	-- Content
 	renderContent()
-	local contentH = math.min(contentLayout.AbsoluteContentSize.Y, CONTENT_MAX_H)
+	-- AbsoluteContentSize is in screen pixels after the panel's UI scale, while Size offsets are
+	-- set before it: divide by the scale, or anything other than 100% sizes these wrong (too short
+	-- below 100%, which cut off the bottom of the page so it could not be scrolled to).
+	local scale = UI.getScale and UI.getScale() or 1
+	local contentH = math.min(contentLayout.AbsoluteContentSize.Y / scale, CONTENT_MAX_H)
 	if math.abs(contentFrame.Size.Y.Offset - contentH) > 1 then
 		contentFrame.Size = UDim2.new(1, 0, 0, contentH)
 	end
 
 	-- Auto-size
-	local h = rootLayout.AbsoluteContentSize.Y
+	local h = rootLayout.AbsoluteContentSize.Y / scale
 	if math.abs(root.Size.Y.Offset - h) > 2 then
 		root.Size = UDim2.new(1, 0, 0, h)
 	end
