@@ -2151,6 +2151,7 @@ end
 -- character again right after reanimate hands it back.
 local function dereanimHere()
 	local R = ctx.reanim
+	if R.protect_hold then pcall(R.protect_hold, "dereanim", true) end
 	local clone = R.get_clone and R.get_clone(LP)
 	local cRoot = clone and clone:FindFirstChild("HumanoidRootPart")
 	local cf = cRoot and cRoot.CFrame
@@ -2275,9 +2276,17 @@ local function placePairRoots(cf, roots)
 	end
 end
 
+-- Reanimate's emote protection parks your real root far away; the weld needs that root, so the
+-- protection pauses for as long as you're attached.
+local function pairProtectHold(on)
+	local R = ctx.reanim
+	if R and R.protect_hold then pcall(R.protect_hold, "pair", on) end
+end
+
 local function startPairWeld(plr)
 	local WE = getWeldEngine()
 	if not WE then return false end
+	pairProtectHold(true)
 	startReanimGlue()
 	-- In reanimate mode startReanimGlue draws the local view, so WeldEngine's own ghost is not needed.
 	WE.config.ghostView = pair.glue == nil
@@ -2332,6 +2341,7 @@ local function releasePairWeld()
 		end
 	end
 	stopReanimGlue()
+	pairProtectHold(false)
 end
 
 local function pairSnapTo(offsetFn)

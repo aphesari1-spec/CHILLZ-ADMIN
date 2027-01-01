@@ -797,6 +797,26 @@ ctx.reanimDef = {
 				set = function(v) R.set_noclip(v) end,
 			},
 			{
+				type = "toggle",
+				name = "Emote protection",
+				desc = "Stops other scripts copying your emotes. Pauses while you're attached with a pair action",
+				keywords = "reanim protect protection keyframe copy steal anti",
+				get = function() return R.protect_on and R.protect_on() or false end,
+				set = function(v)
+					if not R.set_protect then return end
+					R.set_protect(v)
+					cfg.reanimProtect = v or nil
+					ctx.config.autosave()
+					if v then
+						task.delay(1, function()
+							if R.protect_on() and R.is_reanimated() and not R.protect_active() then
+								ctx.notify("Emote protection", "On, but it only works in games where reanimate uses the ragdoll. It starts when it can.", 4)
+							end
+						end)
+					end
+				end,
+			},
+			{
 				type = "choice",
 				name = "Blend style",
 				desc = "Smooths transitions into animations and mimicked poses",
@@ -1404,6 +1424,11 @@ ctx.bind(Players.PlayerAdded, refreshPlayers)
 ctx.bind(Players.PlayerRemoving, function()
 	task.defer(refreshPlayers)
 end)
+
+-- Emote protection remembers its setting between sessions.
+if cfg.reanimProtect and ctx.reanim and ctx.reanim.set_protect then
+	pcall(ctx.reanim.set_protect, true)
+end
 
 -- Auto Execute: keep the teleport re-run off if it was turned off, and switch on the commands
 -- picked under "Run on start" once your character has loaded.

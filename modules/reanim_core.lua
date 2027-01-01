@@ -63,6 +63,9 @@ local S = {
     pole        = {list = {}, skip = {}, render = nil},
     reach       = {arms = {}, skip = {}, render = nil, last = nil, step = nil},
     free        = {skip = {}},
+    -- Emote protection: parks the real root far away and keeps it moving, so scripts that copy a
+    -- pose relative to the root get garbage. holds pauses it (pair actions, turning reanimate off).
+    protect     = {on = false, holds = {}, parked = false, seed = 0},
     trickStep   = nil,
     pairStep    = nil,
     clones      = {},
@@ -417,6 +420,31 @@ end
 ----------------------------------------------------------------
 -- Simple API getters / setters
 ----------------------------------------------------------------
+-- Emote protection (see S.protect). set_protect turns it on or off; protect_hold(key, true) pauses
+-- it and puts the root back right away, until protect_hold(key, false). protect_active says whether
+-- the root is parked right now (false in the non-ragdoll mode, where it can't work).
+API.set_protect = function(on)
+    S.protect.on = on and true or false
+    S.protect.seed = math.random() * 100
+end
+API.protect_on = function() return S.protect.on end
+API.protect_active = function() return S.protect.parked end
+API.protect_hold = function(key, on)
+    S.protect.holds[key] = on and true or nil
+    if on and S.protect.parked then
+        local player = lp()
+        local rc = typeof(player) ~= "string" and S.real_chars[player]
+        local cc = typeof(player) ~= "string" and S.clones[player]
+        local r = rc and rc:FindFirstChild("HumanoidRootPart")
+        local c = cc and cc:FindFirstChild("HumanoidRootPart")
+        if r and c then
+            r.CFrame = c.CFrame
+            r.AssemblyLinearVelocity = Vector3.zero
+        end
+        S.protect.parked = false
+    end
+end
+
 API.get_clone = function(player)
     player = player or lp()
     if typeof(player) == "string" then return nil end
@@ -708,6 +736,26 @@ API.reanimate = function(enable, remote, args)
                 if S.pairStep then
                     pcall(S.pairStep, realChar, clone, function(p) return pSkip[p] or rSkip[p] or fSkip[p] end)
                 end
+                -- Emote protection. Only when the real root is its own loose part (the ragdoll mode
+                -- splits the body into separate parts); otherwise moving it would drag the body.
+                local pr = S.protect
+                local cRoot = hrp
+                local torso = realChar:FindFirstChild("UpperTorso") or realChar:FindFirstChild("Torso")
+                if pr.on and next(pr.holds) == nil and realHRP.Parent and cRoot and torso
+                    and not pSkip[realHRP] and not rSkip[realHRP] and not fSkip[realHRP]
+                    and realHRP.AssemblyRootPart == realHRP and torso.AssemblyRootPart ~= realHRP then
+                    local t = os.clock() + pr.seed
+                    local off = Vector3.new(
+                        math.sin(t * 1.7) * 1800 + math.random(-60, 60),
+                        2500 + math.sin(t * 2.3) * 900 + math.random(-60, 60),
+                        math.cos(t * 1.3) * 1800 + math.random(-60, 60))
+                    realHRP.CFrame = CFrame.new(cRoot.Position + off) * CFrame.Angles(t * 3, t * 5, t * 2)
+                    realHRP.AssemblyLinearVelocity = Vector3.zero
+                    realHRP.AssemblyAngularVelocity = Vector3.zero
+                    pr.parked = true
+                else
+                    pr.parked = false
+                end
                 local poles = S.pole.list
                 local rroot = next(poles) and realHRP and realHRP.Parent and realHRP.AssemblyRootPart
                 for _, entry in poles do
@@ -774,6 +822,18 @@ API.reanimate = function(enable, remote, args)
             end
             return
         end
+        S.protect.holds.off = true
+        if S.protect.parked then
+            local rc0, cc0 = S.real_chars[player], S.clones[player]
+            local r0 = rc0 and rc0:FindFirstChild("HumanoidRootPart")
+            local c0 = cc0 and cc0:FindFirstChild("HumanoidRootPart")
+            if r0 and c0 then
+                r0.CFrame = c0.CFrame
+                r0.AssemblyLinearVelocity = Vector3.zero
+            end
+            S.protect.parked = false
+        end
+        table.clear(S.protect.holds)
         if API.trick_clear then pcall(API.trick_clear) end
         API.set_arm_poles(false)
         API.pole_clear()
