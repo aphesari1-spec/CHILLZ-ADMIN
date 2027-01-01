@@ -2361,7 +2361,7 @@ end
 
 -- How far (studs) a reanimated target's emote may move their torso from their root and still be
 -- copied. Emotes stay well inside this; a larger gap means their root is parked elsewhere.
-local BUDDY_FOLLOW = 30
+local BUDDY_FOLLOW = 100
 
 local function startBuddyPose(plr)
 	local body = pairBody()
