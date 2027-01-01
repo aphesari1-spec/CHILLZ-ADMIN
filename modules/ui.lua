@@ -706,7 +706,8 @@ local function makeRow(height, order, idx)
 	return holder, row
 end
 
--- Small diamond "favorite" marker. Tap to pin/unpin an option onto the Favorites page.
+-- Star "favorite" marker: an outlined star when off, a filled accent star when on. Tap to
+-- pin/unpin an option onto the Favorites page.
 local function makeFavStar(row, favId)
 	local btn = UI.new("TextButton", {
 		AnchorPoint = Vector2.new(0, 0.5),
@@ -717,32 +718,50 @@ local function makeFavStar(row, favId)
 		ZIndex = 6,
 		Parent = row,
 	})
-	local diamond = UI.new("Frame", {
-		AnchorPoint = Vector2.new(0.5, 0.5),
-		Position = UDim2.fromScale(0.5, 0.5),
-		Size = UDim2.fromOffset(11, 11),
-		Rotation = 45,
+	-- Off: Lucide's outlined star (falls back to a dimmed text star if the icon is missing).
+	local outline = lucideOf("star") and newIcon("star", 15, btn) or nil
+	local outlineText
+	if not outline then
+		outlineText = UI.new("TextLabel", {
+			Size = UDim2.fromScale(1, 1),
+			BackgroundTransparency = 1,
+			Text = "★",
+			TextSize = 16,
+			TextTransparency = 0.45,
+			Font = Enum.Font.GothamBold,
+			ZIndex = 7,
+			Parent = btn,
+		})
+	end
+	-- On: a solid star in the accent color.
+	local filled = UI.new("TextLabel", {
+		Size = UDim2.fromScale(1, 1),
 		BackgroundTransparency = 1,
-		BorderSizePixel = 0,
+		Text = "★",
+		TextSize = 18,
+		Font = Enum.Font.GothamBold,
+		TextTransparency = 1,
+		ZIndex = 7,
 		Parent = btn,
 	})
-	UI.corner(diamond, 3)
-	local stroke = UI.new("UIStroke", { Thickness = 1.6, Parent = diamond })
 
 	local function isOn()
 		return ctx.cfg.favorites ~= nil and ctx.cfg.favorites[favId] == true
 	end
 	local function paint(animate)
 		local on = isOn()
-		local bgT = on and 0 or 1
-		local col = on and C.accent or C.subtext
+		filled.TextColor3 = C.accent
 		if animate then
-			tween(diamond, QUICK, { BackgroundTransparency = bgT, BackgroundColor3 = C.accent })
-			tween(stroke, QUICK, { Color = col })
+			tween(filled, QUICK, { TextTransparency = on and 0 or 1 })
 		else
-			diamond.BackgroundTransparency = bgT
-			diamond.BackgroundColor3 = C.accent
-			stroke.Color = col
+			filled.TextTransparency = on and 0 or 1
+		end
+		if outline then
+			outline.root.Visible = not on
+			outline.setColor(C.subtext)
+		elseif outlineText then
+			outlineText.Visible = not on
+			outlineText.TextColor3 = C.subtext
 		end
 	end
 	paint(false)
@@ -2536,7 +2555,7 @@ UI.registerPage({
 		if #items == 0 then
 			items[#items + 1] = {
 				type = "label",
-				text = "No favorites yet. Tap the ◆ on any option to pin it here.",
+				text = "No favorites yet. Tap the ★ on any option to pin it here.",
 			}
 		end
 		return items
