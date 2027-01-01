@@ -751,13 +751,21 @@ local function createGateUI()
 		end)
 	end)
 	discSocial.MouseButton1Click:Connect(function()
+		print("[CHILLZ] Discord button clicked")
 		pcall(function() if setclipboard then setclipboard(DISCORD_URL) end end)
 		pcall(function() if openurl then openurl(DISCORD_URL) end end)
 		pcall(function()
-			if setStatus then
-				setStatus("info", "Discord link copied!")
+			if statusLabel and statusDot then
+				statusLabel.Text = "Discord link copied!"
+				statusLabel.TextColor3 = CYAN
+				statusDot.BackgroundColor3 = CYAN
+				statusDot.BackgroundTransparency = 0
 				task.delay(2, function()
-					pcall(function() setStatus("idle") end)
+					pcall(function()
+						statusLabel.Text = "No key detected"
+						statusLabel.TextColor3 = TEXT_DIM
+						statusDot.BackgroundColor3 = TEXT_DIM
+					end)
 				end)
 			end
 		end)
