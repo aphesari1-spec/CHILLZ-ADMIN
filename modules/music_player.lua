@@ -279,6 +279,12 @@ local function btn(parent, props)
 	return b
 end
 
+-- Lucide icon on a button or label in place of its text symbol (ui.lua's glyph). Leaves the text
+-- when the icon set is not available.
+local function glyph(target, name, size, color)
+	return UI.glyph and UI.glyph(target, name, size, color) or nil
+end
+
 local function card(parent, props)
 	local f = Instance.new("CanvasGroup")
 	f.BorderSizePixel = 0
@@ -363,6 +369,7 @@ local artIcon = lbl(artFrame, {
 	TextColor3 = C.subtext,
 	Font = Enum.Font.GothamBold,
 })
+glyph(artIcon, "music", 28, C.subtext)
 
 local artImage = Instance.new("ImageLabel")
 artImage.Size = UDim2.fromScale(1, 1)
@@ -481,6 +488,7 @@ local btnPrev = btn(npCard, {
 	BackgroundTransparency = 0,
 })
 UI.corner(btnPrev, ctrlW / 2)
+glyph(btnPrev, "skip-back", 18, C.subtext)
 
 -- play (bigger, accent)
 local btnPlay = btn(npCard, {
@@ -493,6 +501,7 @@ local btnPlay = btn(npCard, {
 	BackgroundTransparency = 0,
 })
 UI.corner(btnPlay, 25)
+local playIcon = glyph(btnPlay, "play", 22, Color3.new(1, 1, 1))
 
 -- next
 local btnNext = btn(npCard, {
@@ -505,6 +514,7 @@ local btnNext = btn(npCard, {
 	BackgroundTransparency = 0,
 })
 UI.corner(btnNext, ctrlW / 2)
+glyph(btnNext, "skip-forward", 18, C.subtext)
 
 -- shuffle
 local btnShuffle = btn(npCard, {
@@ -517,6 +527,7 @@ local btnShuffle = btn(npCard, {
 	BackgroundTransparency = 0,
 })
 UI.corner(btnShuffle, ctrlW / 2)
+local shuffleIcon = glyph(btnShuffle, "shuffle", 16, C.subtext)
 
 -- loop
 local btnLoop = btn(npCard, {
@@ -529,6 +540,7 @@ local btnLoop = btn(npCard, {
 	BackgroundTransparency = 0,
 })
 UI.corner(btnLoop, ctrlW / 2)
+local loopIcon = glyph(btnLoop, "repeat", 16, C.subtext)
 
 conn(btnPrev.Activated, function() playPrev() end)
 conn(btnPlay.Activated, function() togglePlay() end)
@@ -553,6 +565,7 @@ local volIcon = lbl(volCard, {
 	TextXAlignment = Enum.TextXAlignment.Center,
 	TextColor3 = C.subtext,
 })
+local volGlyph = glyph(volIcon, "volume-2", 16, C.subtext)
 
 local volBg, volFill, volThumb, volHit = sliderBar(
 	volCard,
@@ -757,6 +770,7 @@ local function getRow(idx)
 			Visible = false,
 		})
 		UI.corner(delBtn, 14)
+		glyph(delBtn, "x", 14, Color3.fromRGB(255, 100, 100))
 		local actionBtn = btn(f, {
 			AnchorPoint = Vector2.new(1, 0.5),
 			Position = UDim2.new(1, -10, 0.5, 0),
@@ -769,6 +783,7 @@ local function getRow(idx)
 			ZIndex = 6,
 		})
 		UI.corner(actionBtn, 16)
+		glyph(actionBtn, "plus", 18, C.accent)
 		local mainBtn = Instance.new("TextButton")
 		mainBtn.Size = UDim2.fromScale(1, 1)
 		mainBtn.BackgroundTransparency = 1
@@ -969,17 +984,28 @@ updateConn = RunService.Heartbeat:Connect(function()
 	timeDur.Text = fmt(dur)
 
 	-- Play button
-	btnPlay.Text = state.playing and "⏸" or "▶"
+	if playIcon then
+		playIcon.setName(state.playing and "pause" or "play")
+	else
+		btnPlay.Text = state.playing and "⏸" or "▶"
+	end
 
 	-- Shuffle / loop
 	btnShuffle.TextColor3 = state.shuffle and C.accent or C.subtext
+	if shuffleIcon then
+		shuffleIcon.setColor(state.shuffle and C.accent or C.subtext)
+	end
 	btnShuffle.BackgroundColor3 = state.shuffle and Color3.new(
 		C.border.R * 0.6 + C.accent.R * 0.4,
 		C.border.G * 0.6 + C.accent.G * 0.4,
 		C.border.B * 0.6 + C.accent.B * 0.4
 	) or C.border
-	local loopTxt = state.loopMode == "one" and "1↻" or "↻"
-	btnLoop.Text = loopTxt
+	if loopIcon then
+		loopIcon.setName(state.loopMode == "one" and "repeat-1" or "repeat")
+		loopIcon.setColor(state.loopMode ~= "none" and C.accent or C.subtext)
+	else
+		btnLoop.Text = state.loopMode == "one" and "1↻" or "↻"
+	end
 	btnLoop.TextColor3 = state.loopMode ~= "none" and C.accent or C.subtext
 	btnLoop.BackgroundColor3 = state.loopMode ~= "none" and Color3.new(
 		C.border.R * 0.6 + C.accent.R * 0.4,
@@ -991,6 +1017,9 @@ updateConn = RunService.Heartbeat:Connect(function()
 	volFill.Size = UDim2.new(state.volume, 0, 1, 0)
 	volThumb.Position = UDim2.new(state.volume, 0, 0.5, 0)
 	volPct.Text = math.floor(state.volume * 100) .. "%"
+	if volGlyph then
+		volGlyph.setName(state.volume <= 0 and "volume-x" or "volume-2")
+	end
 
 	-- Content
 	renderContent()

@@ -385,6 +385,10 @@ local function buildPanel()
 	minBtn.Text = "-"
 	minBtn.Parent = header
 	corner(minBtn, 6)
+	local glyph = ctx.ui and ctx.ui.glyph
+	if glyph then
+		glyph(minBtn, "minus", 14, GRAY)
+	end
 
 	local closeBtn = Instance.new("TextButton")
 	closeBtn.AnchorPoint = Vector2.new(1, 0.5)
@@ -399,6 +403,9 @@ local function buildPanel()
 	closeBtn.Text = "x"
 	closeBtn.Parent = header
 	corner(closeBtn, 6)
+	if glyph then
+		glyph(closeBtn, "x", 14, GRAY)
+	end
 
 	-- Body
 	local body = Instance.new("Frame")
@@ -558,6 +565,7 @@ local function buildPanel()
 	hhChevron.TextColor3 = GRAY
 	hhChevron.Text = "⌄"
 	hhChevron.Parent = hHeader
+	local hhChevronIcon = glyph and glyph(hhChevron, "chevron-down", 16, GRAY)
 
 	local teamList = Instance.new("Frame")
 	teamList.Name = "TeamList"
@@ -649,7 +657,11 @@ local function buildPanel()
 	local expanded = false
 	hHeader.MouseButton1Click:Connect(function()
 		expanded = not expanded
-		hhChevron.Rotation = expanded and 180 or 0
+		if hhChevronIcon then
+			hhChevronIcon.setName(expanded and "chevron-up" or "chevron-down")
+		else
+			hhChevron.Rotation = expanded and 180 or 0
+		end
 		if expanded then
 			populate()
 			teamList.Visible = true

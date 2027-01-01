@@ -346,6 +346,11 @@ minBtn.TextSize = 14
 minBtn.Parent = title
 corner(minBtn, 14)
 
+-- Lucide icons on the header buttons (ui.lua's glyph); the text stays if the icons are unavailable.
+local glyph = ctx.ui and ctx.ui.glyph
+local closeIcon = glyph and glyph(closeBtn, "x", 14, SUB)
+local minIcon = glyph and glyph(minBtn, "chevron-down", 16, SUB)
+
 local titleDivider = Instance.new("Frame")
 titleDivider.Name = "Divider"
 titleDivider.Position = UDim2.new(0, 10, 1, -1)
@@ -420,6 +425,8 @@ applyTheme = function()
 	closeBtn.TextColor3 = SUB
 	minBtn.BackgroundColor3 = CARD
 	minBtn.TextColor3 = SUB
+	if closeIcon then closeIcon.setColor(SUB) end
+	if minIcon then minIcon.setColor(SUB) end
 	titleDivider.BackgroundColor3 = OFF
 	footer.BackgroundColor3 = PANEL
 	footerDivider.BackgroundColor3 = OFF

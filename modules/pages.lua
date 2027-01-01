@@ -231,56 +231,56 @@ local function playerRow(plr)
 					{
 						name = "Couple",
 						items = {
-							{ id = "kiss", label = "Kiss", icon = "\xF0\x9F\x92\x8B" },
-							{ id = "hug", label = "Hug", icon = "\xF0\x9F\xAB\x82" },
-							{ id = "back_hug", label = "Back Hug", icon = "\xF0\x9F\xA4\x97" },
-							{ id = "quick_kiss", label = "Quick Kiss", icon = "\xF0\x9F\x92\x9E" },
-							{ id = "quick_hug", label = "Quick Hug", icon = "\xF0\x9F\xAB\xB6" },
-							{ id = "buddy_left", label = "Buddy Left", icon = "\xE2\x86\x90" },
-							{ id = "buddy_right", label = "Buddy Right", icon = "\xE2\x86\x92" },
+							{ id = "kiss", label = "Kiss", icon = "heart" },
+							{ id = "hug", label = "Hug", icon = "hand-heart" },
+							{ id = "back_hug", label = "Back Hug", icon = "heart-handshake" },
+							{ id = "quick_kiss", label = "Quick Kiss", icon = "message-circle-heart" },
+							{ id = "quick_hug", label = "Quick Hug", icon = "handshake" },
+							{ id = "buddy_left", label = "Buddy Left", icon = "arrow-left" },
+							{ id = "buddy_right", label = "Buddy Right", icon = "arrow-right" },
 						},
 					},
 					{
 						name = "Carry",
 						items = {
-							{ id = "piggyback", label = "Piggyback", icon = "\xF0\x9F\x90\xB7" },
-							{ id = "piggyback2", label = "Piggyback 2", icon = "\xF0\x9F\x90\xBD" },
-							{ id = "backpack", label = "Backpack", icon = "\xF0\x9F\x8E\x92" },
-							{ id = "carry", label = "Carry", icon = "\xF0\x9F\x92\xAA" },
-							{ id = "carry_high", label = "Carry High", icon = "\xE2\xAC\x86" },
-							{ id = "shoulder_sit", label = "Shoulder Sit", icon = "\xF0\x9F\xAA\x91" },
+							{ id = "piggyback", label = "Piggyback", icon = "piggy-bank" },
+							{ id = "piggyback2", label = "Piggyback 2", icon = "baby" },
+							{ id = "backpack", label = "Backpack", icon = "backpack" },
+							{ id = "carry", label = "Carry", icon = "dumbbell" },
+							{ id = "carry_high", label = "Carry High", icon = "arrow-big-up" },
+							{ id = "shoulder_sit", label = "Shoulder Sit", icon = "armchair" },
 						},
 					},
 					{
 						name = "Troll",
 						items = {
-							{ id = "sit_on_head", label = "Sit On Head", icon = "\xF0\x9F\xA7\xA2" },
-							{ id = "headstand", label = "Headstand", icon = "\xF0\x9F\xA4\xB8" },
-							{ id = "orbit", label = "Orbit", icon = "\xF0\x9F\x94\x84" },
-							{ id = "spin", label = "Spin", icon = "\xF0\x9F\x8C\x80" },
-							{ id = "upside_down", label = "Upside Down", icon = "\xF0\x9F\x99\x83" },
-							{ id = "cross", label = "Cross", icon = "\xE2\x9C\x9D" },
-							{ id = "ghost", label = "Ghost", icon = "\xF0\x9F\x91\xBB" },
-							{ id = "block_view", label = "Block View", icon = "\xF0\x9F\x9A\xAB" },
-							{ id = "block_jump", label = "Block Jump", icon = "\xE2\x9B\x94" },
-							{ id = "headbutt", label = "Headbutt", icon = "\xF0\x9F\xA4\x95" },
-							{ id = "slap", label = "Slap", icon = "\xF0\x9F\x91\x8B" },
-							{ id = "jumpscare", label = "Jumpscare", icon = "\xF0\x9F\x92\x80" },
+							{ id = "sit_on_head", label = "Sit On Head", icon = "crown" },
+							{ id = "headstand", label = "Headstand", icon = "flip-vertical" },
+							{ id = "orbit", label = "Orbit", icon = "orbit" },
+							{ id = "spin", label = "Spin", icon = "rotate-cw" },
+							{ id = "upside_down", label = "Upside Down", icon = "flip-vertical-2" },
+							{ id = "cross", label = "Cross", icon = "cross" },
+							{ id = "ghost", label = "Ghost", icon = "ghost" },
+							{ id = "block_view", label = "Block View", icon = "eye-off" },
+							{ id = "block_jump", label = "Block Jump", icon = "ban" },
+							{ id = "headbutt", label = "Headbutt", icon = "frown" },
+							{ id = "slap", label = "Slap", icon = "hand" },
+							{ id = "jumpscare", label = "Jumpscare", icon = "skull" },
 						},
 					},
 					{
 						name = "NSFW",
 						items = {
-							{ id = "licking", label = "Licking", icon = "\xF0\x9F\x91\x85" },
-							{ id = "sucking", label = "Sucking", icon = "\xF0\x9F\x92\xA6" },
-							{ id = "suck_it", label = "Suck It", icon = "\xF0\x9F\x8D\xAD" },
-							{ id = "facefuck", label = "Facefuck", icon = "\xF0\x9F\x98\xB5" },
-							{ id = "backshots", label = "Backshots", icon = "\xF0\x9F\x94\xA5" },
-							{ id = "backshots2", label = "Backshots 2", icon = "\xF0\x9F\x92\xAB" },
-							{ id = "doggy", label = "Doggy", icon = "\xF0\x9F\x90\xB6" },
-							{ id = "lay", label = "Lay", icon = "\xF0\x9F\x9B\x8C" },
-							{ id = "spread", label = "Spread", icon = "\xE2\x9A\xA1" },
-							{ id = "thrust", label = "Thrust", icon = "\xF0\x9F\x92\xA5" },
+							{ id = "licking", label = "Licking", icon = "droplet" },
+							{ id = "sucking", label = "Sucking", icon = "droplets" },
+							{ id = "suck_it", label = "Suck It", icon = "lollipop" },
+							{ id = "facefuck", label = "Facefuck", icon = "angry" },
+							{ id = "backshots", label = "Backshots", icon = "flame" },
+							{ id = "backshots2", label = "Backshots 2", icon = "sparkle" },
+							{ id = "doggy", label = "Doggy", icon = "dog" },
+							{ id = "lay", label = "Lay", icon = "bed" },
+							{ id = "spread", label = "Spread", icon = "zap" },
+							{ id = "thrust", label = "Thrust", icon = "bomb" },
 						},
 					},
 				},
@@ -1103,13 +1103,13 @@ UI.registerPage({
 				type = "settings_grid",
 				cards = {
 					{
-						icon = "\xF0\x9F\x8E\xA8",
+						icon = "palette",
 						name = "Themes",
 						subtitle = function() return cfg.theme or "Default" end,
 						run = openCard("themes"),
 					},
 					{
-						icon = "\xF0\x9F\x96\xA5",
+						icon = "monitor",
 						name = "Interface",
 						subtitle = function()
 							return "Scale " .. math.floor((cfg.uiScale or 1) * 100 + 0.5) .. "%"
@@ -1117,7 +1117,7 @@ UI.registerPage({
 						run = openCard("interface"),
 					},
 					{
-						icon = "\xF0\x9F\x94\x94",
+						icon = "bell",
 						name = "Notifications",
 						subtitle = function()
 							return cfg.notifications ~= false and "On" or "Off"
@@ -1125,7 +1125,7 @@ UI.registerPage({
 						run = openCard("notifications"),
 					},
 					{
-						icon = "\xF0\x9F\x8E\xAF",
+						icon = "mouse-pointer-click",
 						name = "Click Teleport",
 						subtitle = function()
 							return ctx.cfg.clickKey or "Plain click"
@@ -1133,7 +1133,7 @@ UI.registerPage({
 						run = openCard("clicktp"),
 					},
 					{
-						icon = "\xF0\x9F\x8F\xB7",
+						icon = "tag",
 						name = "Nametags",
 						subtitle = function()
 							return ctx.nametags.get() and "On" or "Off"
@@ -1141,7 +1141,7 @@ UI.registerPage({
 						run = openCard("nametags"),
 					},
 					{
-						icon = "\xF0\x9F\x92\xAC",
+						icon = "message-square",
 						name = "Commands",
 						subtitle = function()
 							return "Prefix: " .. (cfg.prefix or "!")
@@ -1149,13 +1149,13 @@ UI.registerPage({
 						run = openCard("commands"),
 					},
 					{
-						icon = "\xF0\x9F\x92\xBE",
+						icon = "save",
 						name = "Config",
 						subtitle = "Save & reload",
 						run = openCard("config"),
 					},
 					{
-						icon = "\xE2\x9B\x94",
+						icon = "power",
 						name = "Unload",
 						subtitle = "Remove script",
 						run = function() ctx.destroy() end,

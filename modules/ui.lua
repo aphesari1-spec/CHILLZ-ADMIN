@@ -96,6 +96,110 @@ local function track(inst, signal, fn)
 end
 
 ----------------------------------------------------------------------
+-- Lucide icons (https://lucide.dev, ISC License), using the Roblox uploads made by lucide-roblox
+-- 0.1.3 (https://github.com/latte-soft/lucide-roblox, MIT License, Copyright (c) 2023 Latte
+-- Softworks) of Lucide 0.363.0. Full notices: LICENSES/lucide-roblox.md.
+-- Each entry is { sheet, x, y }: a 48x48 white icon on LUCIDE_SHEETS[sheet], tinted with
+-- ImageColor3. Only the icons this script uses are listed.
+----------------------------------------------------------------------
+local LUCIDE_SHEETS = { 16898612629, 16898612819, 16898613044, 16898613353, 16898613509, 16898613613, 16898613699, 16898613777, 16898613869 }
+local LUCIDE = {
+	["angry"] = { 1, 257, 918 },
+	["armchair"] = { 1, 820, 147 },
+	["arrow-big-up"] = { 1, 918, 306 },
+	["arrow-left"] = { 1, 98, 918 },
+	["arrow-right"] = { 1, 453, 820 },
+	["baby"] = { 1, 771, 808 },
+	["backpack"] = { 1, 710, 869 },
+	["ban"] = { 1, 196, 967 },
+	["bed"] = { 2, 771, 0 },
+	["bell"] = { 2, 820, 257 },
+	["bomb"] = { 2, 257, 869 },
+	["chevron-down"] = { 2, 196, 918 },
+	["chevron-up"] = { 2, 710, 918 },
+	["cross"] = { 3, 869, 453 },
+	["crown"] = { 3, 404, 918 },
+	["dog"] = { 3, 869, 808 },
+	["droplet"] = { 3, 820, 955 },
+	["droplets"] = { 3, 967, 857 },
+	["dumbbell"] = { 3, 967, 906 },
+	["eye"] = { 4, 771, 563 },
+	["eye-off"] = { 4, 820, 514 },
+	["flame"] = { 4, 967, 306 },
+	["flip-vertical"] = { 4, 918, 612 },
+	["flip-vertical-2"] = { 4, 967, 563 },
+	["frown"] = { 4, 967, 196 },
+	["ghost"] = { 4, 869, 906 },
+	["globe"] = { 5, 771, 563 },
+	["hand"] = { 5, 563, 820 },
+	["hand-heart"] = { 5, 869, 514 },
+	["handshake"] = { 5, 514, 869 },
+	["heart"] = { 5, 661, 771 },
+	["heart-handshake"] = { 5, 869, 563 },
+	["home"] = { 5, 820, 147 },
+	["lollipop"] = { 5, 967, 857 },
+	["map-pin"] = { 6, 820, 257 },
+	["message-circle-heart"] = { 6, 771, 355 },
+	["message-square"] = { 6, 355, 820 },
+	["mic"] = { 6, 820, 612 },
+	["minus"] = { 6, 771, 196 },
+	["monitor"] = { 6, 404, 820 },
+	["mouse-pointer-click"] = { 6, 771, 710 },
+	["music"] = { 6, 967, 563 },
+	["orbit"] = { 6, 967, 612 },
+	["palette"] = { 6, 453, 918 },
+	["pause"] = { 7, 0, 771 },
+	["person-standing"] = { 7, 563, 771 },
+	["piggy-bank"] = { 7, 820, 563 },
+	["play"] = { 7, 918, 257 },
+	["plus"] = { 7, 257, 918 },
+	["power"] = { 7, 820, 147 },
+	["repeat"] = { 7, 820, 710 },
+	["repeat-1"] = { 7, 918, 612 },
+	["rotate-cw"] = { 7, 869, 453 },
+	["save"] = { 7, 918, 453 },
+	["search"] = { 7, 918, 857 },
+	["server"] = { 8, 771, 0 },
+	["shuffle"] = { 8, 257, 869 },
+	["skip-back"] = { 8, 147, 771 },
+	["skip-forward"] = { 8, 98, 820 },
+	["skull"] = { 8, 49, 869 },
+	["sliders-horizontal"] = { 8, 820, 355 },
+	["sparkle"] = { 8, 967, 0 },
+	["sparkles"] = { 8, 918, 49 },
+	["star"] = { 8, 967, 147 },
+	["tag"] = { 8, 967, 906 },
+	["user"] = { 9, 661, 869 },
+	["users"] = { 9, 967, 98 },
+	["video"] = { 9, 355, 967 },
+	["volume-2"] = { 9, 771, 808 },
+	["volume-x"] = { 9, 710, 869 },
+	["x"] = { 9, 869, 906 },
+	["zap"] = { 9, 918, 906 },
+}
+
+-- Older icon names used by pages and panels, mapped to their Lucide icons.
+local ICON_ALIASES = {
+	person = "user",
+	players = "users",
+	figure = "person-standing",
+	sliders = "sliders-horizontal",
+	chevronUp = "chevron-up",
+	chevronDown = "chevron-down",
+}
+
+local function lucideOf(name)
+	if type(name) ~= "string" then
+		return nil
+	end
+	return LUCIDE[ICON_ALIASES[name] or name]
+end
+
+function UI.hasIcon(name)
+	return lucideOf(name) ~= nil
+end
+
+----------------------------------------------------------------------
 -- Line icons drawn from UI shapes (22x22 grid), so they stay crisp and tint with the theme
 ----------------------------------------------------------------------
 local ICONS = {}
@@ -180,8 +284,45 @@ ICONS.chevronDown = function(b)
 	b.fill(b.root, 9, 10, 9, 2, 1, -40)
 end
 
--- Returns { root, setColor(color, animate) } or nil if the name is unknown.
+-- Returns { root, setColor(color, animate), setSize(size) } or nil if the name is unknown.
+-- Lucide icons also have setName(name), to swap the picture in place (play / pause and so on).
 local function newIcon(name, size, parent)
+	local lu = lucideOf(name)
+	if lu then
+		local px = size or 20
+		local img = UI.new("ImageLabel", {
+			AnchorPoint = Vector2.new(0.5, 0.5),
+			Position = UDim2.fromScale(0.5, 0.5),
+			Size = UDim2.fromOffset(px, px),
+			BackgroundTransparency = 1,
+			BorderSizePixel = 0,
+			Image = "rbxassetid://" .. LUCIDE_SHEETS[lu[1]],
+			ImageRectSize = Vector2.new(48, 48),
+			ImageRectOffset = Vector2.new(lu[2], lu[3]),
+			ImageColor3 = C.subtext,
+			Parent = parent,
+		})
+		local icon = { root = img, name = name }
+		function icon.setColor(color, animate)
+			if animate then
+				tween(img, QUICK, { ImageColor3 = color })
+			else
+				img.ImageColor3 = color
+			end
+		end
+		function icon.setSize(newSize)
+			img.Size = UDim2.fromOffset(newSize, newSize)
+		end
+		function icon.setName(newName)
+			local l = lucideOf(newName)
+			if l and newName ~= icon.name then
+				icon.name = newName
+				img.Image = "rbxassetid://" .. LUCIDE_SHEETS[l[1]]
+				img.ImageRectOffset = Vector2.new(l[2], l[3])
+			end
+		end
+		return icon
+	end
 	local draw = ICONS[name]
 	if not draw then
 		return nil
@@ -264,6 +405,26 @@ local function newIcon(name, size, parent)
 	return icon
 end
 UI.newIcon = newIcon
+
+-- Puts a Lucide icon on a text button or label in place of its text symbol, centered. Returns the
+-- icon, or nil when the name has no Lucide icon (the text is then left as it was). themeKey keeps
+-- the color in step with the theme; otherwise color is used as is.
+local function glyph(target, name, size, color, themeKey)
+	if not (target and lucideOf(name)) then
+		return nil
+	end
+	local ic = newIcon(name, size, target)
+	if target:IsA("TextButton") or target:IsA("TextLabel") then
+		target.Text = ""
+	end
+	if themeKey then
+		UI.themed(ic.root, { ImageColor3 = themeKey })
+	elseif color then
+		ic.setColor(color, false)
+	end
+	return ic
+end
+UI.glyph = glyph
 
 -- Tap handlers are remembered so tests can trigger a "tap" (Activated cannot be fired by hand).
 local tapHandlers = setmetatable({}, { __mode = "k" })
@@ -442,6 +603,7 @@ local closeBtn = UI.new("TextButton", {
 })
 UI.themed(closeBtn, { BackgroundColor3 = "panel", TextColor3 = "subtext" })
 UI.corner(closeBtn, 15)
+glyph(closeBtn, "x", 16, nil, "subtext")
 
 -- Search
 local searchBar = UI.new("Frame", {
@@ -461,7 +623,7 @@ local searchIconHolder = UI.new("Frame", {
 	BackgroundTransparency = 1,
 	Parent = searchBar,
 })
-newIcon("search", 16, searchIconHolder)
+glyph(searchIconHolder, "search", 16, nil, "subtext")
 
 local searchBox = UI.new("TextBox", {
 	Position = UDim2.new(0, 34, 0, 0),
@@ -491,6 +653,7 @@ local clearBtn = UI.new("TextButton", {
 })
 UI.themed(clearBtn, { BackgroundColor3 = "border", TextColor3 = "text" })
 UI.corner(clearBtn, 14)
+glyph(clearBtn, "x", 14, nil, "text")
 
 -- Scrolling content
 local list = UI.new("ScrollingFrame", {
@@ -896,12 +1059,13 @@ function builders.player_card(def, sub, order, idx)
 	local TAB_BAR_H = 30
 	local TAB_GAP = 6
 
+	-- Lucide icon per quick action: "on" while the action is active (player hidden, muted...).
 	local QUICK_ICONS = {
-		eye = { on = "\xF0\x9F\x91\x81", off = "\xF0\x9F\x91\x81" },
-		sound = { on = "\xF0\x9F\x94\x87", off = "\xF0\x9F\x94\x8A" },
-		waypoint = { on = "\xF0\x9F\x93\x8D", off = "\xF0\x9F\x93\x8D" },
-		star = { on = "\xE2\xAD\x90", off = "\xE2\xAD\x90" },
-		camera = { on = "\xF0\x9F\x8E\xA5", off = "\xF0\x9F\x8E\xA5" },
+		eye = { on = "eye-off", off = "eye" },
+		sound = { on = "volume-x", off = "volume-2" },
+		waypoint = { on = "map-pin", off = "map-pin" },
+		star = { on = "sparkles", off = "sparkles" },
+		camera = { on = "video", off = "video" },
 	}
 
 	local cardKey = def.userId
@@ -1025,7 +1189,7 @@ function builders.player_card(def, sub, order, idx)
 				Parent = gridContainer,
 			})
 			UI.corner(btn, 10)
-			UI.new("TextLabel", {
+			local itemIcon = UI.new("TextLabel", {
 				Position = UDim2.new(0.5, 0, 0, 4),
 				Size = UDim2.new(1, 0, 0, 18),
 				AnchorPoint = Vector2.new(0.5, 0),
@@ -1037,6 +1201,7 @@ function builders.player_card(def, sub, order, idx)
 				ZIndex = 6,
 				Parent = btn,
 			})
+			glyph(itemIcon, item.icon, 16, C.text)
 			UI.new("TextLabel", {
 				Position = UDim2.new(0.5, 0, 1, -16),
 				Size = UDim2.new(1, -4, 0, 14),
@@ -1108,7 +1273,9 @@ function builders.player_card(def, sub, order, idx)
 			Parent = row,
 		})
 		UI.corner(qBtn, ICON_SIZE / 2)
-		local entry = { btn = qBtn, qa = qa, iconSet = iconSet }
+		local qIcon = glyph(qBtn, isActive and iconSet.on or iconSet.off, 15,
+			isActive and Color3.new(1, 1, 1) or C.subtext)
+		local entry = { btn = qBtn, qa = qa, iconSet = iconSet, icon = qIcon }
 		liveQuickBtns[#liveQuickBtns + 1] = entry
 		if qa.expandsMenu then
 			onTap(qBtn, function()
@@ -1125,8 +1292,13 @@ function builders.player_card(def, sub, order, idx)
 					tween(e.btn, QUICK, {
 						BackgroundColor3 = newActive and C.accent or C.border,
 					})
-					e.btn.Text = newActive and e.iconSet.on or e.iconSet.off
-					e.btn.TextColor3 = newActive and Color3.new(1, 1, 1) or C.subtext
+					if e.icon then
+						e.icon.setName(newActive and e.iconSet.on or e.iconSet.off)
+						e.icon.setColor(newActive and Color3.new(1, 1, 1) or C.subtext, true)
+					else
+						e.btn.Text = newActive and e.iconSet.on or e.iconSet.off
+						e.btn.TextColor3 = newActive and Color3.new(1, 1, 1) or C.subtext
+					end
 				end
 			end)
 		end
@@ -1462,6 +1634,7 @@ function builders.settings_grid(def, sub, order)
 			Parent = cardFrame,
 		})
 		UI.themed(iconLabel, { TextColor3 = "accent" })
+		glyph(iconLabel, card.icon, 22, nil, "accent")
 		local titleLabel = text(cardFrame, {
 			Position = UDim2.fromOffset(16, 52),
 			Size = UDim2.new(1, -32, 0, 18),
