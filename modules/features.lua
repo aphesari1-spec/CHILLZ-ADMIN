@@ -1478,42 +1478,79 @@ local function listTeams()
 	return out
 end
 
--- Hitboxes: BoxHandleAdornment around each player
+-- Hitboxes: BoxHandleAdornment around each player, yours included. Refreshed twice a second so
+-- players who join or respawn get one too. Your own box sits on your real body's root (the one the
+-- game hits), which is not the reanimate body you see while reanimated.
 local hitboxesOn = false
 local hitboxFolder = nil
+local hitboxLoop = nil
+local HITBOX_SIZE = Vector3.new(4.5, 6.5, 3.2)
+
+local function hitboxRootOf(p)
+	local char = p.Character
+	if p == LP then
+		local R = ctx.reanim
+		if R and R.is_reanimated and R.get_real_character then
+			local ok, on = pcall(R.is_reanimated)
+			local real = ok and on and R.get_real_character(LP)
+			if real then char = real end
+		end
+	end
+	return visRoot(char)
+end
+
+local function refreshHitboxes()
+	if not hitboxFolder then return end
+	local keep = {}
+	for _, p in ipairs(Players:GetPlayers()) do
+		local root = hitboxRootOf(p)
+		if root then
+			local name = "hb_" .. p.UserId
+			keep[name] = true
+			local box = hitboxFolder:FindFirstChild(name)
+			if not box then
+				box = Instance.new("BoxHandleAdornment")
+				box.Name = name
+				box.AlwaysOnTop = true
+				box.ZIndex = 1
+				box.Size = HITBOX_SIZE
+				box.Transparency = 0.52
+				box.Parent = hitboxFolder
+			end
+			if box.Adornee ~= root then box.Adornee = root end
+			box.Color3 = p == LP and ((ctx.C and ctx.C.accent) or Color3.fromRGB(90, 200, 160)) or visColor(p)
+		end
+	end
+	for _, box in ipairs(hitboxFolder:GetChildren()) do
+		if not keep[box.Name] then box:Destroy() end
+	end
+end
 
 local function setHitboxes(v)
 	hitboxesOn = v
+	if hitboxLoop then hitboxLoop:Disconnect(); hitboxLoop = nil end
 	if v then
 		if not hitboxFolder then
 			hitboxFolder = Instance.new("Folder")
 			hitboxFolder.Name = "CHILLZ_Hitboxes"
 			hitboxFolder.Parent = game:GetService("CoreGui")
 		end
-		for _, p in ipairs(Players:GetPlayers()) do
-			if p ~= LP then
-				local char = p.Character
-				local root = visRoot(char)
-				if root then
-					local existing = hitboxFolder:FindFirstChild("hb_" .. p.Name)
-					if not existing then
-						local box = Instance.new("BoxHandleAdornment")
-						box.Name = "hb_" .. p.Name
-						box.Adornee = root
-						box.AlwaysOnTop = true
-						box.ZIndex = 1
-						box.Size = Vector3.new(4.5, 6.5, 3.2)
-						box.Transparency = 0.52
-						box.Color3 = visColor(p)
-						box.Parent = hitboxFolder
-					end
-				end
-			end
-		end
+		refreshHitboxes()
+		local acc = 0
+		hitboxLoop = RunService.Heartbeat:Connect(function(dt)
+			acc += dt
+			if acc < 0.5 then return end
+			acc = 0
+			pcall(refreshHitboxes)
+		end)
 	else
 		if hitboxFolder then hitboxFolder:Destroy(); hitboxFolder = nil end
 	end
 end
+ctx.onCleanup(function()
+	if hitboxLoop then hitboxLoop:Disconnect(); hitboxLoop = nil end
+	if hitboxFolder then hitboxFolder:Destroy(); hitboxFolder = nil end
+end)
 
 -- ======================== Friend / Unfriend ========================
 local friendCache = {}

@@ -779,11 +779,13 @@ API.reanimate = function(enable, remote, args)
                     -- which comes from your root, stays steady above you. No random jumps, so nothing
                     -- still linked to the root can jerk your body around.
                     local t = os.clock() + pr.seed
+                    -- Fast but smooth: the wobble and spin change quickly, so a copy taken from the
+                    -- root is wrong in a different way almost every frame.
                     local off = Vector3.new(
-                        math.sin(t * 0.9) * 1.5,
-                        11 + math.sin(t * 1.3) * 2,
-                        math.cos(t * 0.9) * 1.5)
-                    realHRP.CFrame = CFrame.new(cRoot.Position + off) * CFrame.Angles(t * 0.7, t * 1.1, t * 0.5)
+                        math.sin(t * 3.7) * 1.5,
+                        11 + math.sin(t * 5.3) * 2,
+                        math.cos(t * 4.1) * 1.5)
+                    realHRP.CFrame = CFrame.new(cRoot.Position + off) * CFrame.Angles(t * 4.3, t * 6.1, t * 3.2)
                     realHRP.AssemblyLinearVelocity = Vector3.zero
                     realHRP.AssemblyAngularVelocity = Vector3.zero
                     pr.parked = true
