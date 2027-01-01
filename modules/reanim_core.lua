@@ -744,13 +744,15 @@ API.reanimate = function(enable, remote, args)
                 if pr.on and next(pr.holds) == nil and realHRP.Parent and cRoot and torso
                     and not pSkip[realHRP] and not rSkip[realHRP] and not fSkip[realHRP]
                     and realHRP.AssemblyRootPart == realHRP and torso.AssemblyRootPart ~= realHRP then
-                    -- A new random spot 8-15 studs from your body every frame: enough that a pose
-                    -- copied from the root is garbage, close enough that your voice (which comes
-                    -- from your root) can still be heard by the people around you.
+                    -- A new random spot 9-13 studs straight above your body every frame: enough that
+                    -- a pose copied from the root is garbage. Staying above you (only 1.5 studs of
+                    -- sideways shake) keeps your voice, which comes from your root, steady and
+                    -- coming from where you are for the people around you.
                     local t = os.clock() + pr.seed
-                    local dir = Vector3.new(math.random() - 0.5, math.random() * 0.6, math.random() - 0.5)
-                    if dir.Magnitude < 0.05 then dir = Vector3.new(1, 0.3, 0) end
-                    local off = dir.Unit * (8 + math.random() * 7)
+                    local off = Vector3.new(
+                        (math.random() - 0.5) * 3,
+                        9 + math.random() * 4,
+                        (math.random() - 0.5) * 3)
                     realHRP.CFrame = CFrame.new(cRoot.Position + off) * CFrame.Angles(t * 3, t * 5, t * 2)
                     realHRP.AssemblyLinearVelocity = Vector3.zero
                     realHRP.AssemblyAngularVelocity = Vector3.zero
