@@ -2361,6 +2361,54 @@ local function endPairMotion()
 end
 
 -- Ends the current action and lets go of the target. Reanimate stays as it is.
+-- After letting go: the weld releasing, being set down next to the target and reanimate handing
+-- your body back can each tip you over into a ragdoll. For a short while after reanimate is off,
+-- block the fall-over states, keep you upright and stop any spin, then put your settings back.
+-- Nothing is done while reanimate is still on: its ragdoll mode needs those states.
+local settleGen = 0
+local function settleAfterDetach()
+	settleGen += 1
+	local gen = settleGen
+	-- Deferred so it starts after finishPair has cleared the target; a new action then ends it.
+	task.defer(function()
+		local t0, offAt, guarded = os.clock(), nil, nil
+		while gen == settleGen and not pair.target and os.clock() - t0 < 8 do
+			if isReanimated() then
+				offAt = nil
+			else
+				offAt = offAt or os.clock()
+				if os.clock() - offAt > 2.5 then break end
+				local hum = getHumanoid()
+				local root = getRoot()
+				if hum then
+					if hum ~= guarded then
+						applyAntiragdoll(hum, true)
+						guarded = hum
+					end
+					hum.PlatformStand = false
+					local st = hum:GetState()
+					if st == Enum.HumanoidStateType.Ragdoll or st == Enum.HumanoidStateType.FallingDown
+						or st == Enum.HumanoidStateType.Physics then
+						pcall(hum.ChangeState, hum, Enum.HumanoidStateType.GettingUp)
+					end
+				end
+				if root then
+					if root.CFrame.UpVector.Y < 0.8 then
+						local look = root.CFrame.LookVector * Vector3.new(1, 0, 1)
+						if look.Magnitude < 0.1 then look = Vector3.new(0, 0, -1) end
+						root.CFrame = CFrame.lookAt(root.Position, root.Position + look.Unit)
+					end
+					root.AssemblyAngularVelocity = Vector3.zero
+				end
+			end
+			task.wait()
+		end
+		if guarded and guarded.Parent and not S.antiragdoll then
+			applyAntiragdoll(guarded, false)
+		end
+	end)
+end
+
 local function finishPair()
 	local hadAction = pair.target ~= nil
 	local wasActive = pair.active
@@ -2375,6 +2423,7 @@ local function finishPair()
 			hum.PlatformStand = false
 			pcall(hum.ChangeState, hum, Enum.HumanoidStateType.GettingUp)
 		end
+		settleAfterDetach()
 		local char = getChar()
 		local animScript = char and char:FindFirstChild("Animate")
 		if animScript and animScript.Enabled then
