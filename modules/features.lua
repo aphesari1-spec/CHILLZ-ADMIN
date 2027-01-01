@@ -1885,6 +1885,97 @@ local function sweepPairViews()
 	end
 end
 
+-- Ragdoll reanimate: the server splits the real body into loose limbs, and Reanimate copies the
+-- clone's pose onto them in world space every frame. While attached, WeldEngine pins the root to
+-- the target in relative space, which parks it near the world origin on your screen, so the limbs
+-- and the root they are jointed to ended up far apart and the joints pulled on them every physics
+-- step. So while attached, Reanimate's copy is paused and the pair pins each loose limb to the
+-- target the same way as the root: the whole body stays together and has a single writer. The
+-- small alternating nudge is WeldEngine's, to keep pinned parts sending.
+local pairLimbNoticeShown = false
+
+local function startLimbPins(g)
+	local R = ctx.reanim
+	if not (R and R.set_body_sync_paused and R.get_anim_body) then return end
+	-- Local reanimate keeps the real body welded in one piece, so there is nothing to pin.
+	if R.get_anim_body(LP) ~= g.clone then return end
+	local setHidden = typeof(sethiddenproperty) == "function" and sethiddenproperty or nil
+	local cloneRoot = g.clone:FindFirstChild("HumanoidRootPart")
+	if not (setHidden and cloneRoot) then return end
+	local limbs = {}
+	for _, p in g.real:GetChildren() do
+		if p:IsA("BasePart") and p ~= g.realRoot then
+			local cp = g.clone:FindFirstChild(p.Name)
+			if cp and cp:IsA("BasePart") then limbs[p] = cp end
+		end
+	end
+	if not next(limbs) then return end
+	pcall(R.set_body_sync_paused, true)
+	g.syncPaused, g.pinned, g.cloneRoot = true, {}, cloneRoot
+	local jit = 0.002
+	local function hold()
+		local tr = pairTargetRoot()
+		local f = pair.offsetFn
+		if not (tr and f and cloneRoot.Parent and g.realRoot.Parent) then return end
+		local rel = f(CFrame.identity)
+		local body = g.realRoot.AssemblyRootPart
+		jit = -jit
+		local count = 0
+		for p, cp in limbs do
+			-- Limbs still jointed to the root move with it, so only loose ones are pinned.
+			if p.Parent and cp.Parent and p.AssemblyRootPart ~= body then
+				local off = cloneRoot.CFrame:ToObjectSpace(cp.CFrame)
+				g.pinned[p] = off
+				count += 1
+				pcall(setHidden, p, "PhysicsRepRootPart", tr)
+				p.CFrame = rel * off + Vector3.new(0, jit, 0)
+				p.AssemblyLinearVelocity = Vector3.zero
+				p.AssemblyAngularVelocity = Vector3.zero
+			end
+		end
+		if count > 0 and not pairLimbNoticeShown then
+			pairLimbNoticeShown = true
+			ctx.notify("Pair", "Ragdoll reanimate: " .. count .. " limbs pinned, body sync paused", 2)
+		end
+	end
+	g.limbConns = {
+		RunService.Heartbeat:Connect(hold),
+		RunService.PreSimulation:Connect(hold),
+		RunService.PreRender:Connect(hold),
+	}
+end
+
+-- Lets go of the limbs and hands them back to Reanimate. Each limb gets its world CFrame before
+-- its pin is cleared, so it does not flash at the world origin; placeAt puts them around that spot
+-- instead of the attach pose.
+local function stopLimbPins(g, placeAt)
+	for _, c in g.limbConns or {} do
+		pcall(function() c:Disconnect() end)
+	end
+	g.limbConns = nil
+	local pinned = g.pinned
+	g.pinned = nil
+	if pinned then
+		local setHidden = typeof(sethiddenproperty) == "function" and sethiddenproperty or nil
+		local base = placeAt or (g.cloneRoot and g.cloneRoot.Parent and g.cloneRoot.CFrame)
+		for p, off in pinned do
+			if p.Parent then
+				if base then pcall(function() p.CFrame = base * off end) end
+				if setHidden then pcall(setHidden, p, "PhysicsRepRootPart", nil) end
+				pcall(function()
+					p.AssemblyLinearVelocity = Vector3.zero
+					p.AssemblyAngularVelocity = Vector3.zero
+				end)
+			end
+		end
+	end
+	if g.syncPaused then
+		g.syncPaused = false
+		local R = ctx.reanim
+		if R and R.set_body_sync_paused then pcall(R.set_body_sync_paused, false) end
+	end
+end
+
 -- Our Reanimate welds the clone root to the real root (PuppetRoot) and keeps the clone invisible.
 -- WeldEngine's reanimate mode (_G.__HYPERION_REANIM_ACTIVE) wants two separate bodies: it pins the
 -- real body in relative space and holds the clone at the world pose for the camera. So while a pair
@@ -1897,7 +1988,7 @@ local function startReanimGlue()
 	local real = R.get_real_character and R.get_real_character(LP)
 	local realRoot = real and real:FindFirstChild("HumanoidRootPart")
 	if not (clone and realRoot) then return end
-	local g = { hidden = {}, realRoot = realRoot, cloneHum = clone:FindFirstChildOfClass("Humanoid") }
+	local g = { hidden = {}, real = real, realRoot = realRoot, clone = clone, cloneHum = clone:FindFirstChildOfClass("Humanoid") }
 	local cRoot = clone:FindFirstChild("HumanoidRootPart")
 	local puppet = cRoot and cRoot:FindFirstChild("PuppetRoot")
 	if puppet and puppet:IsA("JointInstance") then
@@ -1936,6 +2027,7 @@ local function stopReanimGlue()
 	pair.glue = nil
 	sweepPairViews()
 	if not g then return end
+	stopLimbPins(g)
 	if g.ghost then pcall(function() g.ghost:Destroy() end) end
 	for _, p in g.hidden do
 		if p.Parent then p.LocalTransparencyModifier = 0 end
@@ -2052,6 +2144,7 @@ local function startPairWeld(plr)
 	end)
 	pair.welded = true
 	pair.active = true
+	if pair.glue then startLimbPins(pair.glue) end
 	pair.watch = RunService.Heartbeat:Connect(function()
 		local t = pair.target
 		if not (t and t.Parent) or (pair.glue and not isReanimated()) then
@@ -2070,8 +2163,10 @@ local function releasePairWeld()
 		pair.welded = false
 		local safe = pairSafeCFrame()
 		local g = pair.glue
-		-- WeldEngine writes the world CFrame back before it clears the pin. Both bodies then move
-		-- to the safe spot, and only after that does the PuppetRoot weld join them again.
+		-- Loose limbs and WeldEngine's root both get their world CFrame back before their pins are
+		-- cleared, and the limbs go back to Reanimate. Both bodies then move to the safe spot, and
+		-- only after that does the PuppetRoot weld join them again.
+		if g then stopLimbPins(g, safe) end
 		if weldEngine then pcall(weldEngine.detach) end
 		if safe then
 			local roots = pairRoots()

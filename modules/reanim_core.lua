@@ -63,6 +63,7 @@ local S = {
     pole        = {list = {}, skip = {}, render = nil},
     reach       = {arms = {}, skip = {}, render = nil, last = nil, step = nil},
     free        = {skip = {}},
+    bodySync    = {paused = false},
     trickStep   = nil,
     pairStep    = nil,
     clones      = {},
@@ -441,6 +442,12 @@ API.is_reanimated = function()
     return S.flags.reanimated
 end
 
+-- Stops the heartbeat from copying the clone's pose onto the real body, for callers that move the
+-- real body themselves (pair actions pin it to another player). Cleared when Reanimate stops.
+API.set_body_sync_paused = function(paused)
+    S.bodySync.paused = paused == true
+end
+
 API.set_noclip = function(on)
     S.noclip.on = on == true
     if not S.noclip.on then ncRestore() end
@@ -698,11 +705,13 @@ API.reanimate = function(enable, remote, args)
                 local pSkip = S.pole.skip
                 local rSkip = S.reach.skip
                 local fSkip = S.free.skip
-                for _, part in realChar:GetChildren() do
-                    local cp = clone:FindFirstChild(part.Name)
-                    if part:IsA("BasePart") and cp and not pSkip[part] and not rSkip[part] and not fSkip[part] then
-                        part.CFrame  = cp.CFrame
-                        part.Velocity = Vector3.new()
+                if not S.bodySync.paused then
+                    for _, part in realChar:GetChildren() do
+                        local cp = clone:FindFirstChild(part.Name)
+                        if part:IsA("BasePart") and cp and not pSkip[part] and not rSkip[part] and not fSkip[part] then
+                            part.CFrame  = cp.CFrame
+                            part.Velocity = Vector3.new()
+                        end
                     end
                 end
                 if S.pairStep then
@@ -870,6 +879,7 @@ API.reanimate = function(enable, remote, args)
             S.destroyBehavior = nil
         end
         if S.callbacks.on_deactivate then pcall(S.callbacks.on_deactivate) end
+        S.bodySync.paused = false
         S.flags.reanimated = false
         if _G._chillzReanimRunning == API then _G._chillzReanimRunning = nil end
     end
