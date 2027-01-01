@@ -343,33 +343,34 @@ root.BackgroundTransparency = 1
 root:SetAttribute("Persistent", true)
 
 local rootLayout = Instance.new("UIListLayout")
-rootLayout.Padding = UDim.new(0, 6)
+rootLayout.Padding = UDim.new(0, 5)
 rootLayout.SortOrder = Enum.SortOrder.LayoutOrder
 rootLayout.Parent = root
 
 ----------------------------------------------------------------------
 -- NOW PLAYING CARD
 ----------------------------------------------------------------------
-local npCard = card(root, { Size = UDim2.new(1, 0, 0, 190), LayoutOrder = 1 })
+-- Compact: the panel is as narrow as ~200px on phones, so nothing here may assume more width.
+local npCard = card(root, { Size = UDim2.new(1, 0, 0, 134), LayoutOrder = 1 })
 
 -- Album art placeholder
 local artFrame = Instance.new("Frame")
-artFrame.Position = UDim2.new(0, 12, 0, 12)
-artFrame.Size = UDim2.fromOffset(64, 64)
+artFrame.Position = UDim2.new(0, 10, 0, 10)
+artFrame.Size = UDim2.fromOffset(44, 44)
 artFrame.BackgroundColor3 = C.border
 artFrame.BorderSizePixel = 0
 artFrame.Parent = npCard
-UI.corner(artFrame, 10)
+UI.corner(artFrame, 8)
 
 local artIcon = lbl(artFrame, {
 	Size = UDim2.fromScale(1, 1),
 	Text = "♪",
-	TextSize = 28,
+	TextSize = 20,
 	TextXAlignment = Enum.TextXAlignment.Center,
 	TextColor3 = C.subtext,
 	Font = Enum.Font.GothamBold,
 })
-glyph(artIcon, "music", 28, C.subtext)
+glyph(artIcon, "music", 20, C.subtext)
 
 local artImage = Instance.new("ImageLabel")
 artImage.Size = UDim2.fromScale(1, 1)
@@ -378,40 +379,41 @@ artImage.Image = ""
 artImage.ScaleType = Enum.ScaleType.Crop
 artImage.Visible = false
 artImage.Parent = artFrame
-UI.corner(artImage, 10)
+UI.corner(artImage, 8)
 
 -- Title + artist next to art
 local npTitle = lbl(npCard, {
-	Position = UDim2.new(0, 86, 0, 14),
-	Size = UDim2.new(1, -98, 0, 20),
+	Position = UDim2.new(0, 64, 0, 12),
+	Size = UDim2.new(1, -74, 0, 18),
 	Text = "No song playing",
 	Font = Enum.Font.GothamBold,
-	TextSize = 14,
+	TextSize = 13,
 	TextTruncate = Enum.TextTruncate.AtEnd,
 })
 
 local npArtist = lbl(npCard, {
-	Position = UDim2.new(0, 86, 0, 36),
-	Size = UDim2.new(1, -98, 0, 16),
+	Position = UDim2.new(0, 64, 0, 30),
+	Size = UDim2.new(1, -74, 0, 14),
 	Text = "",
-	TextSize = 12,
+	TextSize = 11,
 	TextColor3 = C.subtext,
 	TextTruncate = Enum.TextTruncate.AtEnd,
 })
 
 local npStatus = lbl(npCard, {
-	Position = UDim2.new(0, 86, 0, 54),
-	Size = UDim2.new(1, -98, 0, 14),
+	Position = UDim2.new(0, 64, 0, 44),
+	Size = UDim2.new(1, -74, 0, 12),
 	Text = "",
-	TextSize = 11,
+	TextSize = 10,
+	TextTruncate = Enum.TextTruncate.AtEnd,
 	TextColor3 = C.accent,
 	Visible = false,
 })
 
 -- Download progress bar (below art area)
 local dlBg = Instance.new("Frame")
-dlBg.Position = UDim2.new(0, 12, 0, 82)
-dlBg.Size = UDim2.new(1, -24, 0, 4)
+dlBg.Position = UDim2.new(0, 10, 0, 64)
+dlBg.Size = UDim2.new(1, -20, 0, 4)
 dlBg.BackgroundColor3 = C.border
 dlBg.BorderSizePixel = 0
 dlBg.Visible = false
@@ -428,9 +430,9 @@ UI.corner(dlFill, 2)
 -- Seek bar
 local seekBg, seekFill, seekThumb, seekHit = sliderBar(
 	npCard,
-	UDim2.new(0, 12, 0, 92),
-	UDim2.new(1, -24, 0, 6),
-	12
+	UDim2.new(0, 10, 0, 64),
+	UDim2.new(1, -20, 0, 4),
+	10
 )
 
 local seekDragging = false
@@ -455,92 +457,72 @@ end)
 
 -- Time labels
 local timePos = lbl(npCard, {
-	Position = UDim2.new(0, 12, 0, 104),
-	Size = UDim2.new(0, 50, 0, 14),
+	Position = UDim2.new(0, 10, 0, 72),
+	Size = UDim2.new(0, 50, 0, 12),
 	Text = "0:00",
-	TextSize = 10,
+	TextSize = 9,
 	TextColor3 = C.subtext,
 })
 local timeDur = lbl(npCard, {
 	AnchorPoint = Vector2.new(1, 0),
-	Position = UDim2.new(1, -12, 0, 104),
-	Size = UDim2.new(0, 50, 0, 14),
+	Position = UDim2.new(1, -10, 0, 72),
+	Size = UDim2.new(0, 50, 0, 12),
 	Text = "0:00",
-	TextSize = 10,
+	TextSize = 9,
 	TextColor3 = C.subtext,
 	TextXAlignment = Enum.TextXAlignment.Right,
 })
 
--- Control buttons row
-local ctrlY = 126
-local ctrlW = 42
-local ctrlGap = 8
-local totalCtrlW = ctrlW * 5 + ctrlGap * 4
+-- Control buttons row: shuffle, previous, play, next, repeat, spread evenly across the card so
+-- it fits any panel width (the old fixed 250px row overflowed narrow phone panels).
+local ctrlRow = Instance.new("Frame")
+ctrlRow.Position = UDim2.new(0, 10, 0, 90)
+ctrlRow.Size = UDim2.new(1, -20, 0, 36)
+ctrlRow.BackgroundTransparency = 1
+ctrlRow.Parent = npCard
+local ctrlLayout = Instance.new("UIListLayout")
+ctrlLayout.FillDirection = Enum.FillDirection.Horizontal
+ctrlLayout.HorizontalAlignment = Enum.HorizontalAlignment.Center
+ctrlLayout.VerticalAlignment = Enum.VerticalAlignment.Center
+ctrlLayout.SortOrder = Enum.SortOrder.LayoutOrder
+ctrlLayout.Padding = UDim.new(0, 6)
+pcall(function() ctrlLayout.HorizontalFlex = Enum.UIFlexAlignment.SpaceEvenly end)
+ctrlLayout.Parent = ctrlRow
 
--- prev
-local btnPrev = btn(npCard, {
-	Position = UDim2.new(0.5, -totalCtrlW / 2, 0, ctrlY),
-	Size = UDim2.fromOffset(ctrlW, ctrlW),
-	Text = "⏮",
-	TextSize = 16,
-	TextColor3 = C.subtext,
-	BackgroundColor3 = C.border,
-	BackgroundTransparency = 0,
-})
-UI.corner(btnPrev, ctrlW / 2)
-glyph(btnPrev, "skip-back", 18, C.subtext)
+local function ctrlButton(order, size, color, bg)
+	local b = btn(ctrlRow, {
+		Size = UDim2.fromOffset(size, size),
+		LayoutOrder = order,
+		Text = "",
+		TextSize = 13,
+		TextColor3 = color,
+		BackgroundColor3 = bg,
+		BackgroundTransparency = 0,
+	})
+	UI.corner(b, size / 2)
+	return b
+end
 
--- play (bigger, accent)
-local btnPlay = btn(npCard, {
-	Position = UDim2.new(0.5, -totalCtrlW / 2 + ctrlW + ctrlGap, 0, ctrlY - 4),
-	Size = UDim2.fromOffset(50, 50),
-	Text = "▶",
-	TextSize = 20,
-	TextColor3 = Color3.new(1, 1, 1),
-	BackgroundColor3 = C.accent,
-	BackgroundTransparency = 0,
-})
-UI.corner(btnPlay, 25)
-local playIcon = glyph(btnPlay, "play", 22, Color3.new(1, 1, 1))
+local btnShuffle = ctrlButton(1, 30, C.subtext, C.border)
+btnShuffle.Text = "⇄"
+local shuffleIcon = glyph(btnShuffle, "shuffle", 14, C.subtext)
 
--- next
-local btnNext = btn(npCard, {
-	Position = UDim2.new(0.5, -totalCtrlW / 2 + (ctrlW + ctrlGap) * 2 + 8, 0, ctrlY),
-	Size = UDim2.fromOffset(ctrlW, ctrlW),
-	Text = "⏭",
-	TextSize = 16,
-	TextColor3 = C.subtext,
-	BackgroundColor3 = C.border,
-	BackgroundTransparency = 0,
-})
-UI.corner(btnNext, ctrlW / 2)
-glyph(btnNext, "skip-forward", 18, C.subtext)
+local btnPrev = ctrlButton(2, 30, C.subtext, C.border)
+btnPrev.Text = "⏮"
+glyph(btnPrev, "skip-back", 15, C.subtext)
 
--- shuffle
-local btnShuffle = btn(npCard, {
-	Position = UDim2.new(0.5, -totalCtrlW / 2 + (ctrlW + ctrlGap) * 3 + 8, 0, ctrlY),
-	Size = UDim2.fromOffset(ctrlW, ctrlW),
-	Text = "⇄",
-	TextSize = 14,
-	TextColor3 = C.subtext,
-	BackgroundColor3 = C.border,
-	BackgroundTransparency = 0,
-})
-UI.corner(btnShuffle, ctrlW / 2)
-local shuffleIcon = glyph(btnShuffle, "shuffle", 16, C.subtext)
+local btnPlay = ctrlButton(3, 36, Color3.new(1, 1, 1), C.accent)
+btnPlay.Text = "▶"
+btnPlay.TextSize = 16
+local playIcon = glyph(btnPlay, "play", 17, Color3.new(1, 1, 1))
 
--- loop
-local btnLoop = btn(npCard, {
-	Position = UDim2.new(0.5, -totalCtrlW / 2 + (ctrlW + ctrlGap) * 4 + 8, 0, ctrlY),
-	Size = UDim2.fromOffset(ctrlW, ctrlW),
-	Text = "↻",
-	TextSize = 14,
-	TextColor3 = C.subtext,
-	BackgroundColor3 = C.border,
-	BackgroundTransparency = 0,
-})
-UI.corner(btnLoop, ctrlW / 2)
-local loopIcon = glyph(btnLoop, "repeat", 16, C.subtext)
+local btnNext = ctrlButton(4, 30, C.subtext, C.border)
+btnNext.Text = "⏭"
+glyph(btnNext, "skip-forward", 15, C.subtext)
+
+local btnLoop = ctrlButton(5, 30, C.subtext, C.border)
+btnLoop.Text = "↻"
+local loopIcon = glyph(btnLoop, "repeat", 14, C.subtext)
 
 conn(btnPrev.Activated, function() playPrev() end)
 conn(btnPlay.Activated, function() togglePlay() end)
@@ -555,31 +537,31 @@ end)
 ----------------------------------------------------------------------
 -- VOLUME CARD
 ----------------------------------------------------------------------
-local volCard = card(root, { Size = UDim2.new(1, 0, 0, 40), LayoutOrder = 2 })
+local volCard = card(root, { Size = UDim2.new(1, 0, 0, 32), LayoutOrder = 2 })
 
 local volIcon = lbl(volCard, {
-	Position = UDim2.new(0, 12, 0, 0),
-	Size = UDim2.new(0, 24, 1, 0),
+	Position = UDim2.new(0, 8, 0, 0),
+	Size = UDim2.new(0, 22, 1, 0),
 	Text = "🔊",
-	TextSize = 14,
+	TextSize = 12,
 	TextXAlignment = Enum.TextXAlignment.Center,
 	TextColor3 = C.subtext,
 })
-local volGlyph = glyph(volIcon, "volume-2", 16, C.subtext)
+local volGlyph = glyph(volIcon, "volume-2", 14, C.subtext)
 
 local volBg, volFill, volThumb, volHit = sliderBar(
 	volCard,
-	UDim2.new(0, 42, 0.5, -3),
-	UDim2.new(1, -98, 0, 6),
+	UDim2.new(0, 36, 0.5, -2),
+	UDim2.new(1, -82, 0, 4),
 	10
 )
 
 local volPct = lbl(volCard, {
 	AnchorPoint = Vector2.new(1, 0),
-	Position = UDim2.new(1, -12, 0, 0),
-	Size = UDim2.new(0, 40, 1, 0),
+	Position = UDim2.new(1, -10, 0, 0),
+	Size = UDim2.new(0, 34, 1, 0),
 	Text = "50%",
-	TextSize = 12,
+	TextSize = 11,
 	TextColor3 = C.subtext,
 	TextXAlignment = Enum.TextXAlignment.Right,
 })
@@ -606,7 +588,7 @@ end)
 ----------------------------------------------------------------------
 -- TAB BAR
 ----------------------------------------------------------------------
-local tabCard = card(root, { Size = UDim2.new(1, 0, 0, 36), LayoutOrder = 3 })
+local tabCard = card(root, { Size = UDim2.new(1, 0, 0, 30), LayoutOrder = 3 })
 
 local TABS = { "library", "up next", "search" }
 local tabBtns = {}
@@ -625,7 +607,7 @@ for i, tab in ipairs(TABS) do
 		Position = UDim2.new((i - 1) / #TABS, 0, 0, 0),
 		Size = UDim2.new(1 / #TABS, 0, 1, 0),
 		Text = tab:sub(1, 1):upper() .. tab:sub(2),
-		TextSize = 12,
+		TextSize = 11,
 		TextColor3 = i == 1 and C.text or C.subtext,
 		Font = Enum.Font.GothamBold,
 		ZIndex = 3,
@@ -644,7 +626,9 @@ end
 -- CONTENT AREA
 ----------------------------------------------------------------------
 local contentFrame = Instance.new("Frame")
-contentFrame.Size = UDim2.new(1, 0, 0, 320)
+-- Height follows the rows (see the update loop), capped at CONTENT_MAX_H; past that it scrolls.
+local CONTENT_MAX_H = 230
+contentFrame.Size = UDim2.new(1, 0, 0, 0)
 contentFrame.BackgroundTransparency = 1
 contentFrame.LayoutOrder = 4
 contentFrame.Parent = root
@@ -668,18 +652,18 @@ contentLayout.Parent = contentScroll
 
 -- Search bar (search tab only)
 local searchRow = card(nil, {
-	Size = UDim2.new(1, 0, 0, 46),
+	Size = UDim2.new(1, 0, 0, 38),
 	LayoutOrder = 0,
 })
 
 local searchBox = Instance.new("TextBox")
-searchBox.Position = UDim2.new(0, 12, 0, 7)
-searchBox.Size = UDim2.new(1, -88, 0, 32)
+searchBox.Position = UDim2.new(0, 6, 0, 5)
+searchBox.Size = UDim2.new(1, -56, 0, 28)
 searchBox.PlaceholderText = "Search SoundCloud..."
 searchBox.Text = ""
 searchBox.ClearTextOnFocus = false
 searchBox.Font = Enum.Font.GothamMedium
-searchBox.TextSize = 13
+searchBox.TextSize = 12
 searchBox.TextXAlignment = Enum.TextXAlignment.Left
 searchBox.BackgroundColor3 = C.border
 searchBox.TextColor3 = C.text
@@ -688,26 +672,27 @@ searchBox.BorderSizePixel = 0
 searchBox.Parent = searchRow
 UI.corner(searchBox, 8)
 local sbPad = Instance.new("UIPadding")
-sbPad.PaddingLeft = UDim.new(0, 10)
+sbPad.PaddingLeft = UDim.new(0, 8)
 sbPad.Parent = searchBox
 
 local searchGo = btn(searchRow, {
 	AnchorPoint = Vector2.new(1, 0),
-	Position = UDim2.new(1, -10, 0, 7),
-	Size = UDim2.fromOffset(62, 32),
+	Position = UDim2.new(1, -6, 0, 5),
+	Size = UDim2.fromOffset(40, 28),
 	Text = "Go",
-	TextSize = 14,
+	TextSize = 12,
 	TextColor3 = Color3.new(1, 1, 1),
 	BackgroundColor3 = C.accent,
 	BackgroundTransparency = 0,
 })
-UI.corner(searchGo, 10)
+UI.corner(searchGo, 8)
+glyph(searchGo, "search", 15, Color3.new(1, 1, 1))
 
 conn(searchGo.Activated, function() doSearch(searchBox.Text) end)
 conn(searchBox.FocusLost, function(ep) if ep then doSearch(searchBox.Text) end end)
 
 -- Track row pool
-local ROW_H = 52
+local ROW_H = 42
 local MAX_ROWS = 30
 local rowPool = {}
 
@@ -725,7 +710,7 @@ local function getRow(idx)
 		f.BackgroundColor3 = C.panel
 		f.BorderSizePixel = 0
 		f.GroupTransparency = 0
-		UI.corner(f, 12)
+		UI.corner(f, 10)
 		local stroke = Instance.new("UIStroke")
 		stroke.Thickness = 0.5
 		stroke.Transparency = 0.5
@@ -733,7 +718,7 @@ local function getRow(idx)
 		stroke.Parent = f
 
 		local dot = Instance.new("Frame")
-		dot.Position = UDim2.new(0, 12, 0.5, -3)
+		dot.Position = UDim2.new(0, 10, 0.5, -3)
 		dot.Size = UDim2.fromOffset(6, 6)
 		dot.BackgroundColor3 = C.accent
 		dot.BorderSizePixel = 0
@@ -742,25 +727,25 @@ local function getRow(idx)
 		UI.corner(dot, 3)
 
 		local title = lbl(f, {
-			Position = UDim2.new(0, 12, 0, 8),
-			Size = UDim2.new(1, -56, 0, 18),
+			Position = UDim2.new(0, 10, 0, 6),
+			Size = UDim2.new(1, -46, 0, 16),
 			Text = "",
 			Font = Enum.Font.GothamBold,
-			TextSize = 13,
+			TextSize = 12,
 			TextTruncate = Enum.TextTruncate.AtEnd,
 		})
 		local sub = lbl(f, {
-			Position = UDim2.new(0, 12, 0, 28),
-			Size = UDim2.new(1, -56, 0, 16),
+			Position = UDim2.new(0, 10, 0, 22),
+			Size = UDim2.new(1, -46, 0, 14),
 			Text = "",
-			TextSize = 11,
+			TextSize = 10,
 			TextColor3 = C.subtext,
 			TextTruncate = Enum.TextTruncate.AtEnd,
 		})
 		local delBtn = btn(f, {
 			AnchorPoint = Vector2.new(1, 0.5),
-			Position = UDim2.new(1, -10, 0.5, 0),
-			Size = UDim2.fromOffset(28, 28),
+			Position = UDim2.new(1, -8, 0.5, 0),
+			Size = UDim2.fromOffset(24, 24),
 			Text = "X",
 			TextSize = 12,
 			TextColor3 = Color3.fromRGB(255, 100, 100),
@@ -769,21 +754,21 @@ local function getRow(idx)
 			ZIndex = 7,
 			Visible = false,
 		})
-		UI.corner(delBtn, 14)
-		glyph(delBtn, "x", 14, Color3.fromRGB(255, 100, 100))
+		UI.corner(delBtn, 12)
+		glyph(delBtn, "x", 12, Color3.fromRGB(255, 100, 100))
 		local actionBtn = btn(f, {
 			AnchorPoint = Vector2.new(1, 0.5),
-			Position = UDim2.new(1, -10, 0.5, 0),
-			Size = UDim2.fromOffset(32, 32),
+			Position = UDim2.new(1, -8, 0.5, 0),
+			Size = UDim2.fromOffset(26, 26),
 			Text = "+",
-			TextSize = 20,
+			TextSize = 16,
 			TextColor3 = C.accent,
 			BackgroundColor3 = C.border,
 			BackgroundTransparency = 0,
 			ZIndex = 6,
 		})
-		UI.corner(actionBtn, 16)
-		glyph(actionBtn, "plus", 18, C.accent)
+		UI.corner(actionBtn, 13)
+		glyph(actionBtn, "plus", 15, C.accent)
 		local mainBtn = Instance.new("TextButton")
 		mainBtn.Size = UDim2.fromScale(1, 1)
 		mainBtn.BackgroundTransparency = 1
@@ -879,23 +864,23 @@ local function renderContent()
 		local dur = item.track.duration and item.track.duration > 0 and (" · " .. fmt(item.track.duration)) or ""
 		r.sub.Text = (item.track.artist or "") .. dur
 		r.dot.Visible = item.playing
-		r.title.Position = item.playing and UDim2.new(0, 24, 0, 8) or UDim2.new(0, 12, 0, 8)
-		r.sub.Position = item.playing and UDim2.new(0, 24, 0, 28) or UDim2.new(0, 12, 0, 28)
+		r.title.Position = item.playing and UDim2.new(0, 22, 0, 6) or UDim2.new(0, 10, 0, 6)
+		r.sub.Position = item.playing and UDim2.new(0, 22, 0, 22) or UDim2.new(0, 10, 0, 22)
 		r.title.TextColor3 = item.playing and C.accent or C.text
 		local showDel = item.mode == "play" and tab == "library"
 		local showAdd = item.mode == "add"
 		r.actionBtn.Visible = showAdd
 		r.delBtn.Visible = showDel
 		if showDel then
-			r.delBtn.Position = UDim2.new(1, -10, 0.5, 0)
-			r.title.Size = UDim2.new(1, -52, 0, 18)
-			r.sub.Size = UDim2.new(1, -52, 0, 16)
+			r.delBtn.Position = UDim2.new(1, -8, 0.5, 0)
+			r.title.Size = UDim2.new(1, -44, 0, 16)
+			r.sub.Size = UDim2.new(1, -44, 0, 14)
 		elseif showAdd then
-			r.title.Size = UDim2.new(1, -56, 0, 18)
-			r.sub.Size = UDim2.new(1, -56, 0, 16)
+			r.title.Size = UDim2.new(1, -46, 0, 16)
+			r.sub.Size = UDim2.new(1, -46, 0, 14)
 		else
-			r.title.Size = UDim2.new(1, -24, 0, 18)
-			r.sub.Size = UDim2.new(1, -24, 0, 16)
+			r.title.Size = UDim2.new(1, -20, 0, 16)
+			r.sub.Size = UDim2.new(1, -20, 0, 14)
 		end
 		r.frame.BackgroundColor3 = item.playing and Color3.new(
 			C.panel.R * 0.8 + C.accent.R * 0.2,
@@ -1023,6 +1008,10 @@ updateConn = RunService.Heartbeat:Connect(function()
 
 	-- Content
 	renderContent()
+	local contentH = math.min(contentLayout.AbsoluteContentSize.Y, CONTENT_MAX_H)
+	if math.abs(contentFrame.Size.Y.Offset - contentH) > 1 then
+		contentFrame.Size = UDim2.new(1, 0, 0, contentH)
+	end
 
 	-- Auto-size
 	local h = rootLayout.AbsoluteContentSize.Y
