@@ -126,6 +126,7 @@ local require = env.require
             if offset.Position.Magnitude > 12 then offset = CFrame.new(3, 0, 0) end
         end
         local poses = {}
+        local rigAt = os.clock()
         local function step()
             if not (API.is_reanimated and API.is_reanimated()) then return "Reanimation stopped" end
             if not plr.Parent then return plr.DisplayName .. " left" end
@@ -140,6 +141,15 @@ local require = env.require
                     if motor.Parent then motor.C0 = c0 end
                 end
             end
+            -- Re-read the target's rig every second (and at once if its torso is gone): a player
+            -- who turns reanimate on mid-mimic, or whose game rebuilds their limbs, gets new joints
+            -- or parts, and the old rig would keep reading stale limbs and freeze the copy.
+            local now = os.clock()
+            if now - rigAt > 1 or not (rig.root and rig.root.p1 and rig.root.p1.Parent == char) then
+                rigAt = now
+                local okN, nr = pcall(K.rig, char)
+                if okN and nr and #nr.joints > 0 then rig = nr end
+            end
             local ref, thrp = anchor(char, rig)
             if not ref then return nil end
             local targetHRP = thrp or char:FindFirstChild("HumanoidRootPart")
@@ -153,7 +163,11 @@ local require = env.require
                 if ok and r then poses[j.name] = r end
             end
             local rr = rig.root
-            poses[rr.name] = (ref * rr.c0):Inverse() * (rr.p1.CFrame * rr.c1)
+            local rp = (ref * rr.c0):Inverse() * (rr.p1.CFrame * rr.c1)
+            -- Keep the torso on your root: copy its lean and turn, not a far-off position (a
+            -- reanimated target's torso can sit well away from the frame it is measured from).
+            if rp.Position.Magnitude > 3 then rp = rp - rp.Position end
+            poses[rr.name] = rp
             if not acMap then
                 for name, r in poses do
                     local motor = joints[name]
