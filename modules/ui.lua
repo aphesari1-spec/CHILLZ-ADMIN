@@ -528,11 +528,12 @@ UI.themed(indicatorStroke, { Color = "accent" })
 local PANEL_OPEN = UDim2.new(1, -(NAV_W + MARGIN * 2), 0.5, 0)
 local PANEL_CLOSED = UDim2.new(1, 500, 0.5, 0)
 
--- The open panel can be dragged up and down by its header; this is how far it sits from centre
--- (unscaled px, saved as cfg.panelY). A "Reset position" button shows while it is moved.
+-- The open panel can be dragged anywhere by its header; this is how far it sits from its normal
+-- spot (unscaled px, saved as cfg.panelX / cfg.panelY). A "Reset position" button shows while moved.
+local panelXOff = tonumber(ctx.cfg.panelX) or 0
 local panelYOff = tonumber(ctx.cfg.panelY) or 0
 local function panelOpenPos()
-	return UDim2.new(1, -(NAV_W + MARGIN * 2), 0.5, panelYOff)
+	return UDim2.new(1, -(NAV_W + MARGIN * 2) + panelXOff, 0.5, panelYOff)
 end
 local updateResetBtn = function() end -- set once the reset button exists
 
@@ -1914,27 +1915,38 @@ function UI.close()
 end
 
 ----------------------------------------------------------------------
--- Moving the panel up and down, and the reset button
+-- Moving the panel around, and the reset button
 ----------------------------------------------------------------------
--- Keeps the panel on screen: at most half the free height above or below centre.
-local function clampPanelY(off, logicalH)
-	local h = logicalH or (root.AbsoluteSize.Y / math.max(uiScale.Scale, 0.01))
-	if not (h and h > 50) then
-		return off
+-- Keeps the whole panel on screen (unscaled px). Its right edge normally sits left of the navbar;
+-- moved, it may go anywhere from the left edge to the right edge, over the navbar too.
+local function clampPanel(x, y, logicalW, logicalH)
+	local k = math.max(uiScale.Scale, 0.01)
+	local w = logicalW or (root.AbsoluteSize.X / k)
+	local h = logicalH or (root.AbsoluteSize.Y / k)
+	if not (w and w > 50 and h and h > 50) then
+		return x, y
 	end
-	local lim = math.max(0, (h - panel.Size.Y.Offset) / 2 - MARGIN)
-	return math.clamp(off, -lim, lim)
+	local limY = math.max(0, (h - panel.Size.Y.Offset) / 2 - MARGIN)
+	local minX = math.min(0, MARGIN + panel.Size.X.Offset - w + NAV_W + MARGIN * 2)
+	local maxX = NAV_W + MARGIN
+	return math.clamp(x, minX, maxX), math.clamp(y, -limY, limY)
 end
 
-local function savePanelY()
+local function isMoved()
+	return math.abs(panelXOff) > 0.5 or math.abs(panelYOff) > 0.5
+end
+
+local function savePanelPos()
+	ctx.cfg.panelX = math.abs(panelXOff) > 0.5 and math.floor(panelXOff + 0.5) or nil
 	ctx.cfg.panelY = math.abs(panelYOff) > 0.5 and math.floor(panelYOff + 0.5) or nil
 	ctx.config.autosave()
 end
 
--- Top-left of the screen, only while the panel is open and moved from its normal spot.
+-- Top-right of the screen, just left of the navbar, only while the panel is open and moved.
 local resetBtn = UI.new("TextButton", {
 	Name = "ResetPanelPosition",
-	Position = UDim2.fromOffset(MARGIN + 4, MARGIN),
+	AnchorPoint = Vector2.new(1, 0),
+	Position = UDim2.new(1, -(NAV_W + MARGIN * 2), 0, MARGIN),
 	Size = UDim2.fromOffset(134, 30),
 	AutoButtonColor = false,
 	Text = "",
@@ -1970,12 +1982,12 @@ local resetLbl = text(resetBtn, {
 UI.themed(resetLbl, { TextColor3 = "text" })
 
 updateResetBtn = function()
-	resetBtn.Visible = isOpen and math.abs(panelYOff) > 0.5
+	resetBtn.Visible = isOpen and isMoved()
 end
 
 function UI.resetPanelPosition()
-	panelYOff = 0
-	savePanelY()
+	panelXOff, panelYOff = 0, 0
+	savePanelPos()
 	if isOpen then
 		tween(panel, SMOOTH, { Position = panelOpenPos() })
 	end
@@ -1996,18 +2008,22 @@ local dragZone = UI.new("TextButton", {
 	ZIndex = 5,
 	Parent = panel,
 })
-local dragInput, dragStartY, dragStartOff = nil, 0, 0
+local dragInput, dragStart, dragStartX, dragStartY = nil, Vector2.zero, 0, 0
 ctx.bind(dragZone.InputBegan, function(input)
 	local t = input.UserInputType
 	if isOpen and (t == Enum.UserInputType.MouseButton1 or t == Enum.UserInputType.Touch) then
-		dragInput, dragStartY, dragStartOff = input, input.Position.Y, panelYOff
+		dragInput = input
+		dragStart = Vector2.new(input.Position.X, input.Position.Y)
+		dragStartX, dragStartY = panelXOff, panelYOff
 	end
 end)
 ctx.bind(UserInputService.InputChanged, function(input)
 	if not dragInput then return end
 	if input ~= dragInput and input.UserInputType ~= Enum.UserInputType.MouseMovement then return end
-	local dy = (input.Position.Y - dragStartY) / math.max(uiScale.Scale, 0.01)
-	panelYOff = clampPanelY(dragStartOff + dy)
+	local k = math.max(uiScale.Scale, 0.01)
+	local dx = (input.Position.X - dragStart.X) / k
+	local dy = (input.Position.Y - dragStart.Y) / k
+	panelXOff, panelYOff = clampPanel(dragStartX + dx, dragStartY + dy)
 	panel.Position = panelOpenPos()
 	updateResetBtn()
 end)
@@ -2015,7 +2031,7 @@ ctx.bind(UserInputService.InputEnded, function(input)
 	if not dragInput then return end
 	if input == dragInput or input.UserInputType == Enum.UserInputType.MouseButton1 then
 		dragInput = nil
-		savePanelY()
+		savePanelPos()
 	end
 end)
 
@@ -2610,7 +2626,7 @@ function UI.layout()
 	maxPanelH = math.floor(math.min(math.max(160, h - MARGIN * 2) * math.clamp(tonumber(ctx.cfg.panelH) or 1, 0.5, 1), 560))
 	fitPanel(false)
 	PANEL_CLOSED = UDim2.new(1, panelW + 60, 0.5, 0)
-	panelYOff = clampPanelY(panelYOff, h)
+	panelXOff, panelYOff = clampPanel(panelXOff, panelYOff, w, h)
 	panel.Position = isOpenRef() and panelOpenPos() or PANEL_CLOSED
 	updateResetBtn()
 
