@@ -1735,7 +1735,6 @@ end
 -- Real root moves for positioning (no lag); reanim clone plays the emote (others can see it).
 local pairLoopConn = nil
 local pairTarget = nil
-local pairAutoReanim = false
 local pairOrigC0 = {}
 
 local EMOTE_BASE = "https://raw.githubusercontent.com/aphesari1-spec/CHILLZ-ADMIN/refs/heads/claude/dreamy-meitner-gsnrai/"
@@ -1776,55 +1775,99 @@ local PAIR_EMOTES = {
 	thrust = "emotes/library/6sydeney_thrust_up.lua",
 }
 
+local pairEmoteConn = nil
+local pairEmoteCache = {}
+
 local function playPairEmote(actionId)
 	local file = PAIR_EMOTES[actionId]
 	if not file then return end
-	local R = ctx.reanim
-	if not R then return end
+	local url = EMOTE_BASE .. file
 	task.spawn(function()
-		local wasOff = not (R.is_reanimated and R.is_reanimated())
-		if wasOff then
-			local rok, rerr = pcall(R.reanimate, true)
-			if not rok then return end
-			if type(rerr) == "string" and rerr ~= "" and rerr ~= "Already active" then return end
-			pairAutoReanim = true
-			task.wait(0.3)
+		local kfData = pairEmoteCache[url]
+		if not kfData then
+			local ok, raw = pcall(game.HttpGet, game, url)
+			if not ok or not raw or #raw < 20 then return end
+			local ok2, fn = pcall(loadstring, raw)
+			if not ok2 or type(fn) ~= "function" then return end
+			local ok3, data = pcall(fn)
+			if not ok3 or type(data) ~= "table" then return end
+			kfData = data
+			pairEmoteCache[url] = data
 		end
-		if not pairLoopConn and not pairTarget then return end
-		local ok, err = pcall(R.play_animation, EMOTE_BASE .. file, 1)
-		if not ok then
-			ctx.notify("Pair", "Emote failed: " .. tostring(err), 2)
+		local myChar = getChar()
+		if not myChar then return end
+		local motors = {}
+		for _, d in myChar:GetDescendants() do
+			if d:IsA("Motor6D") and d.Part1 then
+				local name = d.Part1.Name
+				if not pairOrigC0[d] then
+					pairOrigC0[d] = d.C0
+				end
+				motors[name] = d
+			end
 		end
+		local frames = kfData
+		if not frames or #frames == 0 then return end
+		local startTime = tick()
+		local totalTime = frames[#frames].t or 1
+		if pairEmoteConn then pairEmoteConn:Disconnect() end
+		pairEmoteConn = RunService.Heartbeat:Connect(function()
+			if not pairTarget then
+				if pairEmoteConn then pairEmoteConn:Disconnect(); pairEmoteConn = nil end
+				return
+			end
+			local elapsed = (tick() - startTime) % totalTime
+			local f1, f2 = frames[1], frames[#frames]
+			for i = 1, #frames - 1 do
+				if frames[i].t <= elapsed and frames[i + 1].t >= elapsed then
+					f1, f2 = frames[i], frames[i + 1]
+					break
+				end
+			end
+			local alpha = 0
+			if f2.t ~= f1.t then
+				alpha = (elapsed - f1.t) / (f2.t - f1.t)
+			end
+			for partName, motor in motors do
+				local pose1 = f1.p and f1.p[partName]
+				local pose2 = f2.p and f2.p[partName]
+				if pose1 and pose2 and pairOrigC0[motor] then
+					local cf = pose1:Lerp(pose2, alpha)
+					motor.C0 = pairOrigC0[motor] * cf
+				end
+			end
+		end)
 	end)
 end
 
 local function stopPairAction()
 	if pairLoopConn then pairLoopConn:Disconnect(); pairLoopConn = nil end
-	local R = ctx.reanim
-	if R then
-		if R.stop_animation then pcall(R.stop_animation) end
-		if R.mimic_active and R.mimic_active() then pcall(R.mimic_stop, "Stopped") end
-	end
+	if pairEmoteConn then pairEmoteConn:Disconnect(); pairEmoteConn = nil end
 	for motor, c0 in pairOrigC0 do
 		if motor.Parent then pcall(function() motor.C0 = c0 end) end
 	end
 	table.clear(pairOrigC0)
 	local myRoot = getRoot()
 	if myRoot and myRoot.Parent then
-		if type(sethiddenproperty) == "function" then
-			pcall(sethiddenproperty, myRoot, "PhysicsRepRootPart", nil)
-		end
 		myRoot.AssemblyLinearVelocity = Vector3.zero
 		myRoot.AssemblyAngularVelocity = Vector3.zero
 	end
 	local char = getChar()
 	if char then
 		local animScript = char:FindFirstChild("Animate")
-		if animScript then animScript.Enabled = true end
-	end
-	if pairAutoReanim then
-		pairAutoReanim = false
-		if R then pcall(R.reanimate, false) end
+		if animScript then
+			animScript.Enabled = false
+			task.defer(function()
+				animScript.Enabled = true
+			end)
+		end
+		local hum = char:FindFirstChildOfClass("Humanoid")
+		if hum then
+			local animator = hum:FindFirstChildOfClass("Animator")
+			if animator then
+				for _, t in animator:GetPlayingAnimationTracks() do t:Stop(0) end
+			end
+		end
 	end
 	pairTarget = nil
 end
@@ -1844,7 +1887,6 @@ local function pairLoop(plr, offsetFn)
 	end
 	local animScript = myChar:FindFirstChild("Animate")
 	if animScript then animScript.Enabled = false end
-	local R = ctx.reanim
 	pairLoopConn = RunService.Heartbeat:Connect(function()
 		local tChar = plr and plr.Character
 		local tRoot = tChar and tChar:FindFirstChild("HumanoidRootPart")
@@ -1855,14 +1897,6 @@ local function pairLoop(plr, offsetFn)
 		local cf = offsetFn(tRoot.CFrame)
 		myRoot.CFrame = cf
 		myRoot.AssemblyLinearVelocity = Vector3.zero
-		if R and R.get_clone then
-			local clone = R.get_clone(LP)
-			local cloneRoot = clone and clone:FindFirstChild("HumanoidRootPart")
-			if cloneRoot then
-				cloneRoot.CFrame = cf
-				cloneRoot.AssemblyLinearVelocity = Vector3.zero
-			end
-		end
 	end)
 end
 
@@ -1889,15 +1923,6 @@ local function pairSnap(plr, offsetFn)
 	local cf = offsetFn(theirRoot.CFrame)
 	myRoot.CFrame = cf
 	myRoot.AssemblyLinearVelocity = Vector3.zero
-	local R = ctx.reanim
-	if R and R.get_clone then
-		local clone = R.get_clone(LP)
-		local cloneRoot = clone and clone:FindFirstChild("HumanoidRootPart")
-		if cloneRoot then
-			cloneRoot.CFrame = cf
-			cloneRoot.AssemblyLinearVelocity = Vector3.zero
-		end
-	end
 end
 
 local function runPairAction(plr, actionId)
@@ -1938,36 +1963,11 @@ local function runPairAction(plr, actionId)
 		end
 		local animScript = myChar:FindFirstChild("Animate")
 		if animScript then animScript.Enabled = false end
-		local R = ctx.reanim
-		local cloneRoot, cloneMotors
-		if R then
-			local wasOff = not (R.is_reanimated and R.is_reanimated())
-			if wasOff then
-				local rok, rerr = pcall(R.reanimate, true)
-				if rok and (type(rerr) ~= "string" or rerr == "" or rerr == "Already active") then
-					pairAutoReanim = true
-					task.wait(0.3)
-				end
-			end
-			local clone = R.get_clone and R.get_clone(LP)
-			if clone then
-				cloneRoot = clone:FindFirstChild("HumanoidRootPart")
-				cloneMotors = {}
-				for _, d in clone:GetDescendants() do
-					if d:IsA("Motor6D") and d.Part1 then
-						cloneMotors[d.Part1.Name] = d
-						pairOrigC0[d] = d.C0
-					end
-				end
-				local cloneHum = clone:FindFirstChildOfClass("Humanoid")
-				if cloneHum then
-					local cloneAnimator = cloneHum:FindFirstChildOfClass("Animator")
-					if cloneAnimator then
-						for _, t in cloneAnimator:GetPlayingAnimationTracks() do t:Stop(0) end
-					end
-				end
-				local cloneAnim = clone:FindFirstChild("Animate")
-				if cloneAnim then cloneAnim.Enabled = false end
+		local myMotors = {}
+		for _, d in myChar:GetDescendants() do
+			if d:IsA("Motor6D") and d.Part1 then
+				myMotors[d.Part1.Name] = d
+				pairOrigC0[d] = d.C0
 			end
 		end
 		pairLoopConn = RunService.Heartbeat:Connect(function()
@@ -1977,21 +1977,14 @@ local function runPairAction(plr, actionId)
 				stopPairAction()
 				return
 			end
-			local cf = theirRoot.CFrame * CFrame.new(xOff, 0, 0)
-			myRoot.CFrame = cf
+			myRoot.CFrame = theirRoot.CFrame * CFrame.new(xOff, 0, 0)
 			myRoot.AssemblyLinearVelocity = Vector3.zero
-			if cloneRoot and cloneRoot.Parent then
-				cloneRoot.CFrame = cf
-				cloneRoot.AssemblyLinearVelocity = Vector3.zero
-			end
-			if cloneMotors then
-				for _, d in theirChar:GetDescendants() do
-					if d:IsA("Motor6D") and d.Part0 and d.Part1 then
-						local cm = cloneMotors[d.Part1.Name]
-						if cm and pairOrigC0[cm] then
-							local pose = (d.Part0.CFrame * d.C0):Inverse() * (d.Part1.CFrame * d.C1)
-							cm.C0 = pairOrigC0[cm] * pose
-						end
+			for _, d in theirChar:GetDescendants() do
+				if d:IsA("Motor6D") and d.Part0 and d.Part1 then
+					local myMotor = myMotors[d.Part1.Name]
+					if myMotor and pairOrigC0[myMotor] then
+						local pose = (d.Part0.CFrame * d.C0):Inverse() * (d.Part1.CFrame * d.C1)
+						myMotor.C0 = pairOrigC0[myMotor] * pose
 					end
 				end
 			end
