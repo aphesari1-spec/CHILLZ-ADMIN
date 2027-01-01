@@ -1977,6 +1977,12 @@ local function getWeldEngine()
 		return nil
 	end
 	weldEngine = res
+	-- WeldEngine's own limb pin freezes each loose limb at the spot it had 1.2 s after the
+	-- ragdoll started, every frame. Reanimate places those same limbs every frame for the pose,
+	-- so the two fought: for other players your limbs flickered between the two spots (the
+	-- "teleporting in a small radius") and an arm could stay stretched out. Reanimate does the
+	-- limbs; WeldEngine only pins the root.
+	res.config.noLagPin = false
 	res.config.onNotify = function(title, message)
 		ctx.notify(title, message, 2)
 	end
