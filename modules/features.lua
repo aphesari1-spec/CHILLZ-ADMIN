@@ -1731,16 +1731,18 @@ local function joinFriend(p)
 	end
 end
 
--- Pair actions: position local player relative to a target player.
--- Real root moves for positioning (no lag); reanim clone plays the emote (others can see it).
--- We never touch the clone root — the reanim engine syncs it to the real root on its own.
-local pairLoopConn = nil
-local pairTarget = nil
-local pairAutoReanim = false
-local pairOrigC0 = {}
-local pairSavedWalkSpeed = nil
-local pairSavedJumpPower = nil
-local pairSavedJumpHeight = nil
+-- Pair actions pin your root to the target's root through the hidden PhysicsRepRootPart property.
+-- While pinned, Roblox replicates root.CFrame relative to the target and other players place you with
+-- their own copy of the target, so you never trail behind. root.CFrame therefore holds the offset, not a
+-- world CFrame: a world CFrame would apply the target's CFrame twice. Locally the body sits near the
+-- origin, so a ghost copy is drawn at the world pose and the camera is shifted onto it.
+local PAIR_GAP_HOLD = 2
+local pair = {
+	target = nil, actionId = nil, mode = nil, gen = 0, active = false, pinned = false,
+	offsetFn = nil, goal = nil, lastSeen = 0, conns = {}, autoReanim = false, saved = nil,
+	ghost = nil, ghostMap = nil, hidden = nil, origC0 = {}, animScript = nil, animWas = nil,
+}
+local stopPairAction
 
 local EMOTE_BASE = "https://raw.githubusercontent.com/aphesari1-spec/CHILLZ-ADMIN/refs/heads/claude/dreamy-meitner-gsnrai/"
 
@@ -1780,157 +1782,339 @@ local PAIR_EMOTES = {
 	thrust = "emotes/library/6sydeney_thrust_up.lua",
 }
 
-local function playPairEmote(actionId)
-	local file = PAIR_EMOTES[actionId]
-	if not file then return end
-	local R = ctx.reanim
-	if not R then return end
-	task.spawn(function()
-		local wasOff = not (R.is_reanimated and R.is_reanimated())
-		if wasOff then
-			local rok, rerr = pcall(R.reanimate, true)
-			if not rok then return end
-			if type(rerr) == "string" and rerr ~= "" and rerr ~= "Already active" then return end
-			pairAutoReanim = true
-			task.wait(0.3)
-		end
-		if not pairTarget then return end
-		local ok, err = pcall(R.play_animation, EMOTE_BASE .. file, 1)
-		if not ok then
-			ctx.notify("Pair", "Emote failed: " .. tostring(err), 2)
-		end
-	end)
+local instanceHandle = nil
+if typeof(getrenv) == "function" then
+	local ok, env = pcall(getrenv)
+	if ok and type(env) == "table" then instanceHandle = env.InstanceHandle end
 end
 
-local function stopPairAction()
-	if pairLoopConn then pairLoopConn:Disconnect(); pairLoopConn = nil end
+local function canPin()
+	return typeof(sethiddenproperty) == "function"
+end
+
+local function setPin(part, target)
+	pcall(sethiddenproperty, part, "PhysicsRepRootPart", target)
+	if instanceHandle then
+		pcall(function() sethiddenproperty(part, "PhysicsRepRootRef", instanceHandle.new(target)) end)
+	end
+end
+
+-- While reanimated, LP.Character is the clone and the real body is welded to the clone root, so both
+-- roots get the pin and the same CFrame.
+local function pairRoots()
+	local roots = {}
+	local r = getRoot()
+	if r then roots[1] = r end
 	local R = ctx.reanim
-	if R and R.stop_animation then pcall(R.stop_animation) end
-	for motor, c0 in pairOrigC0 do
-		if motor.Parent then pcall(function() motor.C0 = c0 end) end
+	local real = R and R.get_real_character and R.get_real_character(LP)
+	local rr = real and real:FindFirstChild("HumanoidRootPart")
+	if rr and rr ~= r then roots[#roots + 1] = rr end
+	return roots
+end
+
+-- The body others see and emotes move: the real character while reanimated.
+local function pairBody()
+	local R = ctx.reanim
+	if R and R.is_reanimated and R.is_reanimated() and R.get_anim_body then
+		local body = R.get_anim_body(LP)
+		if body then return body end
 	end
-	table.clear(pairOrigC0)
-	local myRoot = getRoot()
-	if myRoot and myRoot.Parent then
-		myRoot.AssemblyLinearVelocity = Vector3.zero
-		myRoot.AssemblyAngularVelocity = Vector3.zero
+	return getChar()
+end
+
+local function pairTargetRoot()
+	local t = pair.target
+	local c = t and t.Parent and t.Character
+	return c and c:FindFirstChild("HumanoidRootPart")
+end
+
+local function pairHold()
+	if not pair.active then return end
+	local tr = pairTargetRoot()
+	if not tr then return end
+	pair.lastSeen = os.clock()
+	local rel = pair.offsetFn(CFrame.identity)
+	pair.goal = tr.CFrame * rel
+	for _, r in pairRoots() do
+		if pair.pinned then
+			setPin(r, tr)
+			r.CFrame = rel
+		else
+			r.CFrame = pair.goal
+		end
+		r.AssemblyLinearVelocity = Vector3.zero
+		r.AssemblyAngularVelocity = Vector3.zero
 	end
-	if pairAutoReanim then
-		pairAutoReanim = false
-		if R then pcall(R.reanimate, false) end
+end
+
+local function pairView()
+	if not (pair.active and pair.pinned and pair.goal) then return end
+	local root = getRoot()
+	if not root then return end
+	local cam = workspace.CurrentCamera
+	if cam then
+		local shift = pair.goal.Position - root.Position
+		cam.CFrame = cam.CFrame + shift
+		cam.Focus = cam.Focus + shift
 	end
+	if pair.ghostMap then
+		local toWorld = pair.goal * root.CFrame:Inverse()
+		for src, dst in pair.ghostMap do
+			if src.Parent then dst.CFrame = toWorld * src.CFrame end
+		end
+	end
+	if pair.hidden then
+		for _, p in pair.hidden do p.LocalTransparencyModifier = 1 end
+	end
+end
+
+local GHOST_STRIP = { "LuaSourceContainer", "JointInstance", "WeldConstraint", "Constraint", "BodyMover", "ForceField", "Sound", "Animator" }
+
+local function buildGhost(body)
+	local tagged, unarchived = {}, {}
+	for _, d in body:GetDescendants() do
+		if not d.Archivable then
+			unarchived[#unarchived + 1] = d
+			d.Archivable = true
+		end
+		if d:IsA("BasePart") then
+			tagged[#tagged + 1] = d
+			d:SetAttribute("ChillzGhostSrc", #tagged)
+		end
+	end
+	local bodyArchivable = body.Archivable
+	body.Archivable = true
+	local ok, ghost = pcall(body.Clone, body)
+	body.Archivable = bodyArchivable
+	for _, d in unarchived do d.Archivable = false end
+	for _, p in tagged do p:SetAttribute("ChillzGhostSrc", nil) end
+	if not ok or not ghost then return nil end
+	for _, d in ghost:GetDescendants() do
+		for _, cls in GHOST_STRIP do
+			if d:IsA(cls) then pcall(d.Destroy, d); break end
+		end
+	end
+	local map = {}
+	for _, d in ghost:GetDescendants() do
+		if d:IsA("BasePart") then
+			local src = tagged[d:GetAttribute("ChillzGhostSrc") or 0]
+			d:SetAttribute("ChillzGhostSrc", nil)
+			d.Anchored = true
+			d.CanCollide = false
+			d.CanQuery = false
+			d.CanTouch = false
+			if src then map[src] = d end
+		elseif d:IsA("Humanoid") then
+			d.DisplayDistanceType = Enum.HumanoidDisplayDistanceType.None
+			d.HealthDisplayType = Enum.HumanoidHealthDisplayType.AlwaysOff
+		end
+	end
+	ghost.Name = "ChillzPairGhost"
+	ghost.Parent = workspace
+	return ghost, map
+end
+
+local function ensurePairReanim()
+	local R = ctx.reanim
+	if not R or (R.is_reanimated and R.is_reanimated()) then return false end
+	local ok, res = pcall(R.reanimate, true)
+	if not ok or (type(res) == "string" and res ~= "") then
+		if res ~= "Already active" then ctx.notify("Pair", "Reanimate failed: " .. tostring(res), 2) end
+		return false
+	end
+	task.wait(0.3)
+	return true
+end
+
+local function freezePairHumanoid()
 	local char = getChar()
-	if char then
-		local hum = char:FindFirstChildOfClass("Humanoid")
-		if hum then
-			if pairSavedWalkSpeed then hum.WalkSpeed = pairSavedWalkSpeed end
-			if pairSavedJumpPower then hum.JumpPower = pairSavedJumpPower end
-			if pairSavedJumpHeight then hum.JumpHeight = pairSavedJumpHeight end
-			hum.PlatformStand = false
-			pcall(function() hum:ChangeState(Enum.HumanoidStateType.GettingUp) end)
-			task.defer(function()
-				if hum and hum.Parent then
-					pcall(function() hum:ChangeState(Enum.HumanoidStateType.Running) end)
-				end
-			end)
-			local animator = hum:FindFirstChildOfClass("Animator")
-			if animator then
-				for _, t in animator:GetPlayingAnimationTracks() do t:Stop(0) end
-			end
-		end
-		pairSavedWalkSpeed = nil
-		pairSavedJumpPower = nil
-		pairSavedJumpHeight = nil
-		local animScript = char:FindFirstChild("Animate")
-		if animScript then
-			animScript.Enabled = false
-			task.defer(function()
-				if animScript and animScript.Parent then
-					animScript.Enabled = true
-				end
-			end)
-		end
-	end
-	pairTarget = nil
+	local hum = char and char:FindFirstChildOfClass("Humanoid")
+	if not hum then return end
+	pair.saved = { hum = hum, ws = hum.WalkSpeed, jp = hum.JumpPower, jh = hum.JumpHeight, rotate = hum.AutoRotate }
+	hum.WalkSpeed = 0
+	hum.JumpPower = 0
+	hum.JumpHeight = 0
+	hum.AutoRotate = false
 end
 
-local function freezeHumanoid(myChar)
-	local hum = myChar:FindFirstChildOfClass("Humanoid")
-	if hum then
-		pairSavedWalkSpeed = hum.WalkSpeed
-		pairSavedJumpPower = hum.JumpPower
-		pairSavedJumpHeight = hum.JumpHeight
-		hum.WalkSpeed = 0
-		hum.JumpPower = 0
-		hum.JumpHeight = 0
-		local animator = hum:FindFirstChildOfClass("Animator")
-		if animator then
-			for _, t in animator:GetPlayingAnimationTracks() do t:Stop(0) end
-		end
-	end
-	local animScript = myChar:FindFirstChild("Animate")
-	if animScript then animScript.Enabled = false end
-end
-
-local function pairLoop(plr, offsetFn)
-	stopPairAction()
-	pairTarget = plr
-	local myRoot = getRoot()
-	local myChar = getChar()
-	if not myRoot or not myChar then return end
-	freezeHumanoid(myChar)
-	local R = ctx.reanim
-	pairLoopConn = RunService.Heartbeat:Connect(function()
-		local tChar = plr and plr.Character
-		local tRoot = tChar and tChar:FindFirstChild("HumanoidRootPart")
-		if not myRoot or not myRoot.Parent or not tRoot or not plr.Parent then
+local function startPairHold(offsetFn)
+	pair.offsetFn = offsetFn
+	pair.pinned = canPin()
+	pair.lastSeen = os.clock()
+	pair.active = true
+	if typeof(setsimulationradius) == "function" then pcall(setsimulationradius, 1e8, 1e8) end
+	-- Roblox clears PhysicsRepRootPart during simulation, so the pin is re-asserted at every stage.
+	pair.conns[#pair.conns + 1] = RunService.PreSimulation:Connect(pairHold)
+	pair.conns[#pair.conns + 1] = RunService.Heartbeat:Connect(function()
+		local t = pair.target
+		if not (t and t.Parent) or not getRoot() or os.clock() - pair.lastSeen > PAIR_GAP_HOLD then
 			stopPairAction()
 			return
 		end
-		local cf = offsetFn(tRoot.CFrame)
-		myRoot.CFrame = cf
-		myRoot.AssemblyLinearVelocity = Vector3.zero
-		myRoot.AssemblyAngularVelocity = Vector3.zero
-		if R and R.get_clone then
-			local clone = R.get_clone(LP)
-			if clone then
-				local cloneRoot = clone:FindFirstChild("HumanoidRootPart")
-				if cloneRoot then
-					cloneRoot.CFrame = cf
-					cloneRoot.AssemblyLinearVelocity = Vector3.zero
-					cloneRoot.AssemblyAngularVelocity = Vector3.zero
-				end
+		pairHold()
+	end)
+	RunService:BindToRenderStep("ChillzPairHold", Enum.RenderPriority.Camera.Value - 1, pairHold)
+	if pair.pinned then
+		local body = pairBody()
+		if body then
+			local ok, ghost, map = pcall(buildGhost, body)
+			if ok and ghost then pair.ghost, pair.ghostMap = ghost, map end
+			local hidden = {}
+			for _, d in body:GetDescendants() do
+				if d:IsA("BasePart") or d:IsA("Decal") then hidden[#hidden + 1] = d end
+			end
+			pair.hidden = hidden
+		end
+		RunService:BindToRenderStep("ChillzPairView", Enum.RenderPriority.Camera.Value + 1, pairView)
+	end
+	pairHold()
+end
+
+local function pairSnapTo(offsetFn)
+	local tr = pairTargetRoot()
+	if not tr then
+		ctx.notify("Pair", "Target not found", 2)
+		return false
+	end
+	local cf = offsetFn(tr.CFrame)
+	for _, r in pairRoots() do
+		r.CFrame = cf
+		r.AssemblyLinearVelocity = Vector3.zero
+		r.AssemblyAngularVelocity = Vector3.zero
+	end
+	pair.active = true
+	return true
+end
+
+-- Buddy copies the target's joint poses onto the body others see, not the invisible clone.
+local function startBuddyPose(plr)
+	local body = pairBody()
+	if not body then return end
+	local R = ctx.reanim
+	if R and R.stop_animation then pcall(R.stop_animation) end
+	local motors = {}
+	for _, d in body:GetDescendants() do
+		if d:IsA("Motor6D") and d.Part1 then
+			motors[d.Part1.Name] = d
+			pair.origC0[d] = d.C0
+		end
+	end
+	local animScript = body:FindFirstChild("Animate")
+	if animScript then
+		pair.animScript, pair.animWas = animScript, animScript.Enabled
+		animScript.Enabled = false
+	end
+	local tChar, tMotors = nil, {}
+	pair.conns[#pair.conns + 1] = RunService.Heartbeat:Connect(function()
+		local c = plr.Character
+		if not c then return end
+		if c ~= tChar then
+			tChar, tMotors = c, {}
+			for _, d in c:GetDescendants() do
+				if d:IsA("Motor6D") then tMotors[#tMotors + 1] = d end
+			end
+		end
+		for _, d in tMotors do
+			local p0, p1 = d.Part0, d.Part1
+			local m = p1 and motors[p1.Name]
+			local c0 = m and pair.origC0[m]
+			if p0 and c0 then
+				m.C0 = c0 * ((p0.CFrame * d.C0):Inverse() * (p1.CFrame * d.C1))
 			end
 		end
 	end)
 end
 
-local function pairSnap(plr, offsetFn)
-	stopPairAction()
-	pairTarget = plr
-	local myRoot = getRoot()
-	local myChar = getChar()
-	local theirChar = plr and plr.Character
-	local theirRoot = theirChar and theirChar:FindFirstChild("HumanoidRootPart")
-	if not myRoot or not theirRoot then
-		ctx.notify("Pair", "Target not found", 2)
-		return
-	end
-	if myChar then freezeHumanoid(myChar) end
-	local cf = offsetFn(theirRoot.CFrame)
-	myRoot.CFrame = cf
-	myRoot.AssemblyLinearVelocity = Vector3.zero
-	local R = ctx.reanim
-	if R and R.get_clone then
-		local clone = R.get_clone(LP)
-		if clone then
-			local cloneRoot = clone:FindFirstChild("HumanoidRootPart")
-			if cloneRoot then
-				cloneRoot.CFrame = cf
-				cloneRoot.AssemblyLinearVelocity = Vector3.zero
-			end
+stopPairAction = function()
+	pair.gen += 1
+	local wasActive = pair.active
+	pair.active = false
+	for _, c in pair.conns do pcall(function() c:Disconnect() end) end
+	table.clear(pair.conns)
+	pcall(RunService.UnbindFromRenderStep, RunService, "ChillzPairHold")
+	pcall(RunService.UnbindFromRenderStep, RunService, "ChillzPairView")
+	if wasActive then
+		-- World CFrame goes back before the pin clears, so the body never flashes at the origin.
+		for _, r in pairRoots() do
+			if pair.goal then r.CFrame = pair.goal end
+			if pair.pinned and canPin() then setPin(r, nil) end
+			r.AssemblyLinearVelocity = Vector3.zero
+			r.AssemblyAngularVelocity = Vector3.zero
 		end
 	end
+	pair.pinned, pair.goal = false, nil
+	if pair.ghost then pcall(function() pair.ghost:Destroy() end) end
+	pair.ghost, pair.ghostMap = nil, nil
+	if pair.hidden then
+		for _, p in pair.hidden do
+			if p.Parent then p.LocalTransparencyModifier = 0 end
+		end
+		pair.hidden = nil
+	end
+	for m, c0 in pair.origC0 do
+		if m.Parent then pcall(function() m.C0 = c0 end) end
+	end
+	table.clear(pair.origC0)
+	if pair.animScript and pair.animScript.Parent then pair.animScript.Enabled = pair.animWas end
+	pair.animScript, pair.animWas = nil, nil
+	local R = ctx.reanim
+	if wasActive and R and R.stop_animation then pcall(R.stop_animation) end
+	if pair.autoReanim then
+		pair.autoReanim = false
+		if R then pcall(R.reanimate, false) end
+	end
+	local s = pair.saved
+	pair.saved = nil
+	if s and s.hum.Parent then
+		s.hum.WalkSpeed, s.hum.JumpPower, s.hum.JumpHeight, s.hum.AutoRotate = s.ws, s.jp, s.jh, s.rotate
+	end
+	if wasActive then
+		local hum = getHumanoid()
+		if hum then
+			hum.PlatformStand = false
+			pcall(hum.ChangeState, hum, Enum.HumanoidStateType.GettingUp)
+		end
+		local char = getChar()
+		local animScript = char and char:FindFirstChild("Animate")
+		if animScript and animScript.Enabled then
+			animScript.Enabled = false
+			task.defer(function()
+				if animScript.Parent then animScript.Enabled = true end
+			end)
+		end
+	end
+	pair.target, pair.actionId, pair.mode, pair.offsetFn = nil, nil, nil, nil
+end
+
+local function beginPair(plr, actionId, mode, offsetFn)
+	stopPairAction()
+	local gen = pair.gen
+	pair.target, pair.actionId, pair.mode = plr, actionId, mode
+	task.spawn(function()
+		if PAIR_EMOTES[actionId] or mode == "buddy" then
+			local started = ensurePairReanim()
+			if pair.gen ~= gen then
+				if started and ctx.reanim then pcall(ctx.reanim.reanimate, false) end
+				return
+			end
+			pair.autoReanim = started
+		end
+		freezePairHumanoid()
+		if mode == "snap" then
+			if not pairSnapTo(offsetFn) then
+				stopPairAction()
+				return
+			end
+		else
+			startPairHold(offsetFn)
+		end
+		if mode == "buddy" then startBuddyPose(plr) end
+		local file = PAIR_EMOTES[actionId]
+		if file and ctx.reanim then
+			local ok, err = pcall(ctx.reanim.play_animation, EMOTE_BASE .. file, 1)
+			if not ok then ctx.notify("Pair", "Emote failed: " .. tostring(err), 2) end
+		end
+	end)
 end
 
 local function runPairAction(plr, actionId)
@@ -1938,173 +2122,100 @@ local function runPairAction(plr, actionId)
 		ctx.notify("Pair", "Player not found", 2)
 		return
 	end
-	-- If same action on same target, toggle off
-	if pairTarget == plr and pairLoopConn then
+	if pair.target == plr and pair.actionId == actionId and pair.mode ~= "snap" then
 		stopPairAction()
 		ctx.notify("Pair", "Stopped", 1)
 		return
 	end
+	local function loop(fn) beginPair(plr, actionId, "loop", fn) end
+	local function snap(fn) beginPair(plr, actionId, "snap", fn) end
 
 	if actionId == "kiss" then
-		pairLoop(plr, function(cf) return cf * CFrame.new(0, 0, -2.5) * CFrame.Angles(0, math.pi, 0) end)
+		loop(function(cf) return cf * CFrame.new(0, 0, -2.5) * CFrame.Angles(0, math.pi, 0) end)
 	elseif actionId == "hug" then
-		pairLoop(plr, function(cf) return cf * CFrame.new(0, 0, -1.8) * CFrame.Angles(0, math.pi, 0) end)
+		loop(function(cf) return cf * CFrame.new(0, 0, -1.8) * CFrame.Angles(0, math.pi, 0) end)
 	elseif actionId == "back_hug" then
-		pairLoop(plr, function(cf) return cf * CFrame.new(0, 0, 1.5) end)
+		loop(function(cf) return cf * CFrame.new(0, 0, 1.5) end)
 	elseif actionId == "quick_kiss" then
-		pairSnap(plr, function(cf) return cf * CFrame.new(0, 0, -2.5) * CFrame.Angles(0, math.pi, 0) end)
+		snap(function(cf) return cf * CFrame.new(0, 0, -2.5) * CFrame.Angles(0, math.pi, 0) end)
 	elseif actionId == "quick_hug" then
-		pairSnap(plr, function(cf) return cf * CFrame.new(0, 0, -1.8) * CFrame.Angles(0, math.pi, 0) end)
+		snap(function(cf) return cf * CFrame.new(0, 0, -1.8) * CFrame.Angles(0, math.pi, 0) end)
 	elseif actionId == "buddy_left" or actionId == "buddy_right" then
 		local xOff = actionId == "buddy_left" and -3 or 3
-		stopPairAction()
-		pairTarget = plr
-		local myRoot = getRoot()
-		local myChar = getChar()
-		if not myRoot or not myChar then return end
-		freezeHumanoid(myChar)
-		local R = ctx.reanim
-		local cloneMotors
-		if R then
-			local wasOff = not (R.is_reanimated and R.is_reanimated())
-			if wasOff then
-				local rok, rerr = pcall(R.reanimate, true)
-				if rok and (type(rerr) ~= "string" or rerr == "" or rerr == "Already active") then
-					pairAutoReanim = true
-					task.wait(0.3)
-				end
-			end
-			local clone = R.get_clone and R.get_clone(LP)
-			if clone then
-				cloneMotors = {}
-				for _, d in clone:GetDescendants() do
-					if d:IsA("Motor6D") and d.Part1 then
-						cloneMotors[d.Part1.Name] = d
-						pairOrigC0[d] = d.C0
-					end
-				end
-				local cloneHum = clone:FindFirstChildOfClass("Humanoid")
-				if cloneHum then
-					local ca = cloneHum:FindFirstChildOfClass("Animator")
-					if ca then for _, t in ca:GetPlayingAnimationTracks() do t:Stop(0) end end
-				end
-				local cloneAnim = clone:FindFirstChild("Animate")
-				if cloneAnim then cloneAnim.Enabled = false end
-			end
-		end
-		local cloneRoot
-		if R and R.get_clone then
-			local clone = R.get_clone(LP)
-			if clone then
-				cloneRoot = clone:FindFirstChild("HumanoidRootPart")
-			end
-		end
-		pairLoopConn = RunService.Heartbeat:Connect(function()
-			local theirChar = plr and plr.Character
-			local theirRoot = theirChar and theirChar:FindFirstChild("HumanoidRootPart")
-			if not myRoot or not myRoot.Parent or not theirRoot or not plr.Parent then
-				stopPairAction()
-				return
-			end
-			local cf = theirRoot.CFrame * CFrame.new(xOff, 0, 0)
-			myRoot.CFrame = cf
-			myRoot.AssemblyLinearVelocity = Vector3.zero
-			myRoot.AssemblyAngularVelocity = Vector3.zero
-			if cloneRoot and cloneRoot.Parent then
-				cloneRoot.CFrame = cf
-				cloneRoot.AssemblyLinearVelocity = Vector3.zero
-				cloneRoot.AssemblyAngularVelocity = Vector3.zero
-			end
-			if cloneMotors then
-				for _, d in theirChar:GetDescendants() do
-					if d:IsA("Motor6D") and d.Part0 and d.Part1 then
-						local cm = cloneMotors[d.Part1.Name]
-						if cm and pairOrigC0[cm] then
-							local pose = (d.Part0.CFrame * d.C0):Inverse() * (d.Part1.CFrame * d.C1)
-							cm.C0 = pairOrigC0[cm] * pose
-						end
-					end
-				end
-			end
-		end)
-		return
+		beginPair(plr, actionId, "buddy", function(cf) return cf * CFrame.new(xOff, 0, 0) end)
 
 	elseif actionId == "piggyback" then
-		pairLoop(plr, function(cf) return cf * CFrame.new(0, 1.8, 1) end)
+		loop(function(cf) return cf * CFrame.new(0, 1.8, 1) end)
 	elseif actionId == "piggyback2" then
-		pairLoop(plr, function(cf) return cf * CFrame.new(0, 2.2, 0.8) end)
+		loop(function(cf) return cf * CFrame.new(0, 2.2, 0.8) end)
 	elseif actionId == "backpack" then
-		pairLoop(plr, function(cf) return cf * CFrame.new(0, 0, 1.5) end)
+		loop(function(cf) return cf * CFrame.new(0, 0, 1.5) end)
 	elseif actionId == "carry" then
-		pairLoop(plr, function(cf) return cf * CFrame.new(2, 1, 0) end)
+		loop(function(cf) return cf * CFrame.new(2, 1, 0) end)
 	elseif actionId == "carry_high" then
-		pairLoop(plr, function(cf) return cf * CFrame.new(0, 4, 0) end)
+		loop(function(cf) return cf * CFrame.new(0, 4, 0) end)
 	elseif actionId == "shoulder_sit" then
-		pairLoop(plr, function(cf) return cf * CFrame.new(1.5, 2.5, 0) end)
+		loop(function(cf) return cf * CFrame.new(1.5, 2.5, 0) end)
 
 	elseif actionId == "sit_on_head" then
-		pairLoop(plr, function(cf) return cf * CFrame.new(0, 3.5, 0) end)
+		loop(function(cf) return cf * CFrame.new(0, 3.5, 0) end)
 	elseif actionId == "headstand" then
-		pairLoop(plr, function(cf) return cf * CFrame.new(0, 4, 0) * CFrame.Angles(math.pi, 0, 0) end)
+		loop(function(cf) return cf * CFrame.new(0, 4, 0) * CFrame.Angles(math.pi, 0, 0) end)
 	elseif actionId == "orbit" then
 		local t0 = tick()
-		pairLoop(plr, function(cf)
+		loop(function(cf)
 			local angle = (tick() - t0) * 2
 			return cf * CFrame.Angles(0, angle, 0) * CFrame.new(0, 0, -5)
 		end)
 	elseif actionId == "spin" then
 		local t0 = tick()
-		pairLoop(plr, function(cf)
+		loop(function(cf)
 			local angle = (tick() - t0) * 8
 			return cf * CFrame.new(0, 0, -2) * CFrame.Angles(0, angle, 0)
 		end)
 	elseif actionId == "upside_down" then
-		pairLoop(plr, function(cf) return cf * CFrame.new(0, 0, -2) * CFrame.Angles(math.pi, math.pi, 0) end)
+		loop(function(cf) return cf * CFrame.new(0, 0, -2) * CFrame.Angles(math.pi, math.pi, 0) end)
 	elseif actionId == "cross" then
-		pairLoop(plr, function(cf) return cf * CFrame.new(0, 0, -1) * CFrame.Angles(0, math.pi, 0) * CFrame.Angles(math.pi / 2, 0, 0) end)
+		loop(function(cf) return cf * CFrame.new(0, 0, -1) * CFrame.Angles(0, math.pi, 0) * CFrame.Angles(math.pi / 2, 0, 0) end)
 	elseif actionId == "ghost" then
-		pairLoop(plr, function(cf) return cf * CFrame.new(0, 0, -4) * CFrame.Angles(0, math.pi, 0) end)
+		loop(function(cf) return cf * CFrame.new(0, 0, -4) * CFrame.Angles(0, math.pi, 0) end)
 	elseif actionId == "block_view" then
-		pairLoop(plr, function(cf) return cf * CFrame.new(0, 0, -3) * CFrame.Angles(0, math.pi, 0) end)
+		loop(function(cf) return cf * CFrame.new(0, 0, -3) * CFrame.Angles(0, math.pi, 0) end)
 	elseif actionId == "block_jump" then
-		pairLoop(plr, function(cf) return cf * CFrame.new(0, 5, 0) end)
+		loop(function(cf) return cf * CFrame.new(0, 5, 0) end)
 	elseif actionId == "headbutt" then
-		pairSnap(plr, function(cf) return cf * CFrame.new(0, 0, -1.5) * CFrame.Angles(0, math.pi, 0) end)
+		snap(function(cf) return cf * CFrame.new(0, 0, -1.5) * CFrame.Angles(0, math.pi, 0) end)
 	elseif actionId == "slap" then
-		pairSnap(plr, function(cf) return cf * CFrame.new(-1.5, 0, -1) * CFrame.Angles(0, math.pi * 0.75, 0) end)
+		snap(function(cf) return cf * CFrame.new(-1.5, 0, -1) * CFrame.Angles(0, math.pi * 0.75, 0) end)
 	elseif actionId == "jumpscare" then
-		pairSnap(plr, function(cf) return cf * CFrame.new(0, 0, -2) * CFrame.Angles(0, math.pi, 0) end)
+		snap(function(cf) return cf * CFrame.new(0, 0, -2) * CFrame.Angles(0, math.pi, 0) end)
 
 	elseif actionId == "licking" then
-		pairLoop(plr, function(cf) return cf * CFrame.new(0, -2, -1.5) * CFrame.Angles(0, math.pi, 0) end)
+		loop(function(cf) return cf * CFrame.new(0, -2, -1.5) * CFrame.Angles(0, math.pi, 0) end)
 	elseif actionId == "sucking" then
-		pairLoop(plr, function(cf) return cf * CFrame.new(0, -2, -1.5) * CFrame.Angles(0, math.pi, 0) end)
+		loop(function(cf) return cf * CFrame.new(0, -2, -1.5) * CFrame.Angles(0, math.pi, 0) end)
 	elseif actionId == "suck_it" then
-		pairLoop(plr, function(cf) return cf * CFrame.new(0, -1.5, -2) * CFrame.Angles(0, math.pi, 0) end)
+		loop(function(cf) return cf * CFrame.new(0, -1.5, -2) * CFrame.Angles(0, math.pi, 0) end)
 	elseif actionId == "facefuck" then
-		pairLoop(plr, function(cf) return cf * CFrame.new(0, -1.5, -1.5) * CFrame.Angles(0, math.pi, 0) end)
+		loop(function(cf) return cf * CFrame.new(0, -1.5, -1.5) * CFrame.Angles(0, math.pi, 0) end)
 	elseif actionId == "backshots" then
-		pairLoop(plr, function(cf) return cf * CFrame.new(0, 0, 2) end)
+		loop(function(cf) return cf * CFrame.new(0, 0, 2) end)
 	elseif actionId == "backshots2" then
-		pairLoop(plr, function(cf) return cf * CFrame.new(0, -0.5, 2) end)
+		loop(function(cf) return cf * CFrame.new(0, -0.5, 2) end)
 	elseif actionId == "doggy" then
-		pairLoop(plr, function(cf) return cf * CFrame.new(0, 0, 2) end)
+		loop(function(cf) return cf * CFrame.new(0, 0, 2) end)
 	elseif actionId == "lay" then
-		pairLoop(plr, function(cf) return cf * CFrame.new(0, 0, -2) * CFrame.Angles(0, math.pi, 0) * CFrame.Angles(math.pi / 2, 0, 0) end)
+		loop(function(cf) return cf * CFrame.new(0, 0, -2) * CFrame.Angles(0, math.pi, 0) * CFrame.Angles(math.pi / 2, 0, 0) end)
 	elseif actionId == "spread" then
-		pairLoop(plr, function(cf) return cf * CFrame.new(0, 0, -2) * CFrame.Angles(0, math.pi, 0) end)
+		loop(function(cf) return cf * CFrame.new(0, 0, -2) * CFrame.Angles(0, math.pi, 0) end)
 	elseif actionId == "thrust" then
 		local t0 = tick()
-		pairLoop(plr, function(cf)
+		loop(function(cf)
 			local pulse = math.sin((tick() - t0) * 6) * 0.3
 			return cf * CFrame.new(0, 0, 2 + pulse)
 		end)
 	else
 		ctx.notify("Pair", "Unknown action: " .. tostring(actionId), 2)
-		return
-	end
-	if PAIR_EMOTES[actionId] then
-		playPairEmote(actionId)
 	end
 end
 
@@ -2164,8 +2275,8 @@ local Features = {
 	unhushPlayer = unhushPlayer,
 	runPairAction = runPairAction,
 	stopPairAction = stopPairAction,
-	isPairActive = function() return pairLoopConn ~= nil end,
-	pairTarget = function() return pairTarget end,
+	isPairActive = function() return pair.active end,
+	pairTarget = function() return pair.target end,
 }
 
 ctx.S = S
