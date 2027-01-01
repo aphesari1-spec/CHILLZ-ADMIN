@@ -1732,12 +1732,13 @@ local function joinFriend(p)
 end
 
 -- Pair actions: position local player relative to a target player.
--- Uses the reanimate clone + PhysicsRepRootPart for proper physics sync.
+-- Emote animations play directly on the character's joints (no reanimate needed).
 local pairLoopConn = nil
 local pairTarget = nil
 local buddyAutoReanim = false
-local pairAutoReanim = false
-local pairCloneRoot = nil
+local pairEmoteConn = nil
+local pairEmoteOrigC0 = {}
+local pairEmoteCache = {}
 
 local EMOTE_BASE = "https://raw.githubusercontent.com/aphesari1-spec/CHILLZ-ADMIN/refs/heads/claude/dreamy-meitner-gsnrai/"
 
@@ -1777,87 +1778,118 @@ local PAIR_EMOTES = {
 	thrust = "emotes/library/6sydeney_thrust_up.lua",
 }
 
-local function ensurePairReanim()
-	local R = ctx.reanim
-	if not R then return false end
-	if R.is_reanimated and R.is_reanimated() then
-		local clone = R.get_clone and R.get_clone(LP)
-		local root = clone and clone:FindFirstChild("HumanoidRootPart")
-		if root then pairCloneRoot = root end
-		return true
+local function stopPairEmote()
+	if pairEmoteConn then pairEmoteConn:Disconnect(); pairEmoteConn = nil end
+	local char = getChar()
+	if char then
+		for motor, c0 in pairEmoteOrigC0 do
+			if motor.Parent then pcall(function() motor.C0 = c0 end) end
+		end
+		local animScript = char:FindFirstChild("Animate")
+		if animScript then animScript.Enabled = true end
 	end
-	local rok, rerr = pcall(R.reanimate, true)
-	if not rok then return false end
-	if type(rerr) == "string" and rerr ~= "" and rerr ~= "Already active" then return false end
-	pairAutoReanim = true
-	task.wait(0.4)
-	local clone = R.get_clone and R.get_clone(LP)
-	local root = clone and clone:FindFirstChild("HumanoidRootPart")
-	if not root then return false end
-	pairCloneRoot = root
-	return true
+	table.clear(pairEmoteOrigC0)
 end
 
-local function setPairPhysicsRoot(targetHRP)
-	if not pairCloneRoot then return end
-	if type(sethiddenproperty) ~= "function" then return end
-	pcall(sethiddenproperty, pairCloneRoot, "PhysicsRepRootPart", targetHRP)
+local function playPairEmote(actionId)
+	stopPairEmote()
+	local file = PAIR_EMOTES[actionId]
+	if not file then return end
+	local url = EMOTE_BASE .. file
+	task.spawn(function()
+		local data = pairEmoteCache[url]
+		if not data then
+			local dlOk, raw = pcall(game.HttpGet, game, url)
+			if not dlOk or type(raw) ~= "string" or raw == "" then return end
+			local fnOk, fn = pcall(loadstring, raw)
+			if not fnOk or not fn then return end
+			local runOk, tbl = pcall(fn)
+			if not runOk or type(tbl) ~= "table" then return end
+			data = tbl
+			pairEmoteCache[url] = data
+		end
+		local keyframes = data[next(data)]
+		if not keyframes or #keyframes == 0 then return end
+		local char = getChar()
+		if not char then return end
+		local motors = {}
+		for _, d in char:GetDescendants() do
+			if d:IsA("Motor6D") and d.Part1 then
+				motors[d.Part1.Name] = d
+				if not pairEmoteOrigC0[d] then pairEmoteOrigC0[d] = d.C0 end
+			end
+		end
+		local hum = char:FindFirstChildOfClass("Humanoid")
+		if hum then
+			local animator = hum:FindFirstChildOfClass("Animator")
+			if animator then
+				for _, t in animator:GetPlayingAnimationTracks() do t:Stop(0) end
+			end
+		end
+		local animScript = char:FindFirstChild("Animate")
+		local animWas = animScript and animScript.Enabled
+		if animScript then animScript.Enabled = false end
+		local duration = keyframes[#keyframes].Time
+		if duration <= 0 then return end
+		local elapsed = 0
+		pairEmoteConn = RunService.Heartbeat:Connect(function(dt)
+			if not char or not char.Parent then stopPairEmote(); return end
+			elapsed = elapsed + dt
+			local t = elapsed % duration
+			local lo, hi = 1, #keyframes - 1
+			while lo < hi do
+				local mid = math.floor((lo + hi + 1) / 2)
+				if keyframes[mid].Time <= t then lo = mid else hi = mid - 1 end
+			end
+			local cf = keyframes[lo]
+			local nf = keyframes[lo + 1] or keyframes[1]
+			local span = nf.Time - cf.Time
+			if span <= 0 then span = (duration - cf.Time) + nf.Time end
+			local seg = t - cf.Time
+			if seg < 0 then seg = seg + duration end
+			local alpha = math.clamp(seg / span, 0, 1)
+			for partName, poseCF in cf.Data do
+				local motor = motors[partName]
+				if motor and pairEmoteOrigC0[motor] then
+					local np = nf.Data and nf.Data[partName]
+					local pose = np and poseCF:Lerp(np, alpha) or poseCF
+					motor.C0 = pairEmoteOrigC0[motor] * pose
+				end
+			end
+		end)
+	end)
 end
 
 local function stopPairAction()
 	if pairLoopConn then pairLoopConn:Disconnect(); pairLoopConn = nil end
-	local R = ctx.reanim
-	if R and R.stop_animation then pcall(R.stop_animation) end
-	if pairCloneRoot and pairCloneRoot.Parent then
-		if type(sethiddenproperty) == "function" then
-			pcall(sethiddenproperty, pairCloneRoot, "PhysicsRepRootPart", nil)
-		end
-		pairCloneRoot.AssemblyLinearVelocity = Vector3.zero
-		pairCloneRoot.AssemblyAngularVelocity = Vector3.zero
-	end
-	pairCloneRoot = nil
-	if pairAutoReanim then
-		pairAutoReanim = false
-		if R then pcall(R.reanimate, false) end
-	end
+	stopPairEmote()
 	pairTarget = nil
 end
 
 local function pairLoop(plr, offsetFn)
 	stopPairAction()
-	if not ensurePairReanim() then
-		ctx.notify("Pair", "Could not start reanimate", 2)
-		return
-	end
 	pairTarget = plr
-	local theirRoot = plr.Character and plr.Character:FindFirstChild("HumanoidRootPart")
-	if theirRoot then setPairPhysicsRoot(theirRoot) end
 	pairLoopConn = RunService.Heartbeat:Connect(function()
+		local myRoot = getRoot()
 		local theirChar = plr and plr.Character
-		local tRoot = theirChar and theirChar:FindFirstChild("HumanoidRootPart")
-		if not pairCloneRoot or not pairCloneRoot.Parent or not tRoot or not plr.Parent then
+		local theirRoot = theirChar and theirChar:FindFirstChild("HumanoidRootPart")
+		if not myRoot or not theirRoot or not plr.Parent then
 			stopPairAction()
 			return
 		end
-		pairCloneRoot.CFrame = offsetFn(tRoot.CFrame)
-		pairCloneRoot.AssemblyLinearVelocity = Vector3.zero
+		myRoot.CFrame = offsetFn(theirRoot.CFrame)
 	end)
 end
 
 local function pairSnap(plr, offsetFn)
-	if not ensurePairReanim() then
-		ctx.notify("Pair", "Could not start reanimate", 2)
-		return
-	end
+	local myRoot = getRoot()
 	local theirChar = plr and plr.Character
 	local theirRoot = theirChar and theirChar:FindFirstChild("HumanoidRootPart")
-	if not pairCloneRoot or not theirRoot then
+	if not myRoot or not theirRoot then
 		ctx.notify("Pair", "Target not found", 2)
 		return
 	end
-	setPairPhysicsRoot(theirRoot)
-	pairCloneRoot.CFrame = offsetFn(theirRoot.CFrame)
-	pairCloneRoot.AssemblyLinearVelocity = Vector3.zero
+	myRoot.CFrame = offsetFn(theirRoot.CFrame)
 end
 
 local function runPairAction(plr, actionId)
@@ -1999,14 +2031,8 @@ local function runPairAction(plr, actionId)
 		ctx.notify("Pair", "Unknown action: " .. tostring(actionId), 2)
 		return
 	end
-	local emoteFile = PAIR_EMOTES[actionId]
-	if emoteFile then
-		local R = ctx.reanim
-		if R and R.play_animation then
-			task.spawn(function()
-				R.play_animation(EMOTE_BASE .. emoteFile, 1)
-			end)
-		end
+	if PAIR_EMOTES[actionId] then
+		playPairEmote(actionId)
 	end
 end
 
