@@ -1868,38 +1868,30 @@ local function pairLoop(plr, offsetFn)
 	pairTarget = plr
 	local myRoot = getRoot()
 	local myChar = getChar()
-	if not myRoot or not myChar then
-		warn("[PairLoop] No root or char")
-		return
-	end
-	warn("[PairLoop] Starting - root: " .. tostring(myRoot) .. " anchored: " .. tostring(myRoot.Anchored))
+	if not myRoot or not myChar then return end
 	freezeHumanoid(myChar)
-	local tChar = plr and plr.Character
-	local tRoot = tChar and tChar:FindFirstChild("HumanoidRootPart")
-	if tRoot then
-		warn("[PairLoop] Target root found, initial TP to: " .. tostring(offsetFn(tRoot.CFrame).Position))
-		myRoot.CFrame = offsetFn(tRoot.CFrame)
-		myRoot.AssemblyLinearVelocity = Vector3.zero
-		myRoot.AssemblyAngularVelocity = Vector3.zero
-	else
-		warn("[PairLoop] No target root found")
-	end
-	local frameCount = 0
+	local R = ctx.reanim
 	pairLoopConn = RunService.Heartbeat:Connect(function()
-		local tc = plr and plr.Character
-		local tr = tc and tc:FindFirstChild("HumanoidRootPart")
-		if not myRoot or not myRoot.Parent or not tr or not plr.Parent then
-			warn("[PairLoop] Lost target or root, stopping")
+		local tChar = plr and plr.Character
+		local tRoot = tChar and tChar:FindFirstChild("HumanoidRootPart")
+		if not myRoot or not myRoot.Parent or not tRoot or not plr.Parent then
 			stopPairAction()
 			return
 		end
-		local cf = offsetFn(tr.CFrame)
+		local cf = offsetFn(tRoot.CFrame)
 		myRoot.CFrame = cf
 		myRoot.AssemblyLinearVelocity = Vector3.zero
 		myRoot.AssemblyAngularVelocity = Vector3.zero
-		frameCount = frameCount + 1
-		if frameCount <= 3 or frameCount % 120 == 0 then
-			warn("[PairLoop] Frame " .. frameCount .. " myPos: " .. tostring(myRoot.Position) .. " targetPos: " .. tostring(cf.Position))
+		if R and R.get_clone then
+			local clone = R.get_clone(LP)
+			if clone then
+				local cloneRoot = clone:FindFirstChild("HumanoidRootPart")
+				if cloneRoot then
+					cloneRoot.CFrame = cf
+					cloneRoot.AssemblyLinearVelocity = Vector3.zero
+					cloneRoot.AssemblyAngularVelocity = Vector3.zero
+				end
+			end
 		end
 	end)
 end
@@ -1919,6 +1911,17 @@ local function pairSnap(plr, offsetFn)
 	local cf = offsetFn(theirRoot.CFrame)
 	myRoot.CFrame = cf
 	myRoot.AssemblyLinearVelocity = Vector3.zero
+	local R = ctx.reanim
+	if R and R.get_clone then
+		local clone = R.get_clone(LP)
+		if clone then
+			local cloneRoot = clone:FindFirstChild("HumanoidRootPart")
+			if cloneRoot then
+				cloneRoot.CFrame = cf
+				cloneRoot.AssemblyLinearVelocity = Vector3.zero
+			end
+		end
+	end
 end
 
 local function runPairAction(plr, actionId)
