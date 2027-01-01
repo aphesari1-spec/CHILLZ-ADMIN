@@ -6,6 +6,7 @@ assert(type(ctx) == "table", "modules/ui.lua expected context table")
 local C = ctx.C
 local TweenService = ctx.services.TweenService
 local UserInputService = ctx.services.UserInputService
+local RunService = ctx.services.RunService
 local LP = ctx.LP
 
 local UI = {}
@@ -1183,8 +1184,38 @@ function builders.player_card(def, sub, order, idx)
 
 	local tabBtns = {}
 
+	-- The running pair action on this player lights up in the accent color.
+	local gridPaints, activeConn, lastActive = {}, nil, false
+	local function currentActionFor()
+		local feat = ctx.features
+		if not (feat and feat.pairTarget and feat.pairActionId and def.player) then return nil end
+		if feat.pairTarget() ~= def.player then return nil end
+		return feat.pairActionId()
+	end
+	local function paintActive(force)
+		local id = currentActionFor()
+		if id == lastActive and not force then return end
+		lastActive = id
+		for itemId, p in pairs(gridPaints) do
+			local on = itemId == id
+			tween(p.btn, QUICK, { BackgroundColor3 = on and C.accent or C.border })
+			p.stroke.Enabled = on
+			p.label.TextColor3 = on and Color3.new(1, 1, 1) or C.subtext
+			if p.icon then
+				p.icon.setColor(on and Color3.new(1, 1, 1) or C.text, true)
+			else
+				p.iconLbl.TextColor3 = on and Color3.new(1, 1, 1) or C.text
+			end
+		end
+	end
+
 	local function renderCatGrid(catIdx)
 		for _, ch in ipairs(gridContainer:GetChildren()) do ch:Destroy() end
+		table.clear(gridPaints)
+		if activeConn then
+			activeConn:Disconnect()
+			activeConn = nil
+		end
 		selectedCat = catIdx
 		expandedCards[selectedCatKey] = catIdx
 		if not categories or not categories[catIdx] then return end
@@ -1229,8 +1260,10 @@ function builders.player_card(def, sub, order, idx)
 				ZIndex = 6,
 				Parent = btn,
 			})
-			glyph(itemIcon, item.icon, 16, C.text)
-			UI.new("TextLabel", {
+			local itemGlyph = glyph(itemIcon, item.icon, 16, C.text)
+			local activeStroke = UI.new("UIStroke", { Thickness = 1.5, Enabled = false, Parent = btn })
+			UI.themed(activeStroke, { Color = "accent" })
+			local itemLabel = UI.new("TextLabel", {
 				Position = UDim2.new(0.5, 0, 1, -16),
 				Size = UDim2.new(1, -4, 0, 14),
 				AnchorPoint = Vector2.new(0.5, 0),
@@ -1243,6 +1276,7 @@ function builders.player_card(def, sub, order, idx)
 				ZIndex = 6,
 				Parent = btn,
 			})
+			gridPaints[item.id] = { btn = btn, stroke = activeStroke, label = itemLabel, icon = itemGlyph, iconLbl = itemIcon }
 			onTap(btn, function()
 				local feat = ctx.features
 				if feat and feat.runPairAction and def.player then
@@ -1250,6 +1284,17 @@ function builders.player_card(def, sub, order, idx)
 				end
 			end)
 		end
+		paintActive(true)
+		-- Actions start, switch and stop on their own (reanimate warming up, the target leaving),
+		-- so keep watching while this grid is on screen.
+		activeConn = RunService.Heartbeat:Connect(function()
+			if not gridContainer:IsDescendantOf(game) then
+				activeConn:Disconnect()
+				activeConn = nil
+				return
+			end
+			paintActive(false)
+		end)
 	end
 
 	if categories then

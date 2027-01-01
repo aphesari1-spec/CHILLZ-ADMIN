@@ -2619,6 +2619,7 @@ local Features = {
 	stopPairAction = stopPairAction,
 	isPairActive = function() return pair.active end,
 	pairTarget = function() return pair.target end,
+	pairActionId = function() return pair.actionId end,
 }
 
 ctx.S = S
