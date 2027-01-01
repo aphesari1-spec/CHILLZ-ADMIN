@@ -2385,7 +2385,7 @@ local function startBuddyPose(plr)
 	if animator then
 		for _, t in animator:GetPlayingAnimationTracks() do t:Stop(0) end
 	end
-	local mine, failed = {}, {}
+	local mine, failed, loadedAt = {}, {}, {}
 	pair.buddyTracks = mine
 	local jointMode = false
 	local tChar, tMotors, tAnimator = nil, {}, nil
@@ -2448,36 +2448,56 @@ local function startBuddyPose(plr)
 			end
 			return
 		end
-		local live, any = {}, false
+		-- Copy their tracks by ID when Roblox lets you play them. Some animations can't be played
+		-- by anyone but their owner: they load but stay empty (0 seconds long). If any track they're
+		-- playing is like that, copy their limbs from where they actually are on your screen instead.
+		local live, any, blocked = {}, false, false
 		if animator and tAnimator and tAnimator.Parent then
 			for _, t in tAnimator:GetPlayingAnimationTracks() do
 				local id = t.Animation and t.Animation.AnimationId
-				if id and id ~= "" and not failed[id] then
-					any = true
-					live[id] = true
-					local m = mine[id]
-					if not m then
-						local a = Instance.new("Animation")
-						a.AnimationId = id
-						local ok, tr = pcall(animator.LoadAnimation, animator, a)
-						if ok and tr then
-							tr.Priority = t.Priority
-							tr.Looped = t.Looped
-							mine[id], m = tr, tr
-						else
-							failed[id] = true
+				if id and id ~= "" then
+					if failed[id] then
+						if t.WeightTarget > 0.05 then blocked = true end
+					else
+						live[id] = true
+						local m = mine[id]
+						if not m then
+							local a = Instance.new("Animation")
+							a.AnimationId = id
+							local ok, tr = pcall(animator.LoadAnimation, animator, a)
+							if ok and tr then
+								tr.Priority = t.Priority
+								tr.Looped = t.Looped
+								mine[id], m = tr, tr
+								loadedAt[id] = os.clock()
+							else
+								failed[id] = true
+								blocked = true
+							end
 						end
-					end
-					if m then
-						if not m.IsPlaying then m:Play(0.1, t.WeightTarget, t.Speed) end
-						if m.Speed ~= t.Speed then m:AdjustSpeed(t.Speed) end
-						if math.abs(m.WeightTarget - t.WeightTarget) > 0.01 then m:AdjustWeight(t.WeightTarget, 0.1) end
-						if m.Length > 0 and math.abs(m.TimePosition - t.TimePosition) > 0.15 then
-							m.TimePosition = t.TimePosition
+						if m and m.Length == 0 and os.clock() - (loadedAt[id] or 0) > 1.5 then
+							failed[id] = true
+							live[id] = nil
+							pcall(function() m:Stop(0) end)
+							if t.WeightTarget > 0.05 then blocked = true end
+							m = nil
+						end
+						if m then
+							any = true
+							if not m.IsPlaying then m:Play(0.1, t.WeightTarget, t.Speed) end
+							if m.Speed ~= t.Speed then m:AdjustSpeed(t.Speed) end
+							if math.abs(m.WeightTarget - t.WeightTarget) > 0.01 then m:AdjustWeight(t.WeightTarget, 0.1) end
+							if m.Length > 0 and math.abs(m.TimePosition - t.TimePosition) > 0.15 then
+								m.TimePosition = t.TimePosition
+							end
 						end
 					end
 				end
 			end
+		end
+		if blocked then
+			table.clear(live) -- stop every copied track: their limbs are copied directly below
+			any = false
 		end
 		for id, m in mine do
 			if not live[id] and m.IsPlaying then m:Stop(0.1) end
