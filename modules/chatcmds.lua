@@ -1484,6 +1484,9 @@ local function menuRow(name, entry)
 	}
 end
 
+-- The Commands tab shows one category at a time, picked from a row of tabs. Rows of the other
+-- categories are still returned (marked hidden) so search, Favorites and Auto Execute find them.
+local commandTab = nil
 local function menuItems()
 	local byCat = {}
 	for _, name in ipairs(ORDER) do
@@ -1493,19 +1496,41 @@ local function menuItems()
 			table.insert(byCat[entry.category], menuRow(name, entry))
 		end
 	end
-	local items = {}
-	local seen = {}
-	local cats = table.clone(CATEGORY_ORDER)
-	for cat in pairs(byCat) do
-		if not table.find(cats, cat) then table.insert(cats, cat) end
+	local cats = {}
+	for _, cat in ipairs(CATEGORY_ORDER) do
+		if byCat[cat] then table.insert(cats, cat) end
 	end
+	local extra = {}
+	for cat in pairs(byCat) do
+		if not table.find(CATEGORY_ORDER, cat) then table.insert(extra, cat) end
+	end
+	table.sort(extra)
+	for _, cat in ipairs(extra) do table.insert(cats, cat) end
+	if #cats == 0 then return {} end
+	if not (commandTab and byCat[commandTab]) then
+		commandTab = ctx.cfg.commandTab
+		if not (commandTab and byCat[commandTab]) then commandTab = cats[1] end
+	end
+
+	local items = {
+		{ type = "section", name = "Chat commands" },
+		{
+			type = "tabs",
+			key = "commands",
+			options = cats,
+			get = function() return commandTab end,
+			set = function(v)
+				commandTab = v
+				ctx.cfg.commandTab = v
+				ctx.config.autosave()
+				if ctx.ui and ctx.ui.refresh then ctx.ui.refresh(true) end
+			end,
+		},
+	}
 	for _, cat in ipairs(cats) do
-		if byCat[cat] and not seen[cat] then
-			seen[cat] = true
-			table.insert(items, { type = "section", name = cat })
-			for _, row in ipairs(byCat[cat]) do
-				table.insert(items, row)
-			end
+		for _, row in ipairs(byCat[cat]) do
+			row.hidden = cat ~= commandTab
+			table.insert(items, row)
 		end
 	end
 	return items

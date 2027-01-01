@@ -1612,6 +1612,72 @@ function builders.input(def, sub, order, idx)
 	end
 end
 
+-- A row of tab pills that scrolls sideways when they don't fit. def.options, def.get, def.set;
+-- def.key remembers how far the row was scrolled across refreshes.
+local tabScroll = {}
+function builders.tabs(def, sub, order)
+	local holder = UI.new("Frame", {
+		Size = UDim2.new(1, 0, 0, 38),
+		BackgroundTransparency = 1,
+		LayoutOrder = order,
+		Parent = list,
+	})
+	local strip = UI.new("ScrollingFrame", {
+		Size = UDim2.new(1, 0, 1, 0),
+		BackgroundTransparency = 1,
+		BorderSizePixel = 0,
+		ScrollingDirection = Enum.ScrollingDirection.X,
+		AutomaticCanvasSize = Enum.AutomaticSize.X,
+		CanvasSize = UDim2.new(0, 0, 0, 0),
+		ScrollBarThickness = 0,
+		ElasticBehavior = Enum.ElasticBehavior.Never,
+		Parent = holder,
+	})
+	UI.new("UIListLayout", {
+		FillDirection = Enum.FillDirection.Horizontal,
+		VerticalAlignment = Enum.VerticalAlignment.Center,
+		Padding = UDim.new(0, 6),
+		SortOrder = Enum.SortOrder.LayoutOrder,
+		Parent = strip,
+	})
+	UI.pad(strip, 0, 0, 0, 2, 2)
+	local cur = def.get()
+	for i, opt in ipairs(def.options) do
+		local on = opt == cur
+		local b = UI.new("TextButton", {
+			Size = UDim2.new(0, 0, 0, 30),
+			AutomaticSize = Enum.AutomaticSize.X,
+			LayoutOrder = i,
+			Text = tostring(opt),
+			Font = Enum.Font.GothamBold,
+			TextSize = 12,
+			AutoButtonColor = false,
+			BorderSizePixel = 0,
+			Parent = strip,
+		})
+		UI.pad(b, 0, 0, 0, 14, 14)
+		UI.corner(b, 15)
+		if on then
+			UI.themed(b, { BackgroundColor3 = "accent" })
+			b.TextColor3 = Color3.new(1, 1, 1)
+		else
+			UI.themed(b, { BackgroundColor3 = "border", TextColor3 = "subtext" })
+		end
+		onTap(b, function()
+			if def.key then tabScroll[def.key] = strip.CanvasPosition end
+			if opt ~= cur and def.set then
+				def.set(opt)
+			end
+		end)
+	end
+	if def.key and tabScroll[def.key] then
+		local at = tabScroll[def.key]
+		task.defer(function()
+			if strip.Parent then strip.CanvasPosition = at end
+		end)
+	end
+end
+
 function builders.section(def, sub, order)
 	local holder = UI.new("Frame", {
 		Size = UDim2.new(1, 0, 0, 24),
@@ -1885,9 +1951,13 @@ function UI.refresh(preserveScroll)
 	subLbl.Text = type(page.subtitle) == "function" and page.subtitle() or (page.subtitle or "")
 	local n = 0
 	for _, def in ipairs(resolve(page)) do
-		order += 1
-		n += 1
-		build(def, def.desc, order, n, page.id)
+		-- hidden rows (another tab's commands) are left out of the page, but search,
+		-- Favorites and Auto Execute still see them
+		if not def.hidden then
+			order += 1
+			n += 1
+			build(def, def.desc, order, n, page.id)
+		end
 	end
 	if savedScroll then
 		task.defer(function()

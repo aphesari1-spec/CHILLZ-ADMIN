@@ -558,11 +558,19 @@ local findMotor = env.findMotorByPart1
         if p and p:IsA("BasePart") then return p end
         return nil
     end
-    -- Where on that part the limb goes: the old spot in front of the chest for the torso, else
-    -- the middle of the part, so your hand or foot sits right on it.
+    -- Where on that part the limb goes. On the torso: the side of their chest that faces you, with
+    -- your right limb on your right, so your arms don't cross over each other. Anywhere else: the
+    -- middle of the part, so your hand or foot sits right on it.
     local function gripPoint(limb, part)
-        if part and TORSO_NAMES[part.Name] then return GRIP[limb] end
-        return Vector3.zero
+        if not (part and TORSO_NAMES[part.Name]) then return Vector3.zero end
+        local g = GRIP[limb]
+        local cc = cloneChar()
+        local mine = cc and cc:FindFirstChild("HumanoidRootPart")
+        if not (g and mine) then return g end
+        local pcf = part.CFrame
+        local facing = (mine.Position - pcf.Position):Dot(pcf.LookVector) >= 0 -- you're in front of them
+        local sameWay = mine.CFrame.RightVector:Dot(pcf.RightVector) >= 0
+        return Vector3.new(sameWay and g.X or -g.X, g.Y, facing and g.Z or -g.Z)
     end
     function T.attachClear(limb)
         local e = T.attach[limb]
@@ -629,10 +637,11 @@ local findMotor = env.findMotorByPart1
                 continue
             end
             local tp = T.grip(plr, e.partName)
-            if tp ~= e.part then
-                e.part = tp
+            local gp = tp and gripPoint(limb, tp)
+            if tp ~= e.part or (gp and gp ~= e.gripLocal) then
+                e.part, e.gripLocal = tp, gp
                 if tp and e.mode == "reach" then
-                    pcall(API.reach_set, e.key, tp.CFrame:PointToWorldSpace(gripPoint(limb, tp)), tp)
+                    pcall(API.reach_set, e.key, tp.CFrame:PointToWorldSpace(gp), tp)
                 end
             end
             if e.mode == "reach" and API.reach_active and not API.reach_active(e.key) then
