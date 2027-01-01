@@ -2007,6 +2007,35 @@ end
 -- Where to leave you when an attach ends: upright, level with the target and at least 4 studs
 -- from them. Most offsets overlap the target's body (hug, piggyback, carry high). Letting go
 -- inside it makes physics push the two bodies apart, which flips you over or flings you.
+-- Distance from a character's HumanoidRootPart center down to the floor it stands on, read from
+-- its rig: R15 stands HipHeight below the root's bottom face, R6 on its legs below the torso.
+-- Taller avatars (longer legs) have a larger value.
+local function pairGroundDepth(char)
+	local root = char and char:FindFirstChild("HumanoidRootPart")
+	local hum = char and char:FindFirstChildOfClass("Humanoid")
+	if not (root and hum) then
+		return nil
+	end
+	if hum.RigType == Enum.HumanoidRigType.R15 then
+		return hum.HipHeight + root.Size.Y / 2
+	end
+	local leg = char:FindFirstChild("Left Leg") or char:FindFirstChild("Right Leg")
+	return root.Size.Y / 2 + (leg and leg.Size.Y or 2)
+end
+
+-- How far to move your root up (or down) from the target's root height so your feet stand on the
+-- same ground as theirs. Offsets are measured from the target's root, which sits higher on a taller
+-- avatar, so without this you float next to a taller player and sink into the ground next to a
+-- shorter one.
+local function pairHeightShift(plr)
+	local mine = pairGroundDepth(LP.Character)
+	local theirs = pairGroundDepth(plr and plr.Character)
+	if not (mine and theirs) then
+		return 0
+	end
+	return math.clamp(mine - theirs, -8, 8)
+end
+
 local function pairSafeCFrame()
 	local tr = pairTargetRoot()
 	if not tr then return nil end
@@ -2019,7 +2048,10 @@ local function pairSafeCFrame()
 	local flat = (goal.Position - tcf.Position) * Vector3.new(1, 0, 1)
 	if flat.Magnitude < 0.5 then flat = tcf.LookVector * Vector3.new(-1, 0, -1) end
 	if flat.Magnitude < 0.01 then flat = Vector3.new(0, 0, 1) end
+	-- Level with the target's feet, not their root, so you don't land inside the ground next to a
+	-- shorter player (that flings you) or drop from a height next to a taller one.
 	local pos = tcf.Position + flat.Unit * math.max(flat.Magnitude, 4)
+		+ Vector3.new(0, pairHeightShift(pair.target), 0)
 	local look = goal.LookVector * Vector3.new(1, 0, 1)
 	if goal.UpVector.Y < 0.5 or look.Magnitude < 0.1 then
 		look = (tcf.Position - pos) * Vector3.new(1, 0, 1)
@@ -2315,20 +2347,31 @@ local function runPairAction(plr, actionId)
 	end
 	local function loop(fn) beginPair(plr, actionId, "loop", fn) end
 	local function snap(fn) beginPair(plr, actionId, "snap", fn) end
+	-- For actions where you stand (or kneel) on the ground beside the target, keep your feet level
+	-- with theirs. Actions on their body (carry, piggyback, sit on head...) are measured from their
+	-- hips and are left as they are.
+	local dy = pairHeightShift(plr)
+	local function ground(fn)
+		if math.abs(dy) < 0.05 then
+			return fn
+		end
+		local lift = CFrame.new(0, dy, 0)
+		return function(cf) return fn(cf * lift) end
+	end
 
 	if actionId == "kiss" then
-		loop(function(cf) return cf * CFrame.new(0, 0, -2.5) * CFrame.Angles(0, math.pi, 0) end)
+		loop(ground(function(cf) return cf * CFrame.new(0, 0, -2.5) * CFrame.Angles(0, math.pi, 0) end))
 	elseif actionId == "hug" then
-		loop(function(cf) return cf * CFrame.new(0, 0, -1.8) * CFrame.Angles(0, math.pi, 0) end)
+		loop(ground(function(cf) return cf * CFrame.new(0, 0, -1.8) * CFrame.Angles(0, math.pi, 0) end))
 	elseif actionId == "back_hug" then
-		loop(function(cf) return cf * CFrame.new(0, 0, 1.5) end)
+		loop(ground(function(cf) return cf * CFrame.new(0, 0, 1.5) end))
 	elseif actionId == "quick_kiss" then
-		snap(function(cf) return cf * CFrame.new(0, 0, -2.5) * CFrame.Angles(0, math.pi, 0) end)
+		snap(ground(function(cf) return cf * CFrame.new(0, 0, -2.5) * CFrame.Angles(0, math.pi, 0) end))
 	elseif actionId == "quick_hug" then
-		snap(function(cf) return cf * CFrame.new(0, 0, -1.8) * CFrame.Angles(0, math.pi, 0) end)
+		snap(ground(function(cf) return cf * CFrame.new(0, 0, -1.8) * CFrame.Angles(0, math.pi, 0) end))
 	elseif actionId == "buddy_left" or actionId == "buddy_right" then
 		local xOff = actionId == "buddy_left" and -3 or 3
-		beginPair(plr, actionId, "buddy", function(cf) return cf * CFrame.new(xOff, 0, 0) end)
+		beginPair(plr, actionId, "buddy", ground(function(cf) return cf * CFrame.new(xOff, 0, 0) end))
 
 	elseif actionId == "piggyback" then
 		loop(function(cf) return cf * CFrame.new(0, 1.8, 1) end)
@@ -2349,57 +2392,57 @@ local function runPairAction(plr, actionId)
 		loop(function(cf) return cf * CFrame.new(0, 4, 0) * CFrame.Angles(math.pi, 0, 0) end)
 	elseif actionId == "orbit" then
 		local t0 = tick()
-		loop(function(cf)
+		loop(ground(function(cf)
 			local angle = (tick() - t0) * 2
 			return cf * CFrame.Angles(0, angle, 0) * CFrame.new(0, 0, -5)
-		end)
+		end))
 	elseif actionId == "spin" then
 		local t0 = tick()
-		loop(function(cf)
+		loop(ground(function(cf)
 			local angle = (tick() - t0) * 8
 			return cf * CFrame.new(0, 0, -2) * CFrame.Angles(0, angle, 0)
-		end)
+		end))
 	elseif actionId == "upside_down" then
 		loop(function(cf) return cf * CFrame.new(0, 0, -2) * CFrame.Angles(math.pi, math.pi, 0) end)
 	elseif actionId == "cross" then
 		loop(function(cf) return cf * CFrame.new(0, 0, -1) * CFrame.Angles(0, math.pi, 0) * CFrame.Angles(math.pi / 2, 0, 0) end)
 	elseif actionId == "ghost" then
-		loop(function(cf) return cf * CFrame.new(0, 0, -4) * CFrame.Angles(0, math.pi, 0) end)
+		loop(ground(function(cf) return cf * CFrame.new(0, 0, -4) * CFrame.Angles(0, math.pi, 0) end))
 	elseif actionId == "block_view" then
-		loop(function(cf) return cf * CFrame.new(0, 0, -3) * CFrame.Angles(0, math.pi, 0) end)
+		loop(ground(function(cf) return cf * CFrame.new(0, 0, -3) * CFrame.Angles(0, math.pi, 0) end))
 	elseif actionId == "block_jump" then
 		loop(function(cf) return cf * CFrame.new(0, 5, 0) end)
 	elseif actionId == "headbutt" then
-		snap(function(cf) return cf * CFrame.new(0, 0, -1.5) * CFrame.Angles(0, math.pi, 0) end)
+		snap(ground(function(cf) return cf * CFrame.new(0, 0, -1.5) * CFrame.Angles(0, math.pi, 0) end))
 	elseif actionId == "slap" then
-		snap(function(cf) return cf * CFrame.new(-1.5, 0, -1) * CFrame.Angles(0, math.pi * 0.75, 0) end)
+		snap(ground(function(cf) return cf * CFrame.new(-1.5, 0, -1) * CFrame.Angles(0, math.pi * 0.75, 0) end))
 	elseif actionId == "jumpscare" then
-		snap(function(cf) return cf * CFrame.new(0, 0, -2) * CFrame.Angles(0, math.pi, 0) end)
+		snap(ground(function(cf) return cf * CFrame.new(0, 0, -2) * CFrame.Angles(0, math.pi, 0) end))
 
 	elseif actionId == "licking" then
-		loop(function(cf) return cf * CFrame.new(0, -2, -1.5) * CFrame.Angles(0, math.pi, 0) end)
+		loop(ground(function(cf) return cf * CFrame.new(0, -2, -1.5) * CFrame.Angles(0, math.pi, 0) end))
 	elseif actionId == "sucking" then
-		loop(function(cf) return cf * CFrame.new(0, -2, -1.5) * CFrame.Angles(0, math.pi, 0) end)
+		loop(ground(function(cf) return cf * CFrame.new(0, -2, -1.5) * CFrame.Angles(0, math.pi, 0) end))
 	elseif actionId == "suck_it" then
-		loop(function(cf) return cf * CFrame.new(0, -1.5, -2) * CFrame.Angles(0, math.pi, 0) end)
+		loop(ground(function(cf) return cf * CFrame.new(0, -1.5, -2) * CFrame.Angles(0, math.pi, 0) end))
 	elseif actionId == "facefuck" then
-		loop(function(cf) return cf * CFrame.new(0, -1.5, -1.5) * CFrame.Angles(0, math.pi, 0) end)
+		loop(ground(function(cf) return cf * CFrame.new(0, -1.5, -1.5) * CFrame.Angles(0, math.pi, 0) end))
 	elseif actionId == "backshots" then
-		loop(function(cf) return cf * CFrame.new(0, 0, 2) end)
+		loop(ground(function(cf) return cf * CFrame.new(0, 0, 2) end))
 	elseif actionId == "backshots2" then
-		loop(function(cf) return cf * CFrame.new(0, -0.5, 2) end)
+		loop(ground(function(cf) return cf * CFrame.new(0, -0.5, 2) end))
 	elseif actionId == "doggy" then
-		loop(function(cf) return cf * CFrame.new(0, 0, 2) end)
+		loop(ground(function(cf) return cf * CFrame.new(0, 0, 2) end))
 	elseif actionId == "lay" then
 		loop(function(cf) return cf * CFrame.new(0, 0, -2) * CFrame.Angles(0, math.pi, 0) * CFrame.Angles(math.pi / 2, 0, 0) end)
 	elseif actionId == "spread" then
-		loop(function(cf) return cf * CFrame.new(0, 0, -2) * CFrame.Angles(0, math.pi, 0) end)
+		loop(ground(function(cf) return cf * CFrame.new(0, 0, -2) * CFrame.Angles(0, math.pi, 0) end))
 	elseif actionId == "thrust" then
 		local t0 = tick()
-		loop(function(cf)
+		loop(ground(function(cf)
 			local pulse = math.sin((tick() - t0) * 6) * 0.3
 			return cf * CFrame.new(0, 0, 2 + pulse)
-		end)
+		end))
 	else
 		ctx.notify("Pair", "Unknown action: " .. tostring(actionId), 2)
 	end
