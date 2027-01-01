@@ -65,7 +65,7 @@ local S = {
     free        = {skip = {}},
     -- Emote protection: moves the real root away from the body every frame, so scripts that copy a
     -- pose relative to the root get garbage. holds pauses it (pair actions, turning reanimate off).
-    protect     = {on = false, holds = {}, parked = false, seed = 0, cut = {}},
+    protect     = {on = false, holds = {}, parked = false, seed = 0},
     trickStep   = nil,
     pairStep    = nil,
     clones      = {},
@@ -423,34 +423,6 @@ end
 -- Emote protection (see S.protect). set_protect turns it on or off; protect_hold(key, true) pauses
 -- it and puts the root back right away, until protect_hold(key, false). protect_active says whether
 -- the root is parked right now (false in the non-ragdoll mode, where it can't work).
--- While the root is moved away, the ragdoll's constraints between it and your torso would pull
--- your body toward it (others see you hunched and crumpled). They're switched off on your side
--- while it's away, and back on when it returns.
-local function protectCut(rc, root)
-    if next(S.protect.cut) then return end
-    for _, d in rc:GetDescendants() do
-        if d:IsA("Constraint") and d.Enabled then
-            local a0, a1 = d.Attachment0, d.Attachment1
-            if (a0 and a0.Parent == root) or (a1 and a1.Parent == root) then
-                S.protect.cut[d] = true
-                pcall(function() d.Enabled = false end)
-            end
-        elseif d:IsA("JointInstance") and d.Enabled and (d.Part0 == root or d.Part1 == root)
-            and not (d.Part0 and d.Part0:IsDescendantOf(S.clones[lp()] or WS.Terrain)) then
-            S.protect.cut[d] = true
-            pcall(function() d.Enabled = false end)
-        end
-    end
-end
-local function protectRestore()
-    for d in S.protect.cut do
-        if d.Parent then pcall(function() d.Enabled = true end) end
-    end
-    table.clear(S.protect.cut)
-end
-S.protectRestore = protectRestore
-S.protectCut = protectCut
-
 API.set_protect = function(on)
     S.protect.on = on and true or false
     S.protect.seed = math.random() * 100
@@ -471,7 +443,6 @@ API.protect_hold = function(key, on)
         end
         S.protect.parked = false
     end
-    if on then protectRestore() end
 end
 
 API.get_clone = function(player)
@@ -773,7 +744,6 @@ API.reanimate = function(enable, remote, args)
                 if pr.on and next(pr.holds) == nil and realHRP.Parent and cRoot and torso
                     and not pSkip[realHRP] and not rSkip[realHRP] and not fSkip[realHRP]
                     and realHRP.AssemblyRootPart == realHRP and torso.AssemblyRootPart ~= realHRP then
-                    if S.protectCut then S.protectCut(realChar, realHRP) end
                     -- Glides smoothly 9-13 studs straight above your body (at most 1.5 studs to the
                     -- side) and turns slowly: a pose copied from the root is garbage, and your voice,
                     -- which comes from your root, stays steady above you. No random jumps, so nothing
@@ -791,7 +761,6 @@ API.reanimate = function(enable, remote, args)
                     pr.parked = true
                 else
                     pr.parked = false
-                    if next(pr.cut) and S.protectRestore then S.protectRestore() end
                 end
                 local poles = S.pole.list
                 local rroot = next(poles) and realHRP and realHRP.Parent and realHRP.AssemblyRootPart
@@ -870,7 +839,6 @@ API.reanimate = function(enable, remote, args)
             end
             S.protect.parked = false
         end
-        if S.protectRestore then S.protectRestore() end
         table.clear(S.protect.holds)
         if API.trick_clear then pcall(API.trick_clear) end
         API.set_arm_poles(false)
