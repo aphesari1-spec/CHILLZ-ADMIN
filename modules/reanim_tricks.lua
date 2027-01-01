@@ -537,12 +537,32 @@ local findMotor = env.findMotorByPart1
         end
     end
 
-    function T.grip(plr)
+    -- R6 has one-piece limbs, so each R15 part name maps to the R6 part that holds it.
+    local R6_PART = {
+        UpperTorso = "Torso", LowerTorso = "Torso",
+        LeftUpperArm = "Left Arm", LeftLowerArm = "Left Arm", LeftHand = "Left Arm",
+        RightUpperArm = "Right Arm", RightLowerArm = "Right Arm", RightHand = "Right Arm",
+        LeftUpperLeg = "Left Leg", LeftLowerLeg = "Left Leg", LeftFoot = "Left Leg",
+        RightUpperLeg = "Right Leg", RightLowerLeg = "Right Leg", RightFoot = "Right Leg",
+    }
+    local TORSO_NAMES = {UpperTorso = true, Torso = true}
+    -- The part of their body to hold: the one picked in the window, else their torso.
+    function T.grip(plr, partName)
         local ch = plr and plr.Character
         if not ch then return nil end
-        local p = ch:FindFirstChild("UpperTorso") or ch:FindFirstChild("Torso") or ch:FindFirstChild("HumanoidRootPart")
+        local p
+        if partName then
+            p = ch:FindFirstChild(partName) or (R6_PART[partName] and ch:FindFirstChild(R6_PART[partName]))
+        end
+        p = (p and p:IsA("BasePart") and p) or ch:FindFirstChild("UpperTorso") or ch:FindFirstChild("Torso") or ch:FindFirstChild("HumanoidRootPart")
         if p and p:IsA("BasePart") then return p end
         return nil
+    end
+    -- Where on that part the limb goes: the old spot in front of the chest for the torso, else
+    -- the middle of the part, so your hand or foot sits right on it.
+    local function gripPoint(limb, part)
+        if part and TORSO_NAMES[part.Name] then return GRIP[limb] end
+        return Vector3.zero
     end
     function T.attachClear(limb)
         local e = T.attach[limb]
@@ -554,20 +574,20 @@ local findMotor = env.findMotorByPart1
             T.release(e.key)
         end
     end
-    function T.attachSet(limb, plr)
+    function T.attachSet(limb, plr, partName)
         if not GRIP[limb] then return false, "Pick an arm or a leg" end
         T.attachClear(limb)
         if plr == nil then return true end
         if typeof(plr) ~= "Instance" or not plr:IsA("Player") or not plr.Parent then return false, "That player left" end
         if plr == me() then return false, "Pick someone else" end
         if not API.is_reanimated() then return false, "Reanimate first" end
-        local tp = T.grip(plr)
+        local tp = T.grip(plr, partName)
         if not tp then return false, plr.DisplayName .. " has no character right now" end
         local rc = realChar()
         if not rc then return false, "No character" end
-        local e = {player = plr, part = tp, key = "attach_" .. limb, limb = limb}
+        local e = {player = plr, part = tp, key = "attach_" .. limb, limb = limb, partName = partName}
         if not isR6(rc) and API.reach_set then
-            local ok, err = API.reach_set(e.key, tp.CFrame:PointToWorldSpace(GRIP[limb]), tp)
+            local ok, err = API.reach_set(e.key, tp.CFrame:PointToWorldSpace(gripPoint(limb, tp)), tp)
             if ok then
                 e.mode = "reach"
                 T.attach[limb] = e
@@ -594,7 +614,7 @@ local findMotor = env.findMotorByPart1
                 local cc = cloneChar()
                 local a, b = cc and cc:FindFirstChild(first.Name), cc and cc:FindFirstChild(rep.Name)
                 local rel = (a and b and a:IsA("BasePart") and b:IsA("BasePart")) and a.CFrame:ToObjectSpace(b.CFrame) or CFrame.identity
-                return t.CFrame * CFrame.new(GRIP[limb]) * rel
+                return t.CFrame * CFrame.new(gripPoint(limb, t)) * rel
             end
             e.mode = "free"
         end
@@ -608,11 +628,11 @@ local findMotor = env.findMotorByPart1
                 T.attachClear(limb)
                 continue
             end
-            local tp = T.grip(plr)
+            local tp = T.grip(plr, e.partName)
             if tp ~= e.part then
                 e.part = tp
                 if tp and e.mode == "reach" then
-                    pcall(API.reach_set, e.key, tp.CFrame:PointToWorldSpace(GRIP[limb]), tp)
+                    pcall(API.reach_set, e.key, tp.CFrame:PointToWorldSpace(gripPoint(limb, tp)), tp)
                 end
             end
             if e.mode == "reach" and API.reach_active and not API.reach_active(e.key) then
@@ -620,7 +640,7 @@ local findMotor = env.findMotorByPart1
             elseif e.mode == "puppet" and tp then
                 local first = e.parts and e.parts[1]
                 local rec = first and first.Parent == body and T.joint(body, first.Name) or nil
-                if rec then T.place(want, rec, tp.CFrame * CFrame.new(GRIP[limb])) end
+                if rec then T.place(want, rec, tp.CFrame * CFrame.new(gripPoint(limb, tp))) end
             end
         end
     end
@@ -1223,6 +1243,13 @@ local findMotor = env.findMotorByPart1
         if next(T.want) == nil and next(T.live) == nil then return end
         T.apply(T.want)
     end
+    -- Limbs held on another player are placed again right before each frame is drawn, from that
+    -- player's latest position, so nothing that runs after the main step can leave them behind.
+    function T.attachRender()
+        if next(T.attach) == nil then return end
+        T.freeStep()
+        if RS.reach.step and next(RS.reach.arms) and not RS.puppet.active then RS.reach.step(false) end
+    end
     RS.trickStep = function()
         local ok, err = pcall(T.tick)
         if not ok and not T.warned then
@@ -1231,7 +1258,10 @@ local findMotor = env.findMotorByPart1
         end
     end
     run.RenderStepped:Connect(function()
-        if RS.flags.reanimated then pcall(T.render) end
+        if RS.flags.reanimated then
+            pcall(T.render)
+            pcall(T.attachRender)
+        end
     end)
     run.Stepped:Connect(function()
         if RS.flags.reanimated then pcall(T.render) end
@@ -1264,8 +1294,8 @@ local findMotor = env.findMotorByPart1
     API.trick_flying = function()
         return T.fly.on
     end
-    API.trick_attach = function(limb, plr)
-        return T.attachSet(limb, plr)
+    API.trick_attach = function(limb, plr, partName)
+        return T.attachSet(limb, plr, partName)
     end
     API.trick_attached = function(limb)
         local e = T.attach[limb]
