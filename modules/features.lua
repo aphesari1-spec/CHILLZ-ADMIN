@@ -1736,6 +1736,7 @@ end
 local pairLoopConn = nil
 local pairTarget = nil
 local pairAutoReanim = false
+local pairOrigC0 = {}
 
 local EMOTE_BASE = "https://raw.githubusercontent.com/aphesari1-spec/CHILLZ-ADMIN/refs/heads/claude/dreamy-meitner-gsnrai/"
 
@@ -1801,6 +1802,10 @@ local function stopPairAction()
 	if pairLoopConn then pairLoopConn:Disconnect(); pairLoopConn = nil end
 	local R = ctx.reanim
 	if R and R.stop_animation then pcall(R.stop_animation) end
+	for motor, c0 in pairOrigC0 do
+		if motor.Parent then pcall(function() motor.C0 = c0 end) end
+	end
+	table.clear(pairOrigC0)
 	local myRoot = getRoot()
 	if myRoot and myRoot.Parent then
 		if type(sethiddenproperty) == "function" then
@@ -1915,18 +1920,18 @@ local function runPairAction(plr, actionId)
 		local myChar = getChar()
 		local myRoot = getRoot()
 		if not myChar or not myRoot then return end
-		local myMotors, myOrigC0 = {}, {}
+		local myMotors = {}
 		for _, d in myChar:GetDescendants() do
 			if d:IsA("Motor6D") and d.Part1 then
 				myMotors[d.Part1.Name] = d
-				myOrigC0[d] = d.C0
-				pairEmoteOrigC0[d] = d.C0
+				pairOrigC0[d] = d.C0
 			end
 		end
 		local animScript = myChar:FindFirstChild("Animate")
 		if animScript then animScript.Enabled = false end
 		local hum = myChar:FindFirstChildOfClass("Humanoid")
 		if hum then
+			hum.PlatformStand = true
 			local animator = hum:FindFirstChildOfClass("Animator")
 			if animator then
 				for _, t in animator:GetPlayingAnimationTracks() do t:Stop(0) end
@@ -1943,9 +1948,9 @@ local function runPairAction(plr, actionId)
 			for _, d in theirChar:GetDescendants() do
 				if d:IsA("Motor6D") and d.Part0 and d.Part1 then
 					local myMotor = myMotors[d.Part1.Name]
-					if myMotor and myOrigC0[myMotor] then
+					if myMotor and pairOrigC0[myMotor] then
 						local pose = (d.Part0.CFrame * d.C0):Inverse() * (d.Part1.CFrame * d.C1)
-						myMotor.C0 = myOrigC0[myMotor] * pose
+						myMotor.C0 = pairOrigC0[myMotor] * pose
 					end
 				end
 			end
