@@ -1735,7 +1735,7 @@ end
 -- PhysicsRepRootPart so other players see no trailing; emotes play through Reanimate.
 local pair = {
 	target = nil, actionId = nil, mode = nil, gen = 0, active = false, welded = false,
-	conns = {}, autoReanim = false, saved = nil, glue = nil,
+	conns = {}, watch = nil, reanimOwned = false, reanimBusy = false, saved = nil, glue = nil,
 	origC0 = {}, animScript = nil, animWas = nil, offsetFn = nil, buddyTracks = nil,
 }
 local stopPairAction
@@ -1938,19 +1938,45 @@ local function stopReanimGlue()
 	end
 end
 
+-- Reanimate is shared by every pair action: the first action that needs it turns it on, switching
+-- actions keeps it on, and it only turns off a moment after the last action stops. Spam clicking
+-- never toggles it back and forth.
+local PAIR_REANIM_LINGER = 0.4
+
 local function ensurePairReanim()
 	local R = ctx.reanim
-	if not R or isReanimated() then return false end
+	if not R then return false end
+	while pair.reanimBusy do task.wait() end
+	if isReanimated() then return true end
+	pair.reanimBusy = true
 	local ok, res = pcall(R.reanimate, true)
+	if ok and res == "Already active" then
+		pair.reanimBusy = false
+		return true
+	end
 	if not ok or (type(res) == "string" and res ~= "") then
-		if res ~= "Already active" then ctx.notify("Pair", "Reanimate failed: " .. tostring(res), 2) end
+		pair.reanimBusy = false
+		ctx.notify("Pair", "Reanimate failed: " .. tostring(res), 2)
 		return false
 	end
+	pair.reanimOwned = true
 	task.wait(0.3)
-	return true
+	pair.reanimBusy = false
+	return isReanimated()
+end
+
+local function scheduleDereanim()
+	if not pair.reanimOwned then return end
+	local gen = pair.gen
+	task.delay(PAIR_REANIM_LINGER, function()
+		if pair.gen ~= gen or pair.target or pair.reanimBusy or not pair.reanimOwned then return end
+		pair.reanimOwned = false
+		if isReanimated() and ctx.reanim then pcall(ctx.reanim.reanimate, false) end
+	end)
 end
 
 local function freezePairHumanoid()
+	if pair.saved then return end
 	local char = getChar()
 	local hum = char and char:FindFirstChildOfClass("Humanoid")
 	if not hum then return end
@@ -1961,27 +1987,90 @@ local function freezePairHumanoid()
 	hum.AutoRotate = false
 end
 
-local function startPairWeld(plr, offsetFn)
+local function restorePairHumanoid()
+	local s = pair.saved
+	pair.saved = nil
+	if s and s.hum.Parent then
+		s.hum.WalkSpeed, s.hum.JumpPower, s.hum.JumpHeight, s.hum.AutoRotate = s.ws, s.jp, s.jh, s.rotate
+	end
+end
+
+-- Where to leave you when an attach ends: upright, level with the target and at least 4 studs
+-- from them. Most offsets overlap the target's body (hug, piggyback, carry high). Letting go
+-- inside it makes physics push the two bodies apart, which flips you over or flings you.
+local function pairSafeCFrame()
+	local tr = pairTargetRoot()
+	if not tr then return nil end
+	local tcf = tr.CFrame
+	local goal = tcf
+	if pair.offsetFn then
+		local ok, off = pcall(pair.offsetFn, CFrame.identity)
+		if ok and typeof(off) == "CFrame" then goal = tcf * off end
+	end
+	local flat = (goal.Position - tcf.Position) * Vector3.new(1, 0, 1)
+	if flat.Magnitude < 0.5 then flat = tcf.LookVector * Vector3.new(-1, 0, -1) end
+	if flat.Magnitude < 0.01 then flat = Vector3.new(0, 0, 1) end
+	local pos = tcf.Position + flat.Unit * math.max(flat.Magnitude, 4)
+	local look = goal.LookVector * Vector3.new(1, 0, 1)
+	if goal.UpVector.Y < 0.5 or look.Magnitude < 0.1 then
+		look = (tcf.Position - pos) * Vector3.new(1, 0, 1)
+	end
+	return CFrame.lookAt(pos, pos + look.Unit)
+end
+
+local function placePairRoots(cf, roots)
+	for _, r in roots do
+		if r and r.Parent then
+			r.CFrame = cf
+			r.AssemblyLinearVelocity = Vector3.zero
+			r.AssemblyAngularVelocity = Vector3.zero
+		end
+	end
+end
+
+local function startPairWeld(plr)
 	local WE = getWeldEngine()
 	if not WE then return false end
-	pair.offsetFn = offsetFn
 	startReanimGlue()
 	-- In reanimate mode startReanimGlue draws the local view, so WeldEngine's own ghost is not needed.
 	WE.config.ghostView = pair.glue == nil
+	-- The offset is read every frame, so switching actions on the same player keeps this weld.
 	WE.attachSession(plr, function(c)
 		return c:FindFirstChild("HumanoidRootPart")
 	end, function()
-		return offsetFn(CFrame.identity)
+		local f = pair.offsetFn
+		return f and f(CFrame.identity) or CFrame.identity
 	end)
 	pair.welded = true
 	pair.active = true
-	pair.conns[#pair.conns + 1] = RunService.Heartbeat:Connect(function()
+	pair.watch = RunService.Heartbeat:Connect(function()
 		local t = pair.target
 		if not (t and t.Parent) or (pair.glue and not isReanimated()) then
 			stopPairAction()
 		end
 	end)
 	return true
+end
+
+local function releasePairWeld()
+	if pair.watch then
+		pcall(function() pair.watch:Disconnect() end)
+		pair.watch = nil
+	end
+	if pair.welded then
+		pair.welded = false
+		local safe = pairSafeCFrame()
+		local g = pair.glue
+		-- WeldEngine writes the world CFrame back before it clears the pin. Both bodies then move
+		-- to the safe spot, and only after that does the PuppetRoot weld join them again.
+		if weldEngine then pcall(weldEngine.detach) end
+		if safe then
+			local roots = pairRoots()
+			if g and g.realRoot then roots[#roots + 1] = g.realRoot end
+			placePairRoots(safe, roots)
+		end
+	end
+	stopReanimGlue()
 end
 
 local function pairSnapTo(offsetFn)
@@ -2095,19 +2184,12 @@ local function startBuddyPose(plr)
 	end)
 end
 
-stopPairAction = function()
-	pair.gen += 1
-	local wasActive = pair.active
-	pair.active = false
+-- Stops the emote or buddy pose of the current action but keeps the weld.
+local function endPairMotion()
 	for _, c in pair.conns do
 		pcall(function() c:Disconnect() end)
 	end
 	table.clear(pair.conns)
-	-- WeldEngine writes the world CFrame back before it clears the pin; the PuppetRoot weld is only
-	-- re-enabled after that, once both bodies sit at the same spot.
-	if pair.welded and weldEngine then pcall(weldEngine.detach) end
-	pair.welded = false
-	stopReanimGlue()
 	for m, c0 in pair.origC0 do
 		if m.Parent then pcall(function() m.C0 = c0 end) end
 	end
@@ -2121,16 +2203,18 @@ stopPairAction = function()
 	if pair.animScript and pair.animScript.Parent then pair.animScript.Enabled = pair.animWas end
 	pair.animScript, pair.animWas = nil, nil
 	local R = ctx.reanim
-	if wasActive and R and R.stop_animation then pcall(R.stop_animation) end
-	if pair.autoReanim then
-		pair.autoReanim = false
-		if R then pcall(R.reanimate, false) end
-	end
-	local s = pair.saved
-	pair.saved = nil
-	if s and s.hum.Parent then
-		s.hum.WalkSpeed, s.hum.JumpPower, s.hum.JumpHeight, s.hum.AutoRotate = s.ws, s.jp, s.jh, s.rotate
-	end
+	if R and R.stop_animation then pcall(R.stop_animation) end
+end
+
+-- Ends the current action and lets go of the target. Reanimate stays as it is.
+local function finishPair()
+	local hadAction = pair.target ~= nil
+	local wasActive = pair.active
+	pair.gen += 1
+	pair.active = false
+	if hadAction then endPairMotion() end
+	releasePairWeld()
+	restorePairHumanoid()
 	if wasActive then
 		local hum = getHumanoid()
 		if hum then
@@ -2149,36 +2233,64 @@ stopPairAction = function()
 	pair.target, pair.actionId, pair.mode, pair.offsetFn = nil, nil, nil, nil
 end
 
+stopPairAction = function()
+	finishPair()
+	scheduleDereanim()
+end
+
+local function playPairMotion(plr, actionId, mode, gen)
+	if mode == "buddy" then startBuddyPose(plr) end
+	local file = PAIR_EMOTES[actionId]
+	local R = ctx.reanim
+	if not (file and R and R.play_animation) then return end
+	task.spawn(function()
+		local okE, err = pcall(R.play_animation, EMOTE_BASE .. file, 1)
+		if pair.gen ~= gen then
+			-- The emote finished downloading after the action changed. A newer emote replaces it
+			-- on its own; a newer action without one must not be left playing this one.
+			if not (pair.actionId and PAIR_EMOTES[pair.actionId]) then pcall(R.stop_animation) end
+			return
+		end
+		if not okE then ctx.notify("Pair", "Emote failed: " .. tostring(err), 2) end
+	end)
+end
+
 local function beginPair(plr, actionId, mode, offsetFn)
-	stopPairAction()
+	-- Switching between held actions on the same player keeps the weld and reanimate running and
+	-- only swaps the offset and the emote, so it is instant and safe to spam.
+	if pair.welded and pair.active and pair.target == plr and mode ~= "snap" then
+		pair.gen += 1
+		local gen = pair.gen
+		endPairMotion()
+		pair.actionId, pair.mode, pair.offsetFn = actionId, mode, offsetFn
+		playPairMotion(plr, actionId, mode, gen)
+		return
+	end
+	finishPair()
 	local gen = pair.gen
-	pair.target, pair.actionId, pair.mode = plr, actionId, mode
+	pair.target, pair.actionId, pair.mode, pair.offsetFn = plr, actionId, mode, offsetFn
 	task.spawn(function()
 		if PAIR_EMOTES[actionId] or mode == "buddy" then
-			local started = ensurePairReanim()
+			ensurePairReanim()
 			if pair.gen ~= gen then
-				if started and ctx.reanim then pcall(ctx.reanim.reanimate, false) end
+				-- A newer click took over while reanimate was starting. If that click stopped
+				-- everything, turn reanimate back off once it settles.
+				if not pair.target then scheduleDereanim() end
 				return
 			end
-			pair.autoReanim = started
 		end
 		freezePairHumanoid()
 		local ok
 		if mode == "snap" then
 			ok = pairSnapTo(offsetFn)
 		else
-			ok = startPairWeld(plr, offsetFn)
+			ok = startPairWeld(plr)
 		end
 		if not ok then
 			stopPairAction()
 			return
 		end
-		if mode == "buddy" then startBuddyPose(plr) end
-		local file = PAIR_EMOTES[actionId]
-		if file and ctx.reanim then
-			local okE, err = pcall(ctx.reanim.play_animation, EMOTE_BASE .. file, 1)
-			if not okE then ctx.notify("Pair", "Emote failed: " .. tostring(err), 2) end
-		end
+		playPairMotion(plr, actionId, mode, gen)
 	end)
 end
 
