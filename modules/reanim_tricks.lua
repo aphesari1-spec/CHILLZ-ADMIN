@@ -558,11 +558,11 @@ local findMotor = env.findMotorByPart1
         if p and p:IsA("BasePart") then return p end
         return nil
     end
-    -- Where on that part the limb goes. On the torso: the side of their chest that faces you, with
-    -- your right limb on your right, so your arms don't cross over each other. Anywhere else: the
-    -- middle of the part, so your hand or foot sits right on it.
-    local function gripPoint(limb, part)
-        if not (part and TORSO_NAMES[part.Name]) then return Vector3.zero end
+    -- Where on that part the limb goes. With no part picked (the default): the side of their chest
+    -- that faces you, with your right limb on your right, so your arms don't cross over each other.
+    -- With a part picked (Torso included): the middle of that part.
+    local function gripPoint(limb, part, partName)
+        if partName or not (part and TORSO_NAMES[part.Name]) then return Vector3.zero end
         local g = GRIP[limb]
         local cc = cloneChar()
         local mine = cc and cc:FindFirstChild("HumanoidRootPart")
@@ -595,7 +595,7 @@ local findMotor = env.findMotorByPart1
         if not rc then return false, "No character" end
         local e = {player = plr, part = tp, key = "attach_" .. limb, limb = limb, partName = partName}
         if not isR6(rc) and API.reach_set then
-            local ok, err = API.reach_set(e.key, tp.CFrame:PointToWorldSpace(gripPoint(limb, tp)), tp)
+            local ok, err = API.reach_set(e.key, tp.CFrame:PointToWorldSpace(gripPoint(limb, tp, partName)), tp)
             if ok then
                 e.mode = "reach"
                 T.attach[limb] = e
@@ -622,7 +622,7 @@ local findMotor = env.findMotorByPart1
                 local cc = cloneChar()
                 local a, b = cc and cc:FindFirstChild(first.Name), cc and cc:FindFirstChild(rep.Name)
                 local rel = (a and b and a:IsA("BasePart") and b:IsA("BasePart")) and a.CFrame:ToObjectSpace(b.CFrame) or CFrame.identity
-                return t.CFrame * CFrame.new(gripPoint(limb, t)) * rel
+                return t.CFrame * CFrame.new(gripPoint(limb, t, e.partName)) * rel
             end
             e.mode = "free"
         end
@@ -637,7 +637,7 @@ local findMotor = env.findMotorByPart1
                 continue
             end
             local tp = T.grip(plr, e.partName)
-            local gp = tp and gripPoint(limb, tp)
+            local gp = tp and gripPoint(limb, tp, e.partName)
             if tp ~= e.part or (gp and gp ~= e.gripLocal) then
                 e.part, e.gripLocal = tp, gp
                 if tp and e.mode == "reach" then
@@ -649,7 +649,7 @@ local findMotor = env.findMotorByPart1
             elseif e.mode == "puppet" and tp then
                 local first = e.parts and e.parts[1]
                 local rec = first and first.Parent == body and T.joint(body, first.Name) or nil
-                if rec then T.place(want, rec, tp.CFrame * CFrame.new(gripPoint(limb, tp))) end
+                if rec then T.place(want, rec, tp.CFrame * CFrame.new(gripPoint(limb, tp, e.partName))) end
             end
         end
     end

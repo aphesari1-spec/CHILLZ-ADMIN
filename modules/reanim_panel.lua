@@ -1385,7 +1385,7 @@ local function renderAttach(items)
 	local rowHeight = #TARGET_PART_ROWS * 28
 	local targetCard = card(44 + rowHeight)
 	label(targetCard, { Position = UDim2.fromOffset(12, 8), Size = UDim2.new(1, -20, 0, 16), Text = "Their body part", Font = Enum.Font.GothamBold, TextColor3 = WHITE, TextSize = 13 })
-	label(targetCard, { Position = UDim2.fromOffset(12, 26), Size = UDim2.new(1, -20, 0, 14), Text = "Which part on the other player (default: torso)", TextSize = 10 })
+	label(targetCard, { Position = UDim2.fromOffset(12, 26), Size = UDim2.new(1, -20, 0, 14), Text = "Nothing picked: their chest, facing you. Torso: its middle", TextSize = 10 })
 
 	for ri, row in ipairs(TARGET_PART_ROWS) do
 		local rowFrame = Instance.new("Frame")
