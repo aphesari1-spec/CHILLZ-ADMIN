@@ -1,5 +1,5 @@
--- ESP / Charms settings panel, opened from the Commands tab.
--- Dark rounded panel: two tinted feature cards (ESP teal, Charms purple) with switches and a live
+-- ESP / Chams settings panel, opened from the Commands tab.
+-- Dark rounded panel: two tinted feature cards (ESP teal, Chams purple) with switches and a live
 -- On/Off line, a settings card (Hitboxes / Team colors / Tracers) and an expandable Hide-teams list.
 -- Mobile: compact sizes + a UIScale that targets a small fraction of the viewport (so it never
 -- dominates a phone screen). Draggable by the header. Minimizing slides it off and leaves a tab in
@@ -168,6 +168,21 @@ local function makeFeatureCard(parent, order, name, t1, t2, accent, kind, onTogg
 	title.TextXAlignment = Enum.TextXAlignment.Left
 	title.Text = name
 	title.Parent = cardBtn
+	-- Lucide icon before the title
+	local cardIcon = kind == "esp" and "scan-eye" or "scan-face"
+	local iconBox = Instance.new("Frame")
+	iconBox.Position = UDim2.new(0, 20, 0, 16)
+	iconBox.Size = UDim2.fromOffset(16, 16)
+	iconBox.BackgroundTransparency = 1
+	iconBox.Parent = cardBtn
+	local ic = ctx.ui and ctx.ui.newIcon and ctx.ui.newIcon(cardIcon, 16, iconBox)
+	if ic then
+		ic.setColor(accent, false)
+		title.Position = UDim2.new(0, 42, 0, 14)
+		title.Size = UDim2.new(1, -70, 0, 20)
+	else
+		iconBox:Destroy()
+	end
 
 	local status = Instance.new("TextLabel")
 	status.Position = UDim2.new(0, 20, 0, 36)
@@ -369,7 +384,7 @@ local function buildPanel()
 	hTitle.TextSize = 15
 	hTitle.TextColor3 = WHITE
 	hTitle.TextXAlignment = Enum.TextXAlignment.Left
-	hTitle.Text = "ESP / Charms"
+	hTitle.Text = "ESP / Chams"
 	hTitle.Parent = header
 
 	local minBtn = Instance.new("TextButton")
@@ -447,13 +462,13 @@ local function buildPanel()
 		ctx.features.setEsp(on)
 		ctx.notify("ESP", on and "On" or "Off", 2)
 	end)
-	chCard = makeFeatureCard(tiles, 2, "Charms", CH_T1, CH_T2, CH_ACC, "charms", function(on)
+	chCard = makeFeatureCard(tiles, 2, "Chams", CH_T1, CH_T2, CH_ACC, "charms", function(on)
 		if on and espCard then
 			espCard.sync(false)
 			ctx.features.setEsp(false)
 		end
 		ctx.features.setChams(on)
-		ctx.notify("Charms", on and "On" or "Off", 2)
+		ctx.notify("Chams", on and "On" or "Off", 2)
 	end)
 
 	-- Settings card
@@ -704,7 +719,7 @@ local function buildPanel()
 		task.defer(fit)
 	end
 
-	tabHandle = ctx.miniTabs.create({ label = "ESP / Charms", iconName = "players", accent = ESP_ACC, onRestore = restore })
+	tabHandle = ctx.miniTabs.create({ label = "ESP / Chams", iconName = "scan-eye", accent = ESP_ACC, onRestore = restore })
 
 	makeDraggable(header)
 	minBtn.MouseButton1Click:Connect(minimize)

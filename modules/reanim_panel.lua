@@ -24,12 +24,12 @@ local RAIL_W = 46
 
 -- Icon rail groups. Each group shows the Reanimate page sections it lists, in order.
 local GROUPS = {
-	{ id = "power", tag = "⌂", title = "Reanimate", sections = { "Reanimate" } },
-	{ id = "emotes", tag = "♪", title = "Emotes", sections = {}, emotes = true },
-	{ id = "live", tag = "◉", title = "Live", sections = { "Arm poles", "Attach a limb to a player" }, live = true },
-	{ id = "tricks", tag = "✦", title = "Tricks", sections = { "Fly", "Body tricks" } },
-	{ id = "mimic", tag = "◎", title = "Mimic", sections = { "Mimic" } },
-	{ id = "anim", tag = "▤", title = "Animation", sections = { "Animation", "Recordings", "Saved clips" } },
+	{ id = "power", tag = "⌂", icon = "power", title = "Reanimate", sections = { "Reanimate" } },
+	{ id = "emotes", tag = "♪", icon = "smile", title = "Emotes", sections = {}, emotes = true },
+	{ id = "live", tag = "◉", icon = "activity", title = "Live", sections = { "Arm poles", "Attach a limb to a player" }, live = true },
+	{ id = "tricks", tag = "✦", icon = "wand-sparkles", title = "Tricks", sections = { "Fly", "Body tricks" } },
+	{ id = "mimic", tag = "◎", icon = "copy", title = "Mimic", sections = { "Mimic" } },
+	{ id = "anim", tag = "▤", icon = "clapperboard", title = "Animation", sections = { "Animation", "Recordings", "Saved clips" } },
 }
 local selectedGroup = "emotes"
 local DEFAULT_REACH_RANGE = 400
@@ -2103,6 +2103,8 @@ local function renderEmoteRow(emote)
 	star.TextSize = 16
 	star.ZIndex = 3
 	star.Parent = row
+	-- Outline Lucide star when not a favorite; Lucide has no filled star, so a favorite keeps ★.
+	if not isFav and glyph then glyph(star, "star", 15, SUB) end
 
 	local id = emote.id
 
@@ -2615,6 +2617,7 @@ local function renderEmotes()
 			star.TextSize = 16
 			star.ZIndex = 3
 			star.Parent = row
+			if not isFav and glyph then glyph(star, "star", 15, SUB) end
 
 			local capturedId = onlineId
 			local capturedUrl = oe.url
@@ -2886,6 +2889,7 @@ rebuild = function()
 end
 
 -- Builds the icon rail buttons with tweened switching
+local railIcons = {}
 for i, g in ipairs(GROUPS) do
 	local b = Instance.new("TextButton")
 	b.LayoutOrder = i
@@ -2898,6 +2902,9 @@ for i, g in ipairs(GROUPS) do
 	b.TextSize = 17
 	b.Parent = rail
 	corner(b, 12)
+	-- Lucide icon in place of the text symbol; the symbol stays if the icon can't load.
+	local railIcon = glyph and g.icon and glyph(b, g.icon, 17, g.id == selectedGroup and WHITE or SUB)
+	railIcons[g.id] = railIcon
 
 	local stroke = Instance.new("UIStroke")
 	stroke.Color = g.id == selectedGroup and ACCENT or OFF
@@ -2924,6 +2931,7 @@ for i, g in ipairs(GROUPS) do
 				BackgroundColor3 = active and ACCENT or CARD,
 			}):Play()
 			btn.TextColor3 = active and WHITE or SUB
+			if railIcons[id] then railIcons[id].setColor(active and WHITE or SUB, true) end
 		end
 		selectedGroup = g.id
 		rebuild()

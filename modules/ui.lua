@@ -177,6 +177,13 @@ local LUCIDE = {
 	["volume-x"] = { 9, 710, 869 },
 	["x"] = { 9, 869, 906 },
 	["zap"] = { 9, 918, 906 },
+	["activity"] = { 1, 514, 771 },
+	["clapperboard"] = { 3, 257, 869 },
+	["copy"] = { 3, 918, 612 },
+	["scan-eye"] = { 7, 869, 759 },
+	["scan-face"] = { 7, 820, 808 },
+	["smile"] = { 8, 869, 563 },
+	["wand-sparkles"] = { 9, 453, 918 },
 }
 
 -- Older icon names used by pages and panels, mapped to their Lucide icons.
