@@ -1738,6 +1738,9 @@ local pairLoopConn = nil
 local pairTarget = nil
 local pairAutoReanim = false
 local pairOrigC0 = {}
+local pairSavedWalkSpeed = nil
+local pairSavedJumpPower = nil
+local pairSavedJumpHeight = nil
 
 local EMOTE_BASE = "https://raw.githubusercontent.com/aphesari1-spec/CHILLZ-ADMIN/refs/heads/claude/dreamy-meitner-gsnrai/"
 
@@ -1814,19 +1817,25 @@ local function stopPairAction()
 	end
 	local char = getChar()
 	if char then
+		local hum = char:FindFirstChildOfClass("Humanoid")
+		if hum then
+			if pairSavedWalkSpeed then hum.WalkSpeed = pairSavedWalkSpeed end
+			if pairSavedJumpPower then hum.JumpPower = pairSavedJumpPower end
+			if pairSavedJumpHeight then hum.JumpHeight = pairSavedJumpHeight end
+			local animator = hum:FindFirstChildOfClass("Animator")
+			if animator then
+				for _, t in animator:GetPlayingAnimationTracks() do t:Stop(0) end
+			end
+		end
+		pairSavedWalkSpeed = nil
+		pairSavedJumpPower = nil
+		pairSavedJumpHeight = nil
 		local animScript = char:FindFirstChild("Animate")
 		if animScript then
 			animScript.Enabled = false
 			task.defer(function()
 				animScript.Enabled = true
 			end)
-		end
-		local hum = char:FindFirstChildOfClass("Humanoid")
-		if hum then
-			local animator = hum:FindFirstChildOfClass("Animator")
-			if animator then
-				for _, t in animator:GetPlayingAnimationTracks() do t:Stop(0) end
-			end
 		end
 	end
 	if pairAutoReanim then
@@ -1836,14 +1845,15 @@ local function stopPairAction()
 	pairTarget = nil
 end
 
-local function pairLoop(plr, offsetFn)
-	stopPairAction()
-	pairTarget = plr
-	local myRoot = getRoot()
-	local myChar = getChar()
-	if not myRoot or not myChar then return end
+local function freezeHumanoid(myChar)
 	local hum = myChar:FindFirstChildOfClass("Humanoid")
 	if hum then
+		pairSavedWalkSpeed = hum.WalkSpeed
+		pairSavedJumpPower = hum.JumpPower
+		pairSavedJumpHeight = hum.JumpHeight
+		hum.WalkSpeed = 0
+		hum.JumpPower = 0
+		hum.JumpHeight = 0
 		local animator = hum:FindFirstChildOfClass("Animator")
 		if animator then
 			for _, t in animator:GetPlayingAnimationTracks() do t:Stop(0) end
@@ -1851,6 +1861,15 @@ local function pairLoop(plr, offsetFn)
 	end
 	local animScript = myChar:FindFirstChild("Animate")
 	if animScript then animScript.Enabled = false end
+end
+
+local function pairLoop(plr, offsetFn)
+	stopPairAction()
+	pairTarget = plr
+	local myRoot = getRoot()
+	local myChar = getChar()
+	if not myRoot or not myChar then return end
+	freezeHumanoid(myChar)
 	pairLoopConn = RunService.Heartbeat:Connect(function()
 		local tChar = plr and plr.Character
 		local tRoot = tChar and tChar:FindFirstChild("HumanoidRootPart")
@@ -1861,6 +1880,7 @@ local function pairLoop(plr, offsetFn)
 		local cf = offsetFn(tRoot.CFrame)
 		myRoot.CFrame = cf
 		myRoot.AssemblyLinearVelocity = Vector3.zero
+		myRoot.AssemblyAngularVelocity = Vector3.zero
 	end)
 end
 
@@ -1875,15 +1895,7 @@ local function pairSnap(plr, offsetFn)
 		ctx.notify("Pair", "Target not found", 2)
 		return
 	end
-	local hum = myChar and myChar:FindFirstChildOfClass("Humanoid")
-	if hum then
-		local animator = hum:FindFirstChildOfClass("Animator")
-		if animator then
-			for _, t in animator:GetPlayingAnimationTracks() do t:Stop(0) end
-		end
-	end
-	local animScript = myChar and myChar:FindFirstChild("Animate")
-	if animScript then animScript.Enabled = false end
+	if myChar then freezeHumanoid(myChar) end
 	local cf = offsetFn(theirRoot.CFrame)
 	myRoot.CFrame = cf
 	myRoot.AssemblyLinearVelocity = Vector3.zero
@@ -1918,15 +1930,7 @@ local function runPairAction(plr, actionId)
 		local myRoot = getRoot()
 		local myChar = getChar()
 		if not myRoot or not myChar then return end
-		local hum = myChar:FindFirstChildOfClass("Humanoid")
-		if hum then
-			local animator = hum:FindFirstChildOfClass("Animator")
-			if animator then
-				for _, t in animator:GetPlayingAnimationTracks() do t:Stop(0) end
-			end
-		end
-		local animScript = myChar:FindFirstChild("Animate")
-		if animScript then animScript.Enabled = false end
+		freezeHumanoid(myChar)
 		local R = ctx.reanim
 		local cloneMotors
 		if R then
