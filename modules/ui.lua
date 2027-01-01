@@ -1747,7 +1747,7 @@ local function build(def, sub, order, idx, pageId)
 	if not fn then
 		return false
 	end
-	if pageId and not def.favId and FAVORITABLE[def.type] and def.name then
+	if pageId and not def.favId and not def.noFav and FAVORITABLE[def.type] and def.name then
 		def.favId = pageId .. ":" .. tostring(def.name)
 	end
 	local ok, err = pcall(fn, def, sub or "", order, idx)
@@ -1930,6 +1930,22 @@ end
 
 function UI.isSearching()
 	return query ~= ""
+end
+
+-- Every on/off toggle on the pages, in page order, as { id = "page:name", page = title, def = def }.
+-- Settings and Favorites are always skipped (Settings lists these itself), plus any ids in skip.
+function UI.listToggles(skip)
+	local out = {}
+	for _, p in ipairs(pages) do
+		if p.id ~= "settings" and p.id ~= "favorites" and not (skip and skip[p.id]) then
+			for _, def in ipairs(resolve(p)) do
+				if def.type == "toggle" and type(def.name) == "string" and def.get and def.set then
+					out[#out + 1] = { id = p.id .. ":" .. def.name, page = p.title or p.id, def = def }
+				end
+			end
+		end
+	end
+	return out
 end
 
 -- Pins/unpins favId on the Favorites page; returns the new state (true = now favorited).

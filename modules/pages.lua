@@ -1077,6 +1077,10 @@ ctx.reanimDef = {
 
 local settingsOpen = nil
 
+-- Pages whose toggles are left out of Auto Execute's "Run on start" list: Reanimate's need
+-- reanimate already running, so switching them on while the script loads would fail.
+local AUTORUN_SKIP = { reanim = true }
+
 UI.registerPage({
 	id = "settings",
 	group = 5,
@@ -1149,6 +1153,18 @@ UI.registerPage({
 						run = openCard("commands"),
 					},
 					{
+						icon = "zap",
+						name = "Auto Execute",
+						subtitle = function()
+							local n = 0
+							for _, on in pairs(cfg.autoRun or {}) do
+								if on then n += 1 end
+							end
+							return (cfg.autoExecute ~= false and "On" or "Off") .. " · " .. n .. " on start"
+						end,
+						run = openCard("autoexec"),
+					},
+					{
 						icon = "save",
 						name = "Config",
 						subtitle = "Save & reload",
@@ -1172,6 +1188,7 @@ UI.registerPage({
 			clicktp = "Click Teleport",
 			nametags = "Nametags",
 			commands = "Chat Commands",
+			autoexec = "Auto Execute",
 			config = "Config",
 		}
 
@@ -1286,6 +1303,46 @@ UI.registerPage({
 				set = function(txt) applyPrefix(txt) end,
 				buttonRun = function(txt) applyPrefix(txt) UI.refresh() end,
 			}
+		elseif settingsOpen == "autoexec" then
+			list[#list + 1] = {
+				type = "toggle",
+				name = "Auto execute",
+				desc = "Run the script again by itself after you teleport, rejoin or server hop",
+				keywords = "auto execute autoexec rejoin teleport hop reload",
+				noFav = true,
+				get = function() return cfg.autoExecute ~= false end,
+				set = function(v)
+					cfg.autoExecute = v
+					if ctx.setAutoexec then ctx.setAutoexec(v) end
+					ctx.config.autosave()
+				end,
+			}
+			list[#list + 1] = { type = "section", name = "Run on start" }
+			list[#list + 1] = {
+				type = "label",
+				text = "Ticked commands turn on by themselves every time the script loads.",
+			}
+			local lastPage
+			for _, e in ipairs(UI.listToggles(AUTORUN_SKIP)) do
+				if e.page ~= lastPage then
+					lastPage = e.page
+					list[#list + 1] = { type = "section", name = e.page }
+				end
+				local id = e.id
+				list[#list + 1] = {
+					type = "toggle",
+					name = e.def.name,
+					desc = e.def.desc,
+					keywords = "auto execute start " .. (e.def.keywords or ""),
+					noFav = true,
+					get = function() return cfg.autoRun ~= nil and cfg.autoRun[id] == true end,
+					set = function(v)
+						cfg.autoRun = cfg.autoRun or {}
+						cfg.autoRun[id] = v or nil
+						ctx.config.autosave()
+					end,
+				}
+			end
 		elseif settingsOpen == "config" then
 			list[#list + 1] = { type = "label", text = "Settings save automatically a moment after you change them." }
 			list[#list + 1] = {
@@ -1321,6 +1378,31 @@ end
 ctx.bind(Players.PlayerAdded, refreshPlayers)
 ctx.bind(Players.PlayerRemoving, function()
 	task.defer(refreshPlayers)
+end)
+
+-- Auto Execute: keep the teleport re-run off if it was turned off, and switch on the commands
+-- picked under "Run on start" once your character has loaded.
+if cfg.autoExecute == false and ctx.setAutoexec then
+	ctx.setAutoexec(false)
+end
+task.spawn(function()
+	local picked = cfg.autoRun
+	if not (picked and next(picked)) then return end
+	if not LP.Character then LP.CharacterAdded:Wait() end
+	task.wait(1)
+	local names = {}
+	for _, e in ipairs(UI.listToggles(AUTORUN_SKIP)) do
+		if picked[e.id] then
+			local okG, on = pcall(e.def.get)
+			if okG and not on and pcall(e.def.set, true) then
+				names[#names + 1] = e.def.name
+			end
+		end
+	end
+	if #names > 0 then
+		ctx.notify("Auto Execute", "Turned on: " .. table.concat(names, ", "), 3)
+		UI.refresh()
+	end
 end)
 
 local Pages = {}

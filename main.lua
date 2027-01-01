@@ -117,6 +117,8 @@ local AUTOEXEC_FLAG = "chillz_autoexec.txt"
 local function setAutoexec(on)
 	pcall(writefile, AUTOEXEC_FLAG, on and "1" or "0")
 end
+-- Settings -> Auto Execute turns the re-run after a teleport off or on with this.
+ctx.setAutoexec = setAutoexec
 
 local function destroyAll()
 	for i = #ctx.conns, 1, -1 do
