@@ -750,37 +750,66 @@ local function createGateUI()
 			end
 		end)
 	end)
-	discSocial.MouseButton1Click:Connect(function()
-		pcall(function() if setclipboard then setclipboard(DISCORD_URL) end end)
-		pcall(function() if openurl then openurl(DISCORD_URL) end end)
-
-		local toast = Instance.new("TextLabel")
-		toast.Size = UDim2.fromOffset(mobile and 200 or 220, mobile and 34 or 38)
+	local function showToast(msg, color, iconId)
+		local c = color or ACCENT
+		local tw = mobile and 280 or 320
+		local th = mobile and 50 or 54
+		local toast = Instance.new("Frame")
+		toast.Size = UDim2.fromOffset(tw, th)
 		toast.AnchorPoint = Vector2.new(0.5, 0)
-		toast.Position = UDim2.new(0.5, 0, 0, -50)
-		toast.BackgroundColor3 = Color3.fromRGB(22, 24, 32)
-		toast.BackgroundTransparency = 0.1
+		toast.Position = UDim2.new(0.5, 0, 0, -70)
+		toast.BackgroundColor3 = Color3.fromRGB(14, 15, 20)
 		toast.BorderSizePixel = 0
-		toast.Text = "Discord link copied!"
-		toast.TextSize = mobile and 12 or 13
-		toast.Font = Enum.Font.GothamBold
-		toast.TextColor3 = CYAN
-		toast.ZIndex = 999
+		toast.ZIndex = 9999
 		toast.Parent = gui
-		Instance.new("UICorner", toast).CornerRadius = UDim.new(0, 8)
+		Instance.new("UICorner", toast).CornerRadius = UDim.new(0, 12)
 		local ts = Instance.new("UIStroke")
-		ts.Color = CYAN
-		ts.Thickness = 1
-		ts.Transparency = 0.5
+		ts.Color = c
+		ts.Thickness = 2
 		ts.Parent = toast
+		Instance.new("UIPadding", toast).PaddingLeft = UDim.new(0, 14)
 
-		tween(toast, 0.3, { Position = UDim2.new(0.5, 0, 0, 20) })
-		task.delay(2, function()
-			tween(toast, 0.3, { Position = UDim2.new(0.5, 0, 0, -50), BackgroundTransparency = 1, TextTransparency = 1 })
+		local iconSz = mobile and 20 or 22
+		local txtOff = 14
+		if iconId then
+			local ico = Instance.new("ImageLabel")
+			ico.Size = UDim2.fromOffset(iconSz, iconSz)
+			ico.Position = UDim2.new(0, 0, 0.5, 0)
+			ico.AnchorPoint = Vector2.new(0, 0.5)
+			ico.BackgroundTransparency = 1
+			ico.Image = iconId
+			ico.ImageColor3 = c
+			ico.ScaleType = Enum.ScaleType.Fit
+			ico.ZIndex = 10000
+			ico.Parent = toast
+			txtOff = iconSz + 10
+		end
+
+		local lbl = Instance.new("TextLabel")
+		lbl.Size = UDim2.new(1, -(txtOff + 14), 1, 0)
+		lbl.Position = UDim2.fromOffset(txtOff, 0)
+		lbl.BackgroundTransparency = 1
+		lbl.Text = msg
+		lbl.TextSize = mobile and 14 or 15
+		lbl.Font = Enum.Font.GothamBold
+		lbl.TextColor3 = c
+		lbl.TextXAlignment = Enum.TextXAlignment.Left
+		lbl.ZIndex = 10000
+		lbl.Parent = toast
+
+		tween(toast, 0.3, { Position = UDim2.new(0.5, 0, 0, 16) })
+		task.delay(2.5, function()
+			tween(toast, 0.3, { Position = UDim2.new(0.5, 0, 0, -70) })
 			task.delay(0.35, function()
 				pcall(function() toast:Destroy() end)
 			end)
 		end)
+	end
+
+	discSocial.MouseButton1Click:Connect(function()
+		pcall(function() if setclipboard then setclipboard(DISCORD_URL) end end)
+		pcall(function() if openurl then openurl(DISCORD_URL) end end)
+		showToast("Discord link copied!", CYAN, ICON_DISCORD)
 	end)
 	refSocial.MouseButton1Click:Connect(function()
 		local saved = readSaved()
@@ -890,6 +919,7 @@ local function createGateUI()
 	buyBtn.MouseButton1Click:Connect(function()
 		pcall(function() if setclipboard then setclipboard(SHOP_URL) end end)
 		pcall(function() if openurl then openurl(SHOP_URL) end end)
+		showToast("Shop link copied!", ACCENT, "rbxassetid://114754518183872")
 	end)
 
 	-- Slide in
