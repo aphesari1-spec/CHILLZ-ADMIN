@@ -1927,49 +1927,80 @@ local function runPairAction(plr, actionId)
 	elseif actionId == "quick_hug" then
 		pairSnap(plr, function(cf) return cf * CFrame.new(0, 0, -1.8) * CFrame.Angles(0, math.pi, 0) end)
 	elseif actionId == "buddy_left" or actionId == "buddy_right" then
-		local R = ctx.reanim
-		if not R or not R.mimic_start then
-			local xOff = actionId == "buddy_left" and -3 or 3
-			pairLoop(plr, function(cf) return cf * CFrame.new(xOff, 0, 0) end)
-			return
-		end
-		if R.mimic_active and R.mimic_active() and R.mimic_target and R.mimic_target() == plr then
-			R.mimic_stop("Stopped")
-			if pairAutoReanim then
-				pairAutoReanim = false
-				pcall(R.reanimate, false)
-			end
-			ctx.notify("Pair", "Stopped", 1)
-			return
-		end
+		local xOff = actionId == "buddy_left" and -3 or 3
 		stopPairAction()
-		local wasOff = not (R.is_reanimated and R.is_reanimated())
-		if wasOff then
-			local rok, rerr = pcall(R.reanimate, true)
-			if not rok or (type(rerr) == "string" and rerr ~= "" and rerr ~= "Already active") then
-				ctx.notify("Pair", "Could not start reanim", 2)
+		pairTarget = plr
+		local myRoot = getRoot()
+		local myChar = getChar()
+		if not myRoot or not myChar then return end
+		local hum = myChar:FindFirstChildOfClass("Humanoid")
+		if hum then
+			hum.PlatformStand = true
+			local animator = hum:FindFirstChildOfClass("Animator")
+			if animator then
+				for _, t in animator:GetPlayingAnimationTracks() do t:Stop(0) end
+			end
+		end
+		local animScript = myChar:FindFirstChild("Animate")
+		if animScript then animScript.Enabled = false end
+		local R = ctx.reanim
+		local cloneRoot, cloneMotors
+		if R then
+			local wasOff = not (R.is_reanimated and R.is_reanimated())
+			if wasOff then
+				local rok, rerr = pcall(R.reanimate, true)
+				if rok and (type(rerr) ~= "string" or rerr == "" or rerr == "Already active") then
+					pairAutoReanim = true
+					task.wait(0.3)
+				end
+			end
+			local clone = R.get_clone and R.get_clone(LP)
+			if clone then
+				cloneRoot = clone:FindFirstChild("HumanoidRootPart")
+				cloneMotors = {}
+				for _, d in clone:GetDescendants() do
+					if d:IsA("Motor6D") and d.Part1 then
+						cloneMotors[d.Part1.Name] = d
+						pairOrigC0[d] = d.C0
+					end
+				end
+				local cloneHum = clone:FindFirstChildOfClass("Humanoid")
+				if cloneHum then
+					local cloneAnimator = cloneHum:FindFirstChildOfClass("Animator")
+					if cloneAnimator then
+						for _, t in cloneAnimator:GetPlayingAnimationTracks() do t:Stop(0) end
+					end
+				end
+				local cloneAnim = clone:FindFirstChild("Animate")
+				if cloneAnim then cloneAnim.Enabled = false end
+			end
+		end
+		pairLoopConn = RunService.Heartbeat:Connect(function()
+			local theirChar = plr and plr.Character
+			local theirRoot = theirChar and theirChar:FindFirstChild("HumanoidRootPart")
+			if not myRoot or not myRoot.Parent or not theirRoot or not plr.Parent then
+				stopPairAction()
 				return
 			end
-			task.wait(0.15)
-		end
-		local xOff = actionId == "buddy_left" and -3 or 3
-		local ok, err = R.mimic_start(plr, CFrame.new(xOff, 0, 0))
-		if ok then
-			pairAutoReanim = wasOff
-			pairTarget = plr
-			if wasOff then
-				R.mimic_on_stop(function()
-					if pairAutoReanim then
-						pairAutoReanim = false
-						pcall(R.reanimate, false)
-					end
-					pairTarget = nil
-				end)
+			local cf = theirRoot.CFrame * CFrame.new(xOff, 0, 0)
+			myRoot.CFrame = cf
+			myRoot.AssemblyLinearVelocity = Vector3.zero
+			if cloneRoot and cloneRoot.Parent then
+				cloneRoot.CFrame = cf
+				cloneRoot.AssemblyLinearVelocity = Vector3.zero
 			end
-		else
-			ctx.notify("Pair", err or "Failed", 2)
-			if wasOff then pcall(R.reanimate, false) end
-		end
+			if cloneMotors then
+				for _, d in theirChar:GetDescendants() do
+					if d:IsA("Motor6D") and d.Part0 and d.Part1 then
+						local cm = cloneMotors[d.Part1.Name]
+						if cm and pairOrigC0[cm] then
+							local pose = (d.Part0.CFrame * d.C0):Inverse() * (d.Part1.CFrame * d.C1)
+							cm.C0 = pairOrigC0[cm] * pose
+						end
+					end
+				end
+			end
+		end)
 		return
 
 	elseif actionId == "piggyback" then
