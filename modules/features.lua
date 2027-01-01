@@ -1815,6 +1815,10 @@ local function stopPairAction()
 		myRoot.AssemblyLinearVelocity = Vector3.zero
 		myRoot.AssemblyAngularVelocity = Vector3.zero
 	end
+	if pairAutoReanim then
+		pairAutoReanim = false
+		if R then pcall(R.reanimate, false) end
+	end
 	local char = getChar()
 	if char then
 		local hum = char:FindFirstChildOfClass("Humanoid")
@@ -1822,6 +1826,13 @@ local function stopPairAction()
 			if pairSavedWalkSpeed then hum.WalkSpeed = pairSavedWalkSpeed end
 			if pairSavedJumpPower then hum.JumpPower = pairSavedJumpPower end
 			if pairSavedJumpHeight then hum.JumpHeight = pairSavedJumpHeight end
+			hum.PlatformStand = false
+			pcall(function() hum:ChangeState(Enum.HumanoidStateType.GettingUp) end)
+			task.defer(function()
+				if hum and hum.Parent then
+					pcall(function() hum:ChangeState(Enum.HumanoidStateType.Running) end)
+				end
+			end)
 			local animator = hum:FindFirstChildOfClass("Animator")
 			if animator then
 				for _, t in animator:GetPlayingAnimationTracks() do t:Stop(0) end
@@ -1834,13 +1845,11 @@ local function stopPairAction()
 		if animScript then
 			animScript.Enabled = false
 			task.defer(function()
-				animScript.Enabled = true
+				if animScript and animScript.Parent then
+					animScript.Enabled = true
+				end
 			end)
 		end
-	end
-	if pairAutoReanim then
-		pairAutoReanim = false
-		if R then pcall(R.reanimate, false) end
 	end
 	pairTarget = nil
 end
@@ -1983,6 +1992,13 @@ local function runPairAction(plr, actionId)
 				if cloneAnim then cloneAnim.Enabled = false end
 			end
 		end
+		local cloneRoot
+		if R and R.get_clone then
+			local clone = R.get_clone(LP)
+			if clone then
+				cloneRoot = clone:FindFirstChild("HumanoidRootPart")
+			end
+		end
 		pairLoopConn = RunService.Heartbeat:Connect(function()
 			local theirChar = plr and plr.Character
 			local theirRoot = theirChar and theirChar:FindFirstChild("HumanoidRootPart")
@@ -1990,8 +2006,15 @@ local function runPairAction(plr, actionId)
 				stopPairAction()
 				return
 			end
-			myRoot.CFrame = theirRoot.CFrame * CFrame.new(xOff, 0, 0)
+			local cf = theirRoot.CFrame * CFrame.new(xOff, 0, 0)
+			myRoot.CFrame = cf
 			myRoot.AssemblyLinearVelocity = Vector3.zero
+			myRoot.AssemblyAngularVelocity = Vector3.zero
+			if cloneRoot and cloneRoot.Parent then
+				cloneRoot.CFrame = cf
+				cloneRoot.AssemblyLinearVelocity = Vector3.zero
+				cloneRoot.AssemblyAngularVelocity = Vector3.zero
+			end
 			if cloneMotors then
 				for _, d in theirChar:GetDescendants() do
 					if d:IsA("Motor6D") and d.Part0 and d.Part1 then
