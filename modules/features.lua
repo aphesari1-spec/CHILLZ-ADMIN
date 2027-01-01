@@ -1974,13 +1974,48 @@ local function ensurePairReanim()
 	return isReanimated()
 end
 
+-- Turns reanimate off where you are now. Between letting go and this, you walk with the reanimate
+-- body while your real body can stay at the spot you let go (next to the target); switching off
+-- would then drop you back there. So the real body is moved to the reanimate body first, and your
+-- character again right after reanimate hands it back.
+local function dereanimHere()
+	local R = ctx.reanim
+	local clone = R.get_clone and R.get_clone(LP)
+	local cRoot = clone and clone:FindFirstChild("HumanoidRootPart")
+	local cf = cRoot and cRoot.CFrame
+	if cf then
+		local real = R.get_real_character and R.get_real_character(LP)
+		local rRoot = real and real:FindFirstChild("HumanoidRootPart")
+		if rRoot then
+			local delta = cf * rRoot.CFrame:Inverse()
+			for _, d in real:GetDescendants() do
+				if d:IsA("BasePart") then
+					d.CFrame = delta * d.CFrame
+					d.AssemblyLinearVelocity = Vector3.zero
+				end
+			end
+		end
+	end
+	pcall(R.reanimate, false)
+	if not cf then return end
+	-- Reanimate may put the body back over a couple of frames; hold the spot briefly.
+	for _ = 1, 6 do
+		local root = getRoot()
+		if root and (root.Position - cf.Position).Magnitude > 3 then
+			root.CFrame = cf
+			root.AssemblyLinearVelocity = Vector3.zero
+		end
+		task.wait()
+	end
+end
+
 local function scheduleDereanim()
 	if not pair.reanimOwned then return end
 	local gen = pair.gen
 	task.delay(PAIR_REANIM_LINGER, function()
 		if pair.gen ~= gen or pair.target or pair.reanimBusy or not pair.reanimOwned then return end
 		pair.reanimOwned = false
-		if isReanimated() and ctx.reanim then pcall(ctx.reanim.reanimate, false) end
+		if isReanimated() and ctx.reanim then dereanimHere() end
 	end)
 end
 
