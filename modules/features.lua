@@ -1778,22 +1778,33 @@ local PAIR_EMOTES = {
 
 local function playPairEmote(actionId)
 	local R = ctx.reanim
-	if not R then return end
+	if not R or not R.play_animation then return end
 	local file = PAIR_EMOTES[actionId]
 	if not file then return end
-	local wasOff = not (R.is_reanimated and R.is_reanimated())
-	if wasOff then
+	local reanimated = R.is_reanimated and R.is_reanimated()
+	if not reanimated then
 		local rok, rerr = pcall(R.reanimate, true)
-		if not rok or (type(rerr) == "string" and rerr ~= "") then return end
+		if not rok then
+			ctx.notify("Pair", "Reanim failed: " .. tostring(rerr), 3)
+			return
+		end
+		if type(rerr) == "string" and rerr ~= "" and rerr ~= "Already active" then
+			ctx.notify("Pair", "Reanim error: " .. rerr, 3)
+			return
+		end
 		pairAutoReanim = true
-		task.wait(0.15)
+		task.wait(0.4)
 	end
-	local err = R.play_animation(EMOTE_BASE .. file, 1)
-	if err then
-		if pairAutoReanim then pairAutoReanim = false; pcall(R.reanimate, false) end
-		return
-	end
-	pairEmotePlaying = true
+	task.spawn(function()
+		local url = EMOTE_BASE .. file
+		local err = R.play_animation(url, 1)
+		if err then
+			ctx.notify("Pair", "Emote error: " .. tostring(err), 3)
+			if pairAutoReanim then pairAutoReanim = false; pcall(R.reanimate, false) end
+			return
+		end
+		pairEmotePlaying = true
+	end)
 end
 
 local function stopPairEmote()
