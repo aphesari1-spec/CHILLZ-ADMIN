@@ -1674,9 +1674,12 @@ function builders.settings_back(def, sub, order)
 end
 
 function builders.settings_grid(def, sub, order)
+	-- Compact two-column cards: small icon top-left, bold title and a dim status line under it,
+	-- all left-aligned, on a dark card with a faint outline.
 	local cards = def.cards or {}
-	local GAP = 8
-	local CARD_H = 100
+	local GAP = 6
+	local CARD_H = 74
+	local PAD = 12
 	local rows = math.ceil(#cards / 2)
 	local totalH = rows * CARD_H + (rows - 1) * GAP
 	local holder = UI.new("Frame", {
@@ -1688,39 +1691,51 @@ function builders.settings_grid(def, sub, order)
 	for i, card in ipairs(cards) do
 		local col = (i - 1) % 2
 		local row = math.floor((i - 1) / 2)
-		local cardFrame = UI.new("CanvasGroup", {
+		local cardFrame = UI.new("Frame", {
 			Position = UDim2.new(col * 0.5, col == 0 and 0 or (GAP / 2), 0, row * (CARD_H + GAP)),
 			Size = UDim2.new(0.5, -(GAP / 2), 0, CARD_H),
 			BorderSizePixel = 0,
+			ClipsDescendants = true,
 		})
 		UI.themed(cardFrame, { BackgroundColor3 = "panel" })
-		UI.corner(cardFrame, 16)
+		UI.corner(cardFrame, 12)
+		local cardStroke = UI.new("UIStroke", { Thickness = 1, Transparency = 0.45, Parent = cardFrame })
+		UI.themed(cardStroke, { Color = "border" })
 		cardFrame.Parent = holder
 		local iconLabel = UI.new("TextLabel", {
-			Position = UDim2.fromOffset(16, 16),
-			Size = UDim2.fromOffset(28, 28),
+			Position = UDim2.fromOffset(PAD, PAD),
+			Size = UDim2.fromOffset(16, 16),
 			BackgroundTransparency = 1,
 			Text = card.icon or "",
 			Font = Enum.Font.GothamBold,
-			TextSize = 20,
+			TextSize = 14,
 			TextXAlignment = Enum.TextXAlignment.Left,
 			Parent = cardFrame,
 		})
-		UI.themed(iconLabel, { TextColor3 = "accent" })
-		glyph(iconLabel, card.icon, 22, nil, "accent")
+		UI.themed(iconLabel, { TextColor3 = "subtext" })
+		local ic = glyph(iconLabel, card.icon, 16, nil, "subtext")
+		if ic and ic.root then
+			-- Pin the icon to the card's top-left corner instead of centring it in its box.
+			ic.root.AnchorPoint = Vector2.new(0, 0)
+			ic.root.Position = UDim2.fromOffset(0, 0)
+		end
 		local titleLabel = text(cardFrame, {
-			Position = UDim2.fromOffset(16, 52),
-			Size = UDim2.new(1, -32, 0, 18),
+			Position = UDim2.fromOffset(PAD, 36),
+			Size = UDim2.new(1, -PAD * 2, 0, 16),
 			Text = card.name or "",
 			Font = Enum.Font.GothamBold,
-			TextSize = 13,
+			TextSize = 12,
+			TextXAlignment = Enum.TextXAlignment.Left,
+			TextTruncate = Enum.TextTruncate.AtEnd,
 		})
 		UI.themed(titleLabel, { TextColor3 = "text" })
 		local subLabel = text(cardFrame, {
-			Position = UDim2.fromOffset(16, 72),
-			Size = UDim2.new(1, -32, 0, 16),
+			Position = UDim2.fromOffset(PAD, 52),
+			Size = UDim2.new(1, -PAD * 2, 0, 14),
 			Text = type(card.subtitle) == "function" and card.subtitle() or (card.subtitle or ""),
-			TextSize = 11,
+			TextSize = 10,
+			TextXAlignment = Enum.TextXAlignment.Left,
+			TextTruncate = Enum.TextTruncate.AtEnd,
 		})
 		UI.themed(subLabel, { TextColor3 = "subtext" })
 		local btn = UI.new("TextButton", {
