@@ -1417,6 +1417,7 @@ end
 
 -- ======================== Hide / Unhide ========================
 local hiddenPlayers = {}
+local hushedPlayers = {}
 
 -- ======================== Mute engine ========================
 local mutedUserIds = {}
@@ -1607,7 +1608,6 @@ local function unhidePlayer(target)
 end
 
 -- ======================== Hush (mute only) ========================
-local hushedPlayers = {}
 
 local hushBound = {}
 
