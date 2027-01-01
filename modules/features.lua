@@ -1731,16 +1731,12 @@ local function joinFriend(p)
 	end
 end
 
--- Pair actions pin your root to the target's root through the hidden PhysicsRepRootPart property.
--- While pinned, Roblox replicates root.CFrame relative to the target and other players place you with
--- their own copy of the target, so you never trail behind. root.CFrame therefore holds the offset, not a
--- world CFrame: a world CFrame would apply the target's CFrame twice. Locally the body sits near the
--- origin, so a ghost copy is drawn at the world pose and the camera is shifted onto it.
-local PAIR_GAP_HOLD = 2
+-- Pair actions: Hyperion's WeldEngine (modules/weld_engine.lua) pins your body to the target with
+-- PhysicsRepRootPart so other players see no trailing; emotes play through Reanimate.
 local pair = {
-	target = nil, actionId = nil, mode = nil, gen = 0, active = false, pinned = false,
-	offsetFn = nil, goal = nil, lastSeen = 0, conns = {}, autoReanim = false, saved = nil,
-	ghost = nil, ghostMap = nil, hidden = nil, origC0 = {}, animScript = nil, animWas = nil,
+	target = nil, actionId = nil, mode = nil, gen = 0, active = false, welded = false,
+	conns = {}, autoReanim = false, saved = nil, glue = nil,
+	origC0 = {}, animScript = nil, animWas = nil,
 }
 local stopPairAction
 
@@ -1782,25 +1778,32 @@ local PAIR_EMOTES = {
 	thrust = "emotes/library/6sydeney_thrust_up.lua",
 }
 
-local instanceHandle = nil
-if typeof(getrenv) == "function" then
-	local ok, env = pcall(getrenv)
-	if ok and type(env) == "table" then instanceHandle = env.InstanceHandle end
-end
-
-local function canPin()
-	return typeof(sethiddenproperty) == "function"
-end
-
-local function setPin(part, target)
-	pcall(sethiddenproperty, part, "PhysicsRepRootPart", target)
-	if instanceHandle then
-		pcall(function() sethiddenproperty(part, "PhysicsRepRootRef", instanceHandle.new(target)) end)
+local weldEngine = nil
+local function getWeldEngine()
+	if weldEngine then return weldEngine end
+	local ok, res = pcall(function()
+		return ctx.loadFactory("modules/weld_engine.lua")()
+	end)
+	if not ok or type(res) ~= "table" then
+		ctx.notify("Pair", "WeldEngine failed to load: " .. tostring(res), 3)
+		return nil
 	end
+	weldEngine = res
+	res.config.onNotify = function(title, message)
+		ctx.notify(title, message, 2)
+	end
+	ctx.onCleanup(function()
+		pcall(res.destroy)
+	end)
+	return res
 end
 
--- While reanimated, LP.Character is the clone and the real body is welded to the clone root, so both
--- roots get the pin and the same CFrame.
+local function isReanimated()
+	local R = ctx.reanim
+	return R ~= nil and R.is_reanimated ~= nil and R.is_reanimated() == true
+end
+
+-- While reanimated, LP.Character is the clone and the real body is welded to the clone root.
 local function pairRoots()
 	local roots = {}
 	local r = getRoot()
@@ -1815,7 +1818,7 @@ end
 -- The body others see and emotes move: the real character while reanimated.
 local function pairBody()
 	local R = ctx.reanim
-	if R and R.is_reanimated and R.is_reanimated() and R.get_anim_body then
+	if isReanimated() and R.get_anim_body then
 		local body = R.get_anim_body(LP)
 		if body then return body end
 	end
@@ -1828,95 +1831,104 @@ local function pairTargetRoot()
 	return c and c:FindFirstChild("HumanoidRootPart")
 end
 
-local function pairHold()
-	if not pair.active then return end
-	local tr = pairTargetRoot()
-	if not tr then return end
-	pair.lastSeen = os.clock()
-	local rel = pair.offsetFn(CFrame.identity)
-	pair.goal = tr.CFrame * rel
-	for _, r in pairRoots() do
-		if pair.pinned then
-			setPin(r, tr)
-			r.CFrame = rel
-		else
-			r.CFrame = pair.goal
+local function matchParts(a, b, out)
+	local used = {}
+	for _, ac in a:GetChildren() do
+		for _, bc in b:GetChildren() do
+			if not used[bc] and bc.Name == ac.Name and bc.ClassName == ac.ClassName then
+				used[bc] = true
+				out[#out + 1] = { ac, bc }
+				matchParts(ac, bc, out)
+				break
+			end
 		end
-		r.AssemblyLinearVelocity = Vector3.zero
-		r.AssemblyAngularVelocity = Vector3.zero
 	end
+	return out
 end
 
-local function pairView()
-	if not (pair.active and pair.pinned and pair.goal) then return end
-	local root = getRoot()
-	if not root then return end
-	local cam = workspace.CurrentCamera
-	if cam then
-		local shift = pair.goal.Position - root.Position
-		cam.CFrame = cam.CFrame + shift
-		cam.Focus = cam.Focus + shift
+-- Our Reanimate welds the clone root to the real root (PuppetRoot) and makes the clone invisible.
+-- WeldEngine's reanimate mode (_G.__HYPERION_REANIM_ACTIVE) wants two separate bodies: it pins the
+-- real body in relative space and holds the clone at the world pose for the camera. So while a pair
+-- runs the weld is off, the clone is shown locally with the real body's pose, and the real body
+-- (parked near the origin on your screen) is hidden.
+local function startReanimGlue()
+	if not isReanimated() then return end
+	local R = ctx.reanim
+	local clone = R.get_clone and R.get_clone(LP)
+	local real = R.get_real_character and R.get_real_character(LP)
+	if not (clone and real) then return end
+	local g = { shown = {}, hidden = {}, motors = {} }
+	local cRoot = clone:FindFirstChild("HumanoidRootPart")
+	local puppet = cRoot and cRoot:FindFirstChild("PuppetRoot")
+	if puppet and puppet:IsA("JointInstance") then
+		g.puppet, g.puppetWas = puppet, puppet.Enabled
+		puppet.Enabled = false
 	end
-	if pair.ghostMap then
-		local toWorld = pair.goal * root.CFrame:Inverse()
-		for src, dst in pair.ghostMap do
-			if src.Parent then dst.CFrame = toWorld * src.CFrame end
+	for _, m in matchParts(real, clone, {}) do
+		local r, c = m[1], m[2]
+		if r:IsA("BasePart") then
+			g.shown[#g.shown + 1] = { c, c.Transparency }
+			c.Transparency = r.Transparency
+			g.hidden[#g.hidden + 1] = r
+		elseif r:IsA("Decal") then
+			g.hidden[#g.hidden + 1] = r
+		elseif r:IsA("Motor6D") then
+			g.motors[#g.motors + 1] = { r, c, c.C0 }
 		end
 	end
-	if pair.hidden then
-		for _, p in pair.hidden do p.LocalTransparencyModifier = 1 end
+	local cloneHum = clone:FindFirstChildOfClass("Humanoid")
+	g.cloneHum = cloneHum
+	local animScript = clone:FindFirstChild("Animate")
+	if animScript then
+		g.anim, g.animWas = animScript, animScript.Enabled
+		animScript.Enabled = false
 	end
+	local animator = cloneHum and cloneHum:FindFirstChildOfClass("Animator")
+	if animator then
+		for _, t in animator:GetPlayingAnimationTracks() do t:Stop(0) end
+	end
+	RunService:BindToRenderStep("ChillzPairMirror", Enum.RenderPriority.Character.Value + 1, function()
+		for _, m in g.motors do
+			local r, c = m[1], m[2]
+			if r.Parent and c.Parent then
+				c.C0 = r.C0
+				c.Transform = r.Transform
+			end
+		end
+		for _, p in g.hidden do
+			p.LocalTransparencyModifier = 1
+		end
+	end)
+	_G.__HYPERION_REANIM_ACTIVE = true
+	pair.glue = g
 end
 
-local GHOST_STRIP = { "LuaSourceContainer", "JointInstance", "WeldConstraint", "Constraint", "BodyMover", "ForceField", "Sound", "Animator" }
-
-local function buildGhost(body)
-	local tagged, unarchived = {}, {}
-	for _, d in body:GetDescendants() do
-		if not d.Archivable then
-			unarchived[#unarchived + 1] = d
-			d.Archivable = true
-		end
-		if d:IsA("BasePart") then
-			tagged[#tagged + 1] = d
-			d:SetAttribute("ChillzGhostSrc", #tagged)
-		end
+local function stopReanimGlue()
+	_G.__HYPERION_REANIM_ACTIVE = nil
+	pcall(RunService.UnbindFromRenderStep, RunService, "ChillzPairMirror")
+	local g = pair.glue
+	pair.glue = nil
+	if not g then return end
+	for _, m in g.motors do
+		if m[2].Parent then m[2].C0 = m[3] end
 	end
-	local bodyArchivable = body.Archivable
-	body.Archivable = true
-	local ok, ghost = pcall(body.Clone, body)
-	body.Archivable = bodyArchivable
-	for _, d in unarchived do d.Archivable = false end
-	for _, p in tagged do p:SetAttribute("ChillzGhostSrc", nil) end
-	if not ok or not ghost then return nil end
-	for _, d in ghost:GetDescendants() do
-		for _, cls in GHOST_STRIP do
-			if d:IsA(cls) then pcall(d.Destroy, d); break end
-		end
+	for _, s in g.shown do
+		if s[1].Parent then s[1].Transparency = s[2] end
 	end
-	local map = {}
-	for _, d in ghost:GetDescendants() do
-		if d:IsA("BasePart") then
-			local src = tagged[d:GetAttribute("ChillzGhostSrc") or 0]
-			d:SetAttribute("ChillzGhostSrc", nil)
-			d.Anchored = true
-			d.CanCollide = false
-			d.CanQuery = false
-			d.CanTouch = false
-			if src then map[src] = d end
-		elseif d:IsA("Humanoid") then
-			d.DisplayDistanceType = Enum.HumanoidDisplayDistanceType.None
-			d.HealthDisplayType = Enum.HumanoidHealthDisplayType.AlwaysOff
-		end
+	for _, p in g.hidden do
+		if p.Parent then p.LocalTransparencyModifier = 0 end
 	end
-	ghost.Name = "ChillzPairGhost"
-	ghost.Parent = workspace
-	return ghost, map
+	if g.anim and g.anim.Parent then g.anim.Enabled = g.animWas end
+	if g.puppet and g.puppet.Parent then g.puppet.Enabled = g.puppetWas end
+	-- WeldEngine.detach re-enables the Dead state that Reanimate turns off on the clone.
+	if g.cloneHum and g.cloneHum.Parent then
+		pcall(g.cloneHum.SetStateEnabled, g.cloneHum, Enum.HumanoidStateType.Dead, false)
+	end
 end
 
 local function ensurePairReanim()
 	local R = ctx.reanim
-	if not R or (R.is_reanimated and R.is_reanimated()) then return false end
+	if not R or isReanimated() then return false end
 	local ok, res = pcall(R.reanimate, true)
 	if not ok or (type(res) == "string" and res ~= "") then
 		if res ~= "Already active" then ctx.notify("Pair", "Reanimate failed: " .. tostring(res), 2) end
@@ -1937,37 +1949,26 @@ local function freezePairHumanoid()
 	hum.AutoRotate = false
 end
 
-local function startPairHold(offsetFn)
-	pair.offsetFn = offsetFn
-	pair.pinned = canPin()
-	pair.lastSeen = os.clock()
+local function startPairWeld(plr, offsetFn)
+	local WE = getWeldEngine()
+	if not WE then return false end
+	startReanimGlue()
+	-- In reanimate mode the clone is the local view, so WeldEngine's own ghost is not needed.
+	WE.config.ghostView = pair.glue == nil
+	WE.attachSession(plr, function(c)
+		return c:FindFirstChild("HumanoidRootPart")
+	end, function()
+		return offsetFn(CFrame.identity)
+	end)
+	pair.welded = true
 	pair.active = true
-	if typeof(setsimulationradius) == "function" then pcall(setsimulationradius, 1e8, 1e8) end
-	-- Roblox clears PhysicsRepRootPart during simulation, so the pin is re-asserted at every stage.
-	pair.conns[#pair.conns + 1] = RunService.PreSimulation:Connect(pairHold)
 	pair.conns[#pair.conns + 1] = RunService.Heartbeat:Connect(function()
 		local t = pair.target
-		if not (t and t.Parent) or not getRoot() or os.clock() - pair.lastSeen > PAIR_GAP_HOLD then
+		if not (t and t.Parent) or (pair.glue and not isReanimated()) then
 			stopPairAction()
-			return
 		end
-		pairHold()
 	end)
-	RunService:BindToRenderStep("ChillzPairHold", Enum.RenderPriority.Camera.Value - 1, pairHold)
-	if pair.pinned then
-		local body = pairBody()
-		if body then
-			local ok, ghost, map = pcall(buildGhost, body)
-			if ok and ghost then pair.ghost, pair.ghostMap = ghost, map end
-			local hidden = {}
-			for _, d in body:GetDescendants() do
-				if d:IsA("BasePart") or d:IsA("Decal") then hidden[#hidden + 1] = d end
-			end
-			pair.hidden = hidden
-		end
-		RunService:BindToRenderStep("ChillzPairView", Enum.RenderPriority.Camera.Value + 1, pairView)
-	end
-	pairHold()
+	return true
 end
 
 local function pairSnapTo(offsetFn)
@@ -2029,28 +2030,15 @@ stopPairAction = function()
 	pair.gen += 1
 	local wasActive = pair.active
 	pair.active = false
-	for _, c in pair.conns do pcall(function() c:Disconnect() end) end
+	for _, c in pair.conns do
+		pcall(function() c:Disconnect() end)
+	end
 	table.clear(pair.conns)
-	pcall(RunService.UnbindFromRenderStep, RunService, "ChillzPairHold")
-	pcall(RunService.UnbindFromRenderStep, RunService, "ChillzPairView")
-	if wasActive then
-		-- World CFrame goes back before the pin clears, so the body never flashes at the origin.
-		for _, r in pairRoots() do
-			if pair.goal then r.CFrame = pair.goal end
-			if pair.pinned and canPin() then setPin(r, nil) end
-			r.AssemblyLinearVelocity = Vector3.zero
-			r.AssemblyAngularVelocity = Vector3.zero
-		end
-	end
-	pair.pinned, pair.goal = false, nil
-	if pair.ghost then pcall(function() pair.ghost:Destroy() end) end
-	pair.ghost, pair.ghostMap = nil, nil
-	if pair.hidden then
-		for _, p in pair.hidden do
-			if p.Parent then p.LocalTransparencyModifier = 0 end
-		end
-		pair.hidden = nil
-	end
+	-- WeldEngine writes the world CFrame back before it clears the pin; the PuppetRoot weld is only
+	-- re-enabled after that, once both bodies sit at the same spot.
+	if pair.welded and weldEngine then pcall(weldEngine.detach) end
+	pair.welded = false
+	stopReanimGlue()
 	for m, c0 in pair.origC0 do
 		if m.Parent then pcall(function() m.C0 = c0 end) end
 	end
@@ -2083,7 +2071,7 @@ stopPairAction = function()
 			end)
 		end
 	end
-	pair.target, pair.actionId, pair.mode, pair.offsetFn = nil, nil, nil, nil
+	pair.target, pair.actionId, pair.mode = nil, nil, nil
 end
 
 local function beginPair(plr, actionId, mode, offsetFn)
@@ -2100,19 +2088,21 @@ local function beginPair(plr, actionId, mode, offsetFn)
 			pair.autoReanim = started
 		end
 		freezePairHumanoid()
+		local ok
 		if mode == "snap" then
-			if not pairSnapTo(offsetFn) then
-				stopPairAction()
-				return
-			end
+			ok = pairSnapTo(offsetFn)
 		else
-			startPairHold(offsetFn)
+			ok = startPairWeld(plr, offsetFn)
+		end
+		if not ok then
+			stopPairAction()
+			return
 		end
 		if mode == "buddy" then startBuddyPose(plr) end
 		local file = PAIR_EMOTES[actionId]
 		if file and ctx.reanim then
-			local ok, err = pcall(ctx.reanim.play_animation, EMOTE_BASE .. file, 1)
-			if not ok then ctx.notify("Pair", "Emote failed: " .. tostring(err), 2) end
+			local okE, err = pcall(ctx.reanim.play_animation, EMOTE_BASE .. file, 1)
+			if not okE then ctx.notify("Pair", "Emote failed: " .. tostring(err), 2) end
 		end
 	end)
 end
