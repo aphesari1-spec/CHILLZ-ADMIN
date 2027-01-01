@@ -774,16 +774,16 @@ API.reanimate = function(enable, remote, args)
                     and not pSkip[realHRP] and not rSkip[realHRP] and not fSkip[realHRP]
                     and realHRP.AssemblyRootPart == realHRP and torso.AssemblyRootPart ~= realHRP then
                     if S.protectCut then S.protectCut(realChar, realHRP) end
-                    -- A new random spot 9-13 studs straight above your body every frame: enough that
-                    -- a pose copied from the root is garbage. Staying above you (only 1.5 studs of
-                    -- sideways shake) keeps your voice, which comes from your root, steady and
-                    -- coming from where you are for the people around you.
+                    -- Glides smoothly 9-13 studs straight above your body (at most 1.5 studs to the
+                    -- side) and turns slowly: a pose copied from the root is garbage, and your voice,
+                    -- which comes from your root, stays steady above you. No random jumps, so nothing
+                    -- still linked to the root can jerk your body around.
                     local t = os.clock() + pr.seed
                     local off = Vector3.new(
-                        (math.random() - 0.5) * 3,
-                        9 + math.random() * 4,
-                        (math.random() - 0.5) * 3)
-                    realHRP.CFrame = CFrame.new(cRoot.Position + off) * CFrame.Angles(t * 3, t * 5, t * 2)
+                        math.sin(t * 0.9) * 1.5,
+                        11 + math.sin(t * 1.3) * 2,
+                        math.cos(t * 0.9) * 1.5)
+                    realHRP.CFrame = CFrame.new(cRoot.Position + off) * CFrame.Angles(t * 0.7, t * 1.1, t * 0.5)
                     realHRP.AssemblyLinearVelocity = Vector3.zero
                     realHRP.AssemblyAngularVelocity = Vector3.zero
                     pr.parked = true
