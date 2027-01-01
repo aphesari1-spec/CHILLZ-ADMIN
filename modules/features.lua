@@ -2301,9 +2301,15 @@ end
 local function buddyAnchor(K, char, rig)
 	local root = rig.root
 	if not (root and root.p1 and root.p1.Parent == char) then return nil end
-	local hrp = root.p0
-	if not (hrp and hrp.Parent == char and K.rigid(root)) then
-		hrp = K.upright and K.upright(char, rig) or nil
+	-- Measure their pose from the part the weld holds you to (their HumanoidRootPart). When a
+	-- reanimated emote turns their body, only their limbs turn, so measuring from that part keeps
+	-- the turn. Measuring from their torso would cancel it out, and you'd keep facing the same way.
+	local hrp = char:FindFirstChild("HumanoidRootPart")
+	if not (hrp and hrp:IsA("BasePart")) then
+		hrp = root.p0
+		if not (hrp and hrp.Parent == char and K.rigid(root)) then
+			hrp = K.upright and K.upright(char, rig) or nil
+		end
 	end
 	local cf = hrp and hrp.CFrame or (root.p1.CFrame * root.c1 * root.c0:Inverse())
 	local _, _, _, r00, _, r02, _, _, _, r20, _, r22 = cf:GetComponents()
