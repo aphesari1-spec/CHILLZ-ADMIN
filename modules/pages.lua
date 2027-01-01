@@ -1114,6 +1114,18 @@ UI.registerPage({
 				type = "settings_grid",
 				cards = {
 					{
+						icon = "zap",
+						name = "Auto Execute",
+						subtitle = function()
+							local n = 0
+							for _, on in pairs(cfg.autoRun or {}) do
+								if on then n += 1 end
+							end
+							return (cfg.autoExecute ~= false and "On" or "Off") .. " · " .. n .. " on start"
+						end,
+						run = openCard("autoexec"),
+					},
+					{
 						icon = "palette",
 						name = "Themes",
 						subtitle = function() return cfg.theme or "Default" end,
@@ -1158,18 +1170,6 @@ UI.registerPage({
 							return "Prefix: " .. (cfg.prefix or "!")
 						end,
 						run = openCard("commands"),
-					},
-					{
-						icon = "zap",
-						name = "Auto Execute",
-						subtitle = function()
-							local n = 0
-							for _, on in pairs(cfg.autoRun or {}) do
-								if on then n += 1 end
-							end
-							return (cfg.autoExecute ~= false and "On" or "Off") .. " · " .. n .. " on start"
-						end,
-						run = openCard("autoexec"),
 					},
 					{
 						icon = "save",
