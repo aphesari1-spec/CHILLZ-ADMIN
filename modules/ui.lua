@@ -528,6 +528,14 @@ UI.themed(indicatorStroke, { Color = "accent" })
 local PANEL_OPEN = UDim2.new(1, -(NAV_W + MARGIN * 2), 0.5, 0)
 local PANEL_CLOSED = UDim2.new(1, 500, 0.5, 0)
 
+-- The open panel can be dragged up and down by its header; this is how far it sits from centre
+-- (unscaled px, saved as cfg.panelY). A "Reset position" button shows while it is moved.
+local panelYOff = tonumber(ctx.cfg.panelY) or 0
+local function panelOpenPos()
+	return UDim2.new(1, -(NAV_W + MARGIN * 2), 0.5, panelYOff)
+end
+local updateResetBtn = function() end -- set once the reset button exists
+
 local panel = UI.new("Frame", {
 	Name = "Panel",
 	AnchorPoint = Vector2.new(1, 0.5),
@@ -1866,6 +1874,7 @@ local function setOpen(open)
 		return
 	end
 	isOpen = open
+	updateResetBtn()
 	tween(indicator, QUICK, { BackgroundTransparency = open and 0.78 or 1 })
 	tween(indicatorStroke, QUICK, { Transparency = open and 0.2 or 1 })
 	openToken += 1
@@ -1875,7 +1884,7 @@ local function setOpen(open)
 		panel.BackgroundTransparency = alpha
 		if nav then nav.BackgroundTransparency = alpha end
 		panel.Visible = true
-		tween(panel, SMOOTH, { Position = PANEL_OPEN })
+		tween(panel, SMOOTH, { Position = panelOpenPos() })
 	else
 		searchBox:ReleaseFocus()
 		local t = tween(panel, TweenInfo.new(0.28, Enum.EasingStyle.Quint, Enum.EasingDirection.In), { Position = PANEL_CLOSED })
@@ -1903,6 +1912,112 @@ function UI.close()
 	setOpen(false)
 	paintTabs()
 end
+
+----------------------------------------------------------------------
+-- Moving the panel up and down, and the reset button
+----------------------------------------------------------------------
+-- Keeps the panel on screen: at most half the free height above or below centre.
+local function clampPanelY(off, logicalH)
+	local h = logicalH or (root.AbsoluteSize.Y / math.max(uiScale.Scale, 0.01))
+	if not (h and h > 50) then
+		return off
+	end
+	local lim = math.max(0, (h - panel.Size.Y.Offset) / 2 - MARGIN)
+	return math.clamp(off, -lim, lim)
+end
+
+local function savePanelY()
+	ctx.cfg.panelY = math.abs(panelYOff) > 0.5 and math.floor(panelYOff + 0.5) or nil
+	ctx.config.autosave()
+end
+
+-- Top-left of the screen, only while the panel is open and moved from its normal spot.
+local resetBtn = UI.new("TextButton", {
+	Name = "ResetPanelPosition",
+	Position = UDim2.fromOffset(MARGIN + 4, MARGIN),
+	Size = UDim2.fromOffset(134, 30),
+	AutoButtonColor = false,
+	Text = "",
+	BorderSizePixel = 0,
+	Visible = false,
+	ZIndex = 20,
+	Parent = root,
+})
+UI.themed(resetBtn, { BackgroundColor3 = "panel" })
+UI.corner(resetBtn, 15)
+local resetStroke = UI.new("UIStroke", { Thickness = 1, Parent = resetBtn })
+UI.themed(resetStroke, { Color = "border" })
+local resetIconHolder = UI.new("Frame", {
+	Position = UDim2.fromOffset(8, 7),
+	Size = UDim2.fromOffset(16, 16),
+	BackgroundTransparency = 1,
+	ZIndex = 21,
+	Parent = resetBtn,
+})
+local resetIcon = lucideOf("rotate-cw") and newIcon("rotate-cw", 14, resetIconHolder) or nil
+if resetIcon then
+	UI.themed(resetIcon.root, { ImageColor3 = "accent" })
+end
+local resetLbl = text(resetBtn, {
+	Position = UDim2.fromOffset(resetIcon and 28 or 12, 0),
+	Size = UDim2.new(1, resetIcon and -34 or -24, 1, 0),
+	Text = "Reset position",
+	Font = Enum.Font.GothamBold,
+	TextSize = 12,
+	TextXAlignment = Enum.TextXAlignment.Left,
+	ZIndex = 21,
+})
+UI.themed(resetLbl, { TextColor3 = "text" })
+
+updateResetBtn = function()
+	resetBtn.Visible = isOpen and math.abs(panelYOff) > 0.5
+end
+
+function UI.resetPanelPosition()
+	panelYOff = 0
+	savePanelY()
+	if isOpen then
+		tween(panel, SMOOTH, { Position = panelOpenPos() })
+	end
+	updateResetBtn()
+end
+
+onTap(resetBtn, function()
+	UI.resetPanelPosition()
+end)
+
+-- Drag strip over the header (right of the close button, above the search bar).
+local dragZone = UI.new("TextButton", {
+	Name = "PanelDrag",
+	Position = UDim2.fromOffset(46, 0),
+	Size = UDim2.new(1, -56, 0, 48),
+	BackgroundTransparency = 1,
+	Text = "",
+	ZIndex = 5,
+	Parent = panel,
+})
+local dragInput, dragStartY, dragStartOff = nil, 0, 0
+ctx.bind(dragZone.InputBegan, function(input)
+	local t = input.UserInputType
+	if isOpen and (t == Enum.UserInputType.MouseButton1 or t == Enum.UserInputType.Touch) then
+		dragInput, dragStartY, dragStartOff = input, input.Position.Y, panelYOff
+	end
+end)
+ctx.bind(UserInputService.InputChanged, function(input)
+	if not dragInput then return end
+	if input ~= dragInput and input.UserInputType ~= Enum.UserInputType.MouseMovement then return end
+	local dy = (input.Position.Y - dragStartY) / math.max(uiScale.Scale, 0.01)
+	panelYOff = clampPanelY(dragStartOff + dy)
+	panel.Position = panelOpenPos()
+	updateResetBtn()
+end)
+ctx.bind(UserInputService.InputEnded, function(input)
+	if not dragInput then return end
+	if input == dragInput or input.UserInputType == Enum.UserInputType.MouseButton1 then
+		dragInput = nil
+		savePanelY()
+	end
+end)
 
 function UI.select(id)
 	if not pageById[id] then
@@ -2495,7 +2610,9 @@ function UI.layout()
 	maxPanelH = math.floor(math.min(math.max(160, h - MARGIN * 2) * math.clamp(tonumber(ctx.cfg.panelH) or 1, 0.5, 1), 560))
 	fitPanel(false)
 	PANEL_CLOSED = UDim2.new(1, panelW + 60, 0.5, 0)
-	panel.Position = isOpenRef() and PANEL_OPEN or PANEL_CLOSED
+	panelYOff = clampPanelY(panelYOff, h)
+	panel.Position = isOpenRef() and panelOpenPos() or PANEL_CLOSED
+	updateResetBtn()
 
 	-- The navbar is allowed almost the full screen height; rows already shrink (down to
 	-- TAB_H_MIN) so the full content height should always fit within that.

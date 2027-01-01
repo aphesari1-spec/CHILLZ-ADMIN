@@ -440,6 +440,21 @@ UI.registerPage({
 				get = function() return ctx.infbaseplate.getStyle() end,
 				set = function(v) ctx.infbaseplate.setStyle(v) end,
 			},
+			{
+				type = "toggle",
+				name = "Raise on jump",
+				desc = "Each jump lifts the floor up to under your feet, with or without reanimate",
+				keywords = "baseplate jump height raise climb",
+				get = function() return ctx.infbaseplate.getJumpRaise() end,
+				set = function(v) ctx.infbaseplate.setJumpRaise(v) end,
+			},
+			{
+				type = "button",
+				name = "Lower to ground",
+				desc = "Put the floor back on the ground below you",
+				keywords = "baseplate reset height lower",
+				run = function() ctx.infbaseplate.lowerToGround() end,
+			},
 		}
 	end,
 })
@@ -1247,6 +1262,7 @@ UI.registerPage({
 				keywords = "appearance size",
 				run = function()
 					cfg.uiScale, cfg.panelW, cfg.panelH, cfg.panelTransparency = nil, nil, nil, nil
+					if UI.resetPanelPosition then UI.resetPanelPosition() end
 					UI.layout()
 					UI.refresh()
 					ctx.config.autosave()
