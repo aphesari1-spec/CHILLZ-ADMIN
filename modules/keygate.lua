@@ -751,23 +751,35 @@ local function createGateUI()
 		end)
 	end)
 	discSocial.MouseButton1Click:Connect(function()
-		print("[CHILLZ] Discord button clicked")
 		pcall(function() if setclipboard then setclipboard(DISCORD_URL) end end)
 		pcall(function() if openurl then openurl(DISCORD_URL) end end)
-		pcall(function()
-			if statusLabel and statusDot then
-				statusLabel.Text = "Discord link copied!"
-				statusLabel.TextColor3 = CYAN
-				statusDot.BackgroundColor3 = CYAN
-				statusDot.BackgroundTransparency = 0
-				task.delay(2, function()
-					pcall(function()
-						statusLabel.Text = "No key detected"
-						statusLabel.TextColor3 = TEXT_DIM
-						statusDot.BackgroundColor3 = TEXT_DIM
-					end)
-				end)
-			end
+
+		local toast = Instance.new("TextLabel")
+		toast.Size = UDim2.fromOffset(mobile and 200 or 220, mobile and 34 or 38)
+		toast.AnchorPoint = Vector2.new(0.5, 0)
+		toast.Position = UDim2.new(0.5, 0, 0, -50)
+		toast.BackgroundColor3 = Color3.fromRGB(22, 24, 32)
+		toast.BackgroundTransparency = 0.1
+		toast.BorderSizePixel = 0
+		toast.Text = "Discord link copied!"
+		toast.TextSize = mobile and 12 or 13
+		toast.Font = Enum.Font.GothamBold
+		toast.TextColor3 = CYAN
+		toast.ZIndex = 999
+		toast.Parent = gui
+		Instance.new("UICorner", toast).CornerRadius = UDim.new(0, 8)
+		local ts = Instance.new("UIStroke")
+		ts.Color = CYAN
+		ts.Thickness = 1
+		ts.Transparency = 0.5
+		ts.Parent = toast
+
+		tween(toast, 0.3, { Position = UDim2.new(0.5, 0, 0, 20) })
+		task.delay(2, function()
+			tween(toast, 0.3, { Position = UDim2.new(0.5, 0, 0, -50), BackgroundTransparency = 1, TextTransparency = 1 })
+			task.delay(0.35, function()
+				pcall(function() toast:Destroy() end)
+			end)
 		end)
 	end)
 	refSocial.MouseButton1Click:Connect(function()
