@@ -1868,19 +1868,39 @@ local function pairLoop(plr, offsetFn)
 	pairTarget = plr
 	local myRoot = getRoot()
 	local myChar = getChar()
-	if not myRoot or not myChar then return end
+	if not myRoot or not myChar then
+		warn("[PairLoop] No root or char")
+		return
+	end
+	warn("[PairLoop] Starting - root: " .. tostring(myRoot) .. " anchored: " .. tostring(myRoot.Anchored))
 	freezeHumanoid(myChar)
+	local tChar = plr and plr.Character
+	local tRoot = tChar and tChar:FindFirstChild("HumanoidRootPart")
+	if tRoot then
+		warn("[PairLoop] Target root found, initial TP to: " .. tostring(offsetFn(tRoot.CFrame).Position))
+		myRoot.CFrame = offsetFn(tRoot.CFrame)
+		myRoot.AssemblyLinearVelocity = Vector3.zero
+		myRoot.AssemblyAngularVelocity = Vector3.zero
+	else
+		warn("[PairLoop] No target root found")
+	end
+	local frameCount = 0
 	pairLoopConn = RunService.Heartbeat:Connect(function()
-		local tChar = plr and plr.Character
-		local tRoot = tChar and tChar:FindFirstChild("HumanoidRootPart")
-		if not myRoot or not myRoot.Parent or not tRoot or not plr.Parent then
+		local tc = plr and plr.Character
+		local tr = tc and tc:FindFirstChild("HumanoidRootPart")
+		if not myRoot or not myRoot.Parent or not tr or not plr.Parent then
+			warn("[PairLoop] Lost target or root, stopping")
 			stopPairAction()
 			return
 		end
-		local cf = offsetFn(tRoot.CFrame)
+		local cf = offsetFn(tr.CFrame)
 		myRoot.CFrame = cf
 		myRoot.AssemblyLinearVelocity = Vector3.zero
 		myRoot.AssemblyAngularVelocity = Vector3.zero
+		frameCount = frameCount + 1
+		if frameCount <= 3 or frameCount % 120 == 0 then
+			warn("[PairLoop] Frame " .. frameCount .. " myPos: " .. tostring(myRoot.Position) .. " targetPos: " .. tostring(cf.Position))
+		end
 	end)
 end
 
