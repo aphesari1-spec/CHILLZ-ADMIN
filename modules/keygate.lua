@@ -101,12 +101,14 @@ local function verifyKey(key)
 	return false, parsed.status or "unknown", parsed.message
 end
 
+local PRECAPTCHA_URL = RENDER_URL .. "/precaptcha"
+
 local function openLink()
 	pcall(function()
-		if setclipboard then setclipboard(LINKVERTISE_URL) end
+		if setclipboard then setclipboard(PRECAPTCHA_URL) end
 	end)
 	pcall(function()
-		if openurl then openurl(LINKVERTISE_URL) end
+		if openurl then openurl(PRECAPTCHA_URL) end
 	end)
 end
 
