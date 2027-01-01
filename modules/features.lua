@@ -1844,10 +1844,7 @@ local function pairLoop(plr, offsetFn)
 	end
 	local animScript = myChar:FindFirstChild("Animate")
 	if animScript then animScript.Enabled = false end
-	local theirRoot = plr.Character and plr.Character:FindFirstChild("HumanoidRootPart")
-	if theirRoot and type(sethiddenproperty) == "function" then
-		pcall(sethiddenproperty, myRoot, "PhysicsRepRootPart", theirRoot)
-	end
+	local R = ctx.reanim
 	pairLoopConn = RunService.Heartbeat:Connect(function()
 		local tChar = plr and plr.Character
 		local tRoot = tChar and tChar:FindFirstChild("HumanoidRootPart")
@@ -1855,11 +1852,17 @@ local function pairLoop(plr, offsetFn)
 			stopPairAction()
 			return
 		end
-		if type(sethiddenproperty) == "function" then
-			pcall(sethiddenproperty, myRoot, "PhysicsRepRootPart", tRoot)
-		end
-		myRoot.CFrame = offsetFn(tRoot.CFrame)
+		local cf = offsetFn(tRoot.CFrame)
+		myRoot.CFrame = cf
 		myRoot.AssemblyLinearVelocity = Vector3.zero
+		if R and R.get_clone then
+			local clone = R.get_clone(LP)
+			local cloneRoot = clone and clone:FindFirstChild("HumanoidRootPart")
+			if cloneRoot then
+				cloneRoot.CFrame = cf
+				cloneRoot.AssemblyLinearVelocity = Vector3.zero
+			end
+		end
 	end)
 end
 
@@ -1884,11 +1887,18 @@ local function pairSnap(plr, offsetFn)
 	end
 	local animScript = myChar and myChar:FindFirstChild("Animate")
 	if animScript then animScript.Enabled = false end
-	if type(sethiddenproperty) == "function" then
-		pcall(sethiddenproperty, myRoot, "PhysicsRepRootPart", theirRoot)
-	end
-	myRoot.CFrame = offsetFn(theirRoot.CFrame)
+	local cf = offsetFn(theirRoot.CFrame)
+	myRoot.CFrame = cf
 	myRoot.AssemblyLinearVelocity = Vector3.zero
+	local R = ctx.reanim
+	if R and R.get_clone then
+		local clone = R.get_clone(LP)
+		local cloneRoot = clone and clone:FindFirstChild("HumanoidRootPart")
+		if cloneRoot then
+			cloneRoot.CFrame = cf
+			cloneRoot.AssemblyLinearVelocity = Vector3.zero
+		end
+	end
 end
 
 local function runPairAction(plr, actionId)
