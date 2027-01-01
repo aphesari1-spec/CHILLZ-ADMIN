@@ -2,7 +2,15 @@ local ctx = ...
 local Players = ctx.services.Players
 local LP = ctx.LP
 
-local PREFIX = "!"
+-- The command prefix is set in Settings (ctx.cfg.prefix). Read it live so a change takes effect
+-- immediately, without reloading the script.
+local function prefix()
+	local p = ctx.cfg.prefix
+	if type(p) ~= "string" or p == "" then
+		return "!"
+	end
+	return p
+end
 
 local COMMANDS = {}
 
@@ -28,9 +36,27 @@ reg("infjump", "Toggle infinite jump", function()
 	ctx.notify("Inf Jump", on and "On" or "Off", 2)
 end)
 
+reg("antislide", "Toggle anti-slide", function()
+	local on = not ctx.S.antislide
+	ctx.features.setAntislide(on)
+	ctx.notify("Anti-Slide", on and "On" or "Off", 2)
+end)
+
+reg("antisit", "Toggle anti-sit", function()
+	local on = not ctx.S.antisit
+	ctx.features.setAntisit(on)
+	ctx.notify("Anti-Sit", on and "On" or "Off", 2)
+end)
+
+reg("antiragdoll", "Toggle anti-ragdoll", function()
+	local on = not ctx.S.antiragdoll
+	ctx.features.setAntiragdoll(on)
+	ctx.notify("Anti-Ragdoll", on and "On" or "Off", 2)
+end)
+
 reg("speed", "Set walk speed (!speed 100)", function(args)
 	local n = tonumber(args)
-	if not n then ctx.notify("Speed", "Usage: !speed <number>", 2); return end
+	if not n then ctx.notify("Speed", "Usage: " .. prefix() .. "speed <number>", 2); return end
 	local hum = ctx.features.getHumanoid()
 	if hum then hum.WalkSpeed = n end
 	ctx.F.ws = n
@@ -40,7 +66,7 @@ end)
 
 reg("jumppower", "Set jump power (!jumppower 100)", function(args)
 	local n = tonumber(args)
-	if not n then ctx.notify("Jump", "Usage: !jumppower <number>", 2); return end
+	if not n then ctx.notify("Jump", "Usage: " .. prefix() .. "jumppower <number>", 2); return end
 	local hum = ctx.features.getHumanoid()
 	if hum then hum.JumpPower = n end
 	ctx.F.jp = n
@@ -49,7 +75,7 @@ reg("jumppower", "Set jump power (!jumppower 100)", function(args)
 end)
 
 reg("goto", "Teleport to a player (!goto name)", function(args)
-	if not args or args == "" then ctx.notify("Goto", "Usage: !goto <player>", 2); return end
+	if not args or args == "" then ctx.notify("Goto", "Usage: " .. prefix() .. "goto <player>", 2); return end
 	ctx.features.gotoPlayer(args)
 end)
 
@@ -224,7 +250,7 @@ local function buildLounge()
 	-- ===================== Wolken map (converted from the .blend) =====================
 	-- All meshes live in one pack in the repo. It's downloaded once, cached to the
 	-- executor's disk, and each mesh is loaded as a FileMesh via getcustomasset.
-	local PACK_URL = "https://raw.githubusercontent.com/aphesari1-spec/CHILLZ-ADMIN/refs/heads/main/assets/wolken/wolken_map.pack"
+	local PACK_URL = "https://raw.githubusercontent.com/aphesari1-spec/CHILLZ-ADMIN/refs/heads/claude/dreamy-meitner-gsnrai/assets/wolken/wolken_map.pack"
 	local MAP = {
 		{n="Insel_Rund", p=Vector3.new(0.0,0.0,-0.0), k="island"},
 		{n="Kleine_Wolke", p=Vector3.new(-8.224,-0.079,-2.514), k="smallcloud"},
@@ -574,18 +600,46 @@ reg("lounge", "Toggle the cloud lounge", function()
 	buildLounge()
 end)
 
+reg("play", "Search SoundCloud and play", function(args)
+	if not args or args == "" then
+		ctx.notify("Music", "Usage: !play <song name>", 3)
+		return
+	end
+	local M = ctx.music
+	local SC = ctx.musicSC
+	if not M or not SC then ctx.notify("Music", "Not loaded", 2) return end
+	task.spawn(function()
+		ctx.notify("Music", "Searching: " .. args, 2)
+		local results, err = SC.search(args)
+		if results and #results > 0 then
+			M.addToQueue(results[1])
+		else
+			ctx.notify("Music", err or "No results for: " .. args, 3)
+		end
+	end)
+end)
+
+reg("skip", "Skip to next song", function()
+	if ctx.music then ctx.music.playNext() end
+end)
+
+reg("stop", "Stop music", function()
+	if ctx.music then ctx.music.stopPlaying() end
+end)
+
 reg("cmds", "Show all commands", function()
 	local lines = {}
 	for name, cmd in pairs(COMMANDS) do
-		table.insert(lines, PREFIX .. name .. " - " .. cmd.desc)
+		table.insert(lines, prefix() .. name .. " - " .. cmd.desc)
 	end
 	table.sort(lines)
 	ctx.notify("Commands", table.concat(lines, "\n"), 8)
 end)
 
 local function onChat(msg)
-	if string.sub(msg, 1, #PREFIX) ~= PREFIX then return end
-	local rest = string.sub(msg, #PREFIX + 1)
+	local P = prefix()
+	if string.sub(msg, 1, #P) ~= P then return end
+	local rest = string.sub(msg, #P + 1)
 	local cmd, args = string.match(rest, "^(%S+)%s*(.*)")
 	if not cmd then return end
 	cmd = string.lower(cmd)

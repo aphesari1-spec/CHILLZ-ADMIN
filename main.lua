@@ -7,6 +7,7 @@ local HttpService = game:GetService("HttpService")
 
 local LP = Players.LocalPlayer
 local BASE_URL = "https://raw.githubusercontent.com/aphesari1-spec/CHILLZ-ADMIN/refs/heads/main/"
+local BRANCH = BASE_URL:match("refs/heads/(.+)/") or "main"
 local CACHE_BUSTER = "" -- Optional during active dev, e.g. "?v=1"
 local env = (getgenv and getgenv()) or shared or {}
 
@@ -42,6 +43,7 @@ local ctx = {
 		HttpService = HttpService,
 	},
 	LP = LP,
+	branch = BRANCH,
 	cfg = {},
 	-- Test hooks (set by the test place harness through `shared`; nil when run normally)
 	previewSize = shared and shared.CHILLZ_PREVIEW or nil,
@@ -157,7 +159,17 @@ if queue_on_teleport then
 	))
 end
 
+-- Key gate: loads the gate UI + verification. KEY_REQUIRED is false by default
+-- so the script loads freely. Flip KEY_REQUIRED to true inside keygate.lua to enforce.
+local keygate = loadModule("modules/keygate.lua")
+if keygate and not keygate.gate() then
+	env.CHILLZ_RUNNING = nil
+	env.CHILLZ_LOADING = nil
+	return
+end
+
 -- Load modules in dependency order
+loadModule("modules/cloud_save.lua")
 loadModule("modules/config_theme.lua")
 loadModule("modules/ui.lua")
 loadModule("modules/bubble.lua")
@@ -165,7 +177,11 @@ loadModule("modules/infbaseplate.lua")
 loadModule("modules/features.lua")
 loadModule("modules/vcb.lua")
 loadModule("modules/nametags.lua")
+loadModule("modules/minitabs.lua")
 loadModule("modules/esp_panel.lua")
+loadModule("modules/aac_decoder.lua")
+loadModule("modules/music_sc.lua")
+loadModule("modules/music_player.lua")
 loadModule("modules/chatcmds.lua")
 loadModule("modules/pages.lua")
 

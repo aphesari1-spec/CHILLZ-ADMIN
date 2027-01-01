@@ -1174,6 +1174,13 @@ function builders.server(def, sub, order, idx)
 	end)
 end
 
+function builders.custom(def, sub, order)
+	if def.frame then
+		def.frame.LayoutOrder = order
+		def.frame.Parent = list
+	end
+end
+
 function builders.footer(def, sub, order)
 	local b = UI.new("TextButton", {
 		Size = UDim2.new(1, 0, 0, 30),
@@ -1275,6 +1282,127 @@ function builders.section(def, sub, order)
 	UI.themed(t, { TextColor3 = "accent" })
 end
 
+function builders.settings_back(def, sub, order)
+	local holder = UI.new("Frame", {
+		Size = UDim2.new(1, 0, 0, 40),
+		BackgroundTransparency = 1,
+		LayoutOrder = order,
+		Parent = list,
+	})
+	local row = UI.new("CanvasGroup", {
+		Size = UDim2.fromScale(1, 1),
+		BorderSizePixel = 0,
+	})
+	UI.themed(row, { BackgroundColor3 = "panel" })
+	UI.corner(row, 14)
+	row.Parent = holder
+	local arrow = text(row, {
+		Position = UDim2.fromOffset(14, 0),
+		Size = UDim2.new(0, 20, 1, 0),
+		Text = "\xE2\x97\x80",
+		Font = Enum.Font.GothamBold,
+		TextSize = 14,
+		TextXAlignment = Enum.TextXAlignment.Left,
+	})
+	UI.themed(arrow, { TextColor3 = "accent" })
+	local titleL = text(row, {
+		Position = UDim2.fromOffset(36, 0),
+		Size = UDim2.new(1, -48, 1, 0),
+		Text = def.name or "Back",
+		Font = Enum.Font.GothamBold,
+		TextSize = 14,
+	})
+	UI.themed(titleL, { TextColor3 = "text" })
+	local btn = UI.new("TextButton", {
+		Size = UDim2.fromScale(1, 1),
+		BackgroundTransparency = 1,
+		Text = "",
+		ZIndex = 5,
+		Parent = row,
+	})
+	track(btn, btn.MouseButton1Down, function()
+		tween(row, QUICK, { BackgroundColor3 = C.border })
+	end)
+	local function release()
+		tween(row, QUICK, { BackgroundColor3 = C.panel })
+	end
+	track(btn, btn.MouseButton1Up, release)
+	track(btn, btn.MouseLeave, release)
+	if def.run then
+		onTap(btn, def.run)
+	end
+end
+
+function builders.settings_grid(def, sub, order)
+	local cards = def.cards or {}
+	local GAP = 8
+	local CARD_H = 100
+	local rows = math.ceil(#cards / 2)
+	local totalH = rows * CARD_H + (rows - 1) * GAP
+	local holder = UI.new("Frame", {
+		Size = UDim2.new(1, 0, 0, totalH),
+		BackgroundTransparency = 1,
+		LayoutOrder = order,
+		Parent = list,
+	})
+	for i, card in ipairs(cards) do
+		local col = (i - 1) % 2
+		local row = math.floor((i - 1) / 2)
+		local cardFrame = UI.new("CanvasGroup", {
+			Position = UDim2.new(col * 0.5, col == 0 and 0 or (GAP / 2), 0, row * (CARD_H + GAP)),
+			Size = UDim2.new(0.5, -(GAP / 2), 0, CARD_H),
+			BorderSizePixel = 0,
+		})
+		UI.themed(cardFrame, { BackgroundColor3 = "panel" })
+		UI.corner(cardFrame, 16)
+		cardFrame.Parent = holder
+		local iconLabel = UI.new("TextLabel", {
+			Position = UDim2.fromOffset(16, 16),
+			Size = UDim2.fromOffset(28, 28),
+			BackgroundTransparency = 1,
+			Text = card.icon or "",
+			Font = Enum.Font.GothamBold,
+			TextSize = 20,
+			TextXAlignment = Enum.TextXAlignment.Left,
+			Parent = cardFrame,
+		})
+		UI.themed(iconLabel, { TextColor3 = "accent" })
+		local titleLabel = text(cardFrame, {
+			Position = UDim2.fromOffset(16, 52),
+			Size = UDim2.new(1, -32, 0, 18),
+			Text = card.name or "",
+			Font = Enum.Font.GothamBold,
+			TextSize = 13,
+		})
+		UI.themed(titleLabel, { TextColor3 = "text" })
+		local subLabel = text(cardFrame, {
+			Position = UDim2.fromOffset(16, 72),
+			Size = UDim2.new(1, -32, 0, 16),
+			Text = type(card.subtitle) == "function" and card.subtitle() or (card.subtitle or ""),
+			TextSize = 11,
+		})
+		UI.themed(subLabel, { TextColor3 = "subtext" })
+		local btn = UI.new("TextButton", {
+			Size = UDim2.fromScale(1, 1),
+			BackgroundTransparency = 1,
+			Text = "",
+			ZIndex = 5,
+			Parent = cardFrame,
+		})
+		track(btn, btn.MouseButton1Down, function()
+			tween(cardFrame, QUICK, { BackgroundColor3 = C.border })
+		end)
+		local function release()
+			tween(cardFrame, QUICK, { BackgroundColor3 = C.panel })
+		end
+		track(btn, btn.MouseButton1Up, release)
+		track(btn, btn.MouseLeave, release)
+		if card.run then
+			onTap(btn, card.run)
+		end
+	end
+end
+
 ----------------------------------------------------------------------
 -- Pages, selection and search
 ----------------------------------------------------------------------
@@ -1299,8 +1427,10 @@ local function clearList(preserveScroll)
 	table.clear(liveActions)
 	list.ScrollingEnabled = true
 	for _, child in ipairs(list:GetChildren()) do
-		if child:IsA("GuiObject") then
+		if child:IsA("GuiObject") and not child:GetAttribute("Persistent") then
 			child:Destroy()
+		elseif child:IsA("GuiObject") and child:GetAttribute("Persistent") then
+			child.Parent = nil
 		end
 	end
 	if not preserveScroll then
@@ -1389,7 +1519,7 @@ function UI.refresh(preserveScroll)
 	titleLbl.Text = string.upper(page.title)
 	setHeaderIcon(page.icon)
 	task.defer(placeHeaderIcon)
-	subLbl.Text = page.subtitle or ""
+	subLbl.Text = type(page.subtitle) == "function" and page.subtitle() or (page.subtitle or "")
 	local n = 0
 	for _, def in ipairs(resolve(page)) do
 		order += 1
@@ -1452,6 +1582,9 @@ local function setOpen(open)
 	openToken += 1
 	local token = openToken
 	if open then
+		local alpha = math.clamp((ctx.cfg.panelTransparency or 0) / 100, 0, 0.9)
+		panel.BackgroundTransparency = alpha
+		if nav then nav.BackgroundTransparency = alpha end
 		panel.Visible = true
 		tween(panel, SMOOTH, { Position = PANEL_OPEN })
 	else
@@ -1852,7 +1985,16 @@ UI.new("UIListLayout", {
 })
 
 local toastCount = 0
+local function dismissToast(toast, holder)
+	if not toast or not toast.Parent then return end
+	local t = tween(toast, QUICK, { GroupTransparency = 1, Position = UDim2.new(0, 0, 0, -16) })
+	t.Completed:Connect(function()
+		if holder and holder.Parent then holder:Destroy() end
+	end)
+end
+
 function UI.notify(title, message, duration)
+	if ctx.cfg.notifications == false then return end
 	local life = duration or 2.5
 	toastCount += 1
 
@@ -1906,16 +2048,19 @@ function UI.notify(title, message, duration)
 		TextTruncate = Enum.TextTruncate.AtEnd,
 	})
 
+	local tapBtn = Instance.new("TextButton")
+	tapBtn.Size = UDim2.fromScale(1, 1)
+	tapBtn.BackgroundTransparency = 1
+	tapBtn.Text = ""
+	tapBtn.ZIndex = 10
+	tapBtn.Parent = toast
+	tapBtn.MouseButton1Click:Connect(function()
+		dismissToast(toast, holder)
+	end)
+
 	tween(toast, SMOOTH, { GroupTransparency = 0, Position = UDim2.new(0, 0, 0, 0) })
 	task.delay(life, function()
-		if toast.Parent then
-			local t = tween(toast, QUICK, { GroupTransparency = 1, Position = UDim2.new(0, 0, 0, -16) })
-			t.Completed:Connect(function()
-				if holder.Parent then
-					holder:Destroy()
-				end
-			end)
-		end
+		dismissToast(toast, holder)
 	end)
 end
 
@@ -2142,6 +2287,16 @@ if ctx.config and ctx.config.onThemeChanged then
 		if screenGui.Parent then
 			paintTabs()
 			UI.refresh()
+		end
+	end)
+end
+if ctx.config and ctx.config.onTransparencyChanged then
+	ctx.config.onTransparencyChanged(function(alpha)
+		if panel and panel.Parent then
+			tween(panel, TweenInfo.new(0.15), { BackgroundTransparency = alpha })
+		end
+		if nav and nav.Parent then
+			tween(nav, TweenInfo.new(0.15), { BackgroundTransparency = alpha })
 		end
 	end)
 end

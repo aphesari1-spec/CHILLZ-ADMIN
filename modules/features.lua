@@ -16,6 +16,9 @@ local S = {
 	noclip = false,
 	infjump = false,
 	clicktp = false,
+	antislide = false,
+	antisit = false,
+	antiragdoll = false,
 }
 
 -- Infinite Yield style flight: the Humanoid is put in PlatformStand, a BodyVelocity carries the
@@ -138,6 +141,53 @@ local function getRoot()
 	local char = getChar()
 	return char and char:FindFirstChild("HumanoidRootPart")
 end
+
+-- ======================== Anti-slide / Anti-sit / Anti-ragdoll ========================
+-- Anti-slide: kill leftover horizontal velocity when you are grounded with no move input, so a
+-- high WalkSpeed or a reanimate clone does not keep sliding after you let go of the stick.
+local function setAntislide(v)
+	S.antislide = v
+	ctx.cfg.antislide = v
+	ctx.config.autosave()
+end
+
+-- Anti-sit: never stay seated. The per-frame loop also clears Sit; this pops you out at once.
+local function setAntisit(v)
+	S.antisit = v
+	ctx.cfg.antisit = v
+	ctx.config.autosave()
+	if v then
+		local hum = getHumanoid()
+		if hum and hum.Sit then hum.Sit = false end
+	end
+end
+
+-- Anti-ragdoll: disable the humanoid states a client-side ragdoll rides on, and keep PlatformStand
+-- off. A server-authoritative ragdoll cannot be fully blocked from the client.
+local ANTIRAGDOLL_STATES = { Enum.HumanoidStateType.Ragdoll, Enum.HumanoidStateType.FallingDown }
+local function applyAntiragdoll(hum, on)
+	if not hum then return end
+	for _, st in ipairs(ANTIRAGDOLL_STATES) do
+		pcall(function() hum:SetStateEnabled(st, not on) end)
+	end
+	if on then
+		pcall(function() hum.PlatformStand = false end)
+	end
+end
+
+local function setAntiragdoll(v)
+	S.antiragdoll = v
+	ctx.cfg.antiragdoll = v
+	ctx.config.autosave()
+	applyAntiragdoll(getHumanoid(), v)
+end
+
+-- A fresh Humanoid (respawn, or a reanimate character swap) resets its enabled states, so re-apply.
+ctx.bind(LP.CharacterAdded, function(char)
+	if not S.antiragdoll then return end
+	local hum = char:WaitForChild("Humanoid", 5)
+	if hum then applyAntiragdoll(hum, true) end
+end)
 
 local function findPlayer(query)
 	if not query or query == "" then
@@ -465,6 +515,43 @@ end)
 local mouse = LP:GetMouse()
 local clickTool
 
+local function safeTPTarget(hitCF)
+	local pos = hitCF.Position
+	local char = LP.Character
+	local exclude = {}
+	if char then table.insert(exclude, char) end
+	local params = RaycastParams.new()
+	params.FilterType = Enum.RaycastFilterType.Exclude
+	params.IgnoreWater = true
+	params.FilterDescendantsInstances = exclude
+	local down = workspace:Raycast(pos + Vector3.new(0, 5, 0), Vector3.new(0, -2000, 0), params)
+	if down then
+		return down.Position + Vector3.new(0, 3, 0)
+	end
+	local root = getRoot()
+	if not root then return nil end
+	local origin = root.Position
+	local dir = (pos - origin)
+	dir = Vector3.new(dir.X, 0, dir.Z)
+	if dir.Magnitude < 1 then return nil end
+	dir = dir.Unit
+	local best = nil
+	for dist = math.floor(dir.Magnitude), 10, -10 do
+		local probe = origin + dir * dist
+		local check = workspace:Raycast(probe + Vector3.new(0, 50, 0), Vector3.new(0, -2000, 0), params)
+		if check then
+			best = check.Position + Vector3.new(0, 3, 0)
+			break
+		end
+	end
+	if not best then
+		if ctx.notify then
+			ctx.notify("Click TP", "No solid ground found near that spot.", 2)
+		end
+	end
+	return best
+end
+
 local function removeClickTool()
 	if clickTool then
 		clickTool:Destroy()
@@ -487,7 +574,10 @@ local function giveClickTool()
 		local root = getRoot()
 		local hit = mouse.Hit
 		if root and hit then
-			root.CFrame = CFrame.new(hit.Position + Vector3.new(0, 3, 0)) * (root.CFrame - root.CFrame.Position)
+			local dest = safeTPTarget(hit)
+			if dest then
+				root.CFrame = CFrame.new(dest) * (root.CFrame - root.CFrame.Position)
+			end
 		end
 	end)
 	tool.Parent = backpack
@@ -522,7 +612,10 @@ local function startPcClick()
 		local root = getRoot()
 		local hit = mouse.Hit
 		if root and hit then
-			root.CFrame = CFrame.new(hit.Position + Vector3.new(0, 3, 0)) * (root.CFrame - root.CFrame.Position)
+			local dest = safeTPTarget(hit)
+			if dest then
+				root.CFrame = CFrame.new(dest) * (root.CFrame - root.CFrame.Position)
+			end
 		end
 	end)
 end
@@ -600,11 +693,11 @@ local lastGroundCF = nil
 local AV_GROUND_CHECK = 12 -- studs below root that still count as standing on ground
 local AV_DROP = 50 -- teleport back once we fall this many studs below the last safe spot
 
-local function avRaycastDown(from, dist, char)
+local function avRaycastDown(from, dist, exclude)
 	local params = RaycastParams.new()
 	params.FilterType = Enum.RaycastFilterType.Exclude
 	params.IgnoreWater = true
-	if char then params.FilterDescendantsInstances = { char } end
+	if exclude then params.FilterDescendantsInstances = exclude end
 	return workspace:Raycast(from, Vector3.new(0, -dist, 0), params)
 end
 
@@ -622,10 +715,24 @@ local function antivoidTick()
 	if not antivoidOn or S.fly then return end
 	local root, hum = getRoot(), getHumanoid()
 	if not root or not hum then return end
-	local char = getChar()
+	-- Exclude every player body, the reanim clone AND your real puppet body from the ground ray.
+	-- While reanimated you control an invisible clone and your visible real body follows it right
+	-- under the controlled root, so the ray used to hit your own body and read "grounded" forever --
+	-- antivoid then never fired. Excluding both makes the ray read the real floor (or the void).
+	local exclude = {}
+	for _, pl in ipairs(Players:GetPlayers()) do
+		if pl.Character then exclude[#exclude + 1] = pl.Character end
+	end
+	local re = ctx.reanim
+	if re then
+		local okc, clone = pcall(function() return re.get_clone and re.get_clone(LP) end)
+		if okc and typeof(clone) == "Instance" then exclude[#exclude + 1] = clone end
+		local okr, realc = pcall(function() return re.get_real_character and re.get_real_character(LP) end)
+		if okr and typeof(realc) == "Instance" then exclude[#exclude + 1] = realc end
+	end
 
 	-- Standing on solid ground and not falling -> remember this as the safe spot.
-	local grounded = avRaycastDown(root.Position, AV_GROUND_CHECK, char) ~= nil
+	local grounded = avRaycastDown(root.Position, AV_GROUND_CHECK, exclude) ~= nil
 	local vy = 0
 	pcall(function() vy = root.AssemblyLinearVelocity.Y end)
 	local st = hum:GetState()
@@ -656,7 +763,7 @@ local function antivoidTick()
 end
 
 -- Main loop for persistent humanoid / noclip state
-ctx.bind(RunService.Stepped, function()
+ctx.bind(RunService.Stepped, function(_, dt)
 	local hum = getHumanoid()
 	if hum then
 		hum.WalkSpeed = F.ws
@@ -710,6 +817,80 @@ ctx.bind(RunService.Stepped, function()
 			end
 		end
 	end
+	if S.antisit and hum and hum.Sit then
+		hum.Sit = false
+	end
+	if S.antiragdoll and hum then
+		if hum.PlatformStand then hum.PlatformStand = false end
+		local st = hum:GetState()
+		if st == Enum.HumanoidStateType.Ragdoll or st == Enum.HumanoidStateType.FallingDown then
+			hum:ChangeState(Enum.HumanoidStateType.GettingUp)
+		end
+	end
+	if S.antislide and not S.fly and hum then
+		local root = getRoot()
+		-- Only while grounded with no movement input. FloorMaterial is Air in mid-air, so jumps and
+		-- falls are left alone.
+		if root and hum.MoveDirection.Magnitude < 0.05 and hum.FloorMaterial ~= Enum.Material.Air then
+			-- Read the surface under us, excluding every player body, the reanim clone AND the real
+			-- puppet body (the visible model that mirrors the clone). Without the puppet excluded the
+			-- downward ray hits its CFrame-driven legs first, reads ~0 velocity, and mistakes a moving
+			-- treadmill for static ground -- that is what jittered after a respawn re-enabled reanim.
+			local params = RaycastParams.new()
+			params.FilterType = Enum.RaycastFilterType.Exclude
+			params.IgnoreWater = true
+			local exclude = {}
+			for _, pl in ipairs(Players:GetPlayers()) do
+				if pl.Character then
+					exclude[#exclude + 1] = pl.Character
+				end
+			end
+			local re = ctx.reanim
+			if re then
+				local okc, clone = pcall(function()
+					return re.get_clone and re.get_clone(LP)
+				end)
+				if okc and typeof(clone) == "Instance" then
+					exclude[#exclude + 1] = clone
+				end
+				local okr, puppet = pcall(function()
+					return re.get_real_character and re.get_real_character(LP)
+				end)
+				if okr and typeof(puppet) == "Instance" then
+					exclude[#exclude + 1] = puppet
+				end
+			end
+			params.FilterDescendantsInstances = exclude
+			local hit = workspace:Raycast(root.Position, Vector3.new(0, -6, 0), params)
+			local groundVel = Vector3.zero
+			if hit and hit.Instance then
+				local part = hit.Instance
+				pcall(function() groundVel = part:GetVelocityAtPosition(root.Position) end)
+				-- Anchored conveyor/surface-velocity parts report ~0 above but still carry you.
+				if groundVel.Magnitude < 1e-3 and part.Anchored then
+					pcall(function() groundVel = part.AssemblyLinearVelocity end)
+				end
+			end
+			local groundSpeed2 = groundVel.X * groundVel.X + groundVel.Z * groundVel.Z
+			local cur = root.AssemblyLinearVelocity
+			if getgenv and getgenv().CHILLZ_AS_DEBUG then
+				print(string.format(
+					"[CHILLZ AS] ground=%.1f cur=%.1f hit=%s moving=%s",
+					math.sqrt(groundSpeed2),
+					math.sqrt(cur.X * cur.X + cur.Z * cur.Z),
+					(hit and hit.Instance and hit.Instance.Name) or "nil",
+					tostring(groundSpeed2 > 0.25)
+				))
+			end
+			-- On a moving surface (treadmill/conveyor) the carry is intended: damping it fights the
+			-- surface, and with reanim on it also fights the clone's own driver -- that is the jitter.
+			-- Leave velocity completely alone there, and only kill leftover slide on static ground.
+			if groundSpeed2 <= 0.25 and (cur.X * cur.X + cur.Z * cur.Z) > 0.25 then
+				local decay = math.exp(-14 * math.clamp(dt, 0, 0.1))
+				root.AssemblyLinearVelocity = Vector3.new(cur.X * decay, cur.Y, cur.Z * decay)
+			end
+		end
+	end
 	antivoidTick()
 	-- vis refresh is on its own Heartbeat timer
 end)
@@ -722,16 +903,18 @@ local vis = {
 	folder = nil,
 }
 
+local hiddenTeams = {} -- [teamName] = true; players on these teams are skipped by ESP/Chams
+
 local VIS_FONT = Font.new("rbxasset://fonts/families/Montserrat.json", Enum.FontWeight.Bold)
 local VIS_FONT_MED = Font.new("rbxasset://fonts/families/Montserrat.json", Enum.FontWeight.Medium)
 
 local function visColor(plr)
 	if plr.Team and LP.Team and plr.Team == LP.Team then
-		return Color3.fromRGB(0, 200, 150)
+		return Color3.fromRGB(90, 220, 160)
 	end
 	local ok, isFriend = pcall(function() return LP:IsFriendsWith(plr.UserId) end)
-	if ok and isFriend then return Color3.fromRGB(80, 160, 255) end
-	return Color3.fromRGB(255, 70, 70)
+	if ok and isFriend then return Color3.fromRGB(50, 190, 255) end
+	return Color3.fromRGB(255, 80, 80)
 end
 
 local function visRoot(char)
@@ -757,11 +940,11 @@ end
 local function visMakeLabel(entry, p, adornee)
 	if entry.bb then entry.bb.Adornee = adornee; return end
 	local bb = Instance.new("BillboardGui")
-	bb.Name = "CHILLZ_ESP_" .. tostring(p.UserId)
+	bb.Name = "CZ_E_" .. tostring(p.UserId)
 	bb.AlwaysOnTop = true
 	bb.LightInfluence = 0
-	bb.Size = UDim2.fromOffset(280, 50)
-	bb.StudsOffsetWorldSpace = Vector3.new(0, 4.2, 0)
+	bb.Size = UDim2.fromOffset(260, 52)
+	bb.StudsOffsetWorldSpace = Vector3.new(0, 4.0, 0)
 	bb.Adornee = adornee
 	bb.Parent = vis.folder
 
@@ -769,36 +952,44 @@ local function visMakeLabel(entry, p, adornee)
 	pill.Name = "Pill"
 	pill.AnchorPoint = Vector2.new(0.5, 1)
 	pill.Position = UDim2.new(0.5, 0, 1, -2)
-	pill.Size = UDim2.fromOffset(130, 44)
-	pill.BackgroundColor3 = Color3.new(1, 1, 1)
-	pill.BackgroundTransparency = 0.12
+	pill.Size = UDim2.fromOffset(140, 42)
+	pill.BackgroundColor3 = Color3.fromRGB(14, 15, 20)
+	pill.BackgroundTransparency = 0.08
 	pill.BorderSizePixel = 0
 	pill.Parent = bb
 
 	local corner = Instance.new("UICorner")
-	corner.CornerRadius = UDim.new(1, 0)
+	corner.CornerRadius = UDim.new(0, 10)
 	corner.Parent = pill
 
-	local grad = Instance.new("UIGradient")
-	grad.Rotation = 90
-	grad.Color = ColorSequence.new(Color3.fromRGB(8, 8, 9), Color3.fromRGB(26, 26, 28))
-	grad.Parent = pill
-
 	local rim = Instance.new("UIStroke")
-	rim.Color = Color3.new(1, 1, 1)
+	rim.Color = Color3.fromRGB(40, 44, 52)
 	rim.Thickness = 1
-	rim.Transparency = 0.86
+	rim.Transparency = 0.4
 	rim.Parent = pill
 
 	local scale = Instance.new("UIScale")
 	scale.Parent = pill
 
+	-- accent bar on left
+	local accentBar = Instance.new("Frame")
+	accentBar.Name = "AccentBar"
+	accentBar.Size = UDim2.new(0, 3, 1, -12)
+	accentBar.Position = UDim2.new(0, 6, 0, 6)
+	accentBar.BackgroundColor3 = visColor(p)
+	accentBar.BorderSizePixel = 0
+	accentBar.Parent = pill
+	local abCorner = Instance.new("UICorner")
+	abCorner.CornerRadius = UDim.new(0, 2)
+	abCorner.Parent = accentBar
+
+	-- avatar
 	local avatar = Instance.new("ImageLabel")
 	avatar.Name = "Avatar"
 	avatar.AnchorPoint = Vector2.new(0, 0.5)
-	avatar.Position = UDim2.new(0, 5, 0.5, 0)
-	avatar.Size = UDim2.fromOffset(30, 30)
-	avatar.BackgroundColor3 = Color3.fromRGB(40, 40, 44)
+	avatar.Position = UDim2.new(0, 14, 0.5, -2)
+	avatar.Size = UDim2.fromOffset(26, 26)
+	avatar.BackgroundColor3 = Color3.fromRGB(30, 32, 40)
 	avatar.BorderSizePixel = 0
 	avatar.Image = "rbxthumb://type=AvatarHeadShot&id=" .. tostring(p.UserId) .. "&w=48&h=48"
 	avatar.Parent = pill
@@ -809,38 +1000,40 @@ local function visMakeLabel(entry, p, adornee)
 
 	local ring = Instance.new("UIStroke")
 	ring.Color = visColor(p)
-	ring.Thickness = 1.25
+	ring.Thickness = 1.5
 	ring.Parent = avatar
 
+	-- name
 	local nameLabel = Instance.new("TextLabel")
 	nameLabel.Name = "Name"
 	nameLabel.BackgroundTransparency = 1
-	nameLabel.Position = UDim2.fromOffset(43, 5)
-	nameLabel.Size = UDim2.new(1, -55, 0, 16)
+	nameLabel.Position = UDim2.fromOffset(46, 4)
+	nameLabel.Size = UDim2.new(1, -56, 0, 15)
 	nameLabel.FontFace = VIS_FONT
-	nameLabel.TextSize = 13
-	nameLabel.TextColor3 = Color3.fromRGB(242, 242, 244)
+	nameLabel.TextSize = 12
+	nameLabel.TextColor3 = Color3.fromRGB(230, 232, 240)
 	nameLabel.TextXAlignment = Enum.TextXAlignment.Left
 	nameLabel.TextTruncate = Enum.TextTruncate.AtEnd
 	nameLabel.Parent = pill
 
+	-- distance
 	local subLabel = Instance.new("TextLabel")
 	subLabel.Name = "Sub"
 	subLabel.BackgroundTransparency = 1
-	subLabel.Position = UDim2.fromOffset(43, 20)
-	subLabel.Size = UDim2.new(1, -55, 0, 13)
+	subLabel.Position = UDim2.fromOffset(46, 19)
+	subLabel.Size = UDim2.new(1, -56, 0, 12)
 	subLabel.FontFace = VIS_FONT_MED
-	subLabel.TextSize = 11
-	subLabel.TextColor3 = Color3.fromRGB(154, 154, 162)
+	subLabel.TextSize = 10
+	subLabel.TextColor3 = Color3.fromRGB(120, 124, 135)
 	subLabel.TextXAlignment = Enum.TextXAlignment.Left
 	subLabel.Parent = pill
 
+	-- health bar
 	local track = Instance.new("Frame")
 	track.Name = "Health"
-	track.Position = UDim2.fromOffset(43, 35)
-	track.Size = UDim2.new(1, -57, 0, 2)
-	track.BackgroundColor3 = Color3.new(1, 1, 1)
-	track.BackgroundTransparency = 0.86
+	track.Position = UDim2.fromOffset(46, 33)
+	track.Size = UDim2.new(1, -56, 0, 3)
+	track.BackgroundColor3 = Color3.fromRGB(30, 32, 40)
 	track.BorderSizePixel = 0
 	track.Parent = pill
 
@@ -850,7 +1043,7 @@ local function visMakeLabel(entry, p, adornee)
 
 	local fill = Instance.new("Frame")
 	fill.Size = UDim2.fromScale(1, 1)
-	fill.BackgroundColor3 = Color3.fromRGB(78, 229, 154)
+	fill.BackgroundColor3 = Color3.fromRGB(90, 220, 160)
 	fill.BorderSizePixel = 0
 	fill.Parent = track
 
@@ -864,6 +1057,7 @@ local function visMakeLabel(entry, p, adornee)
 	entry.scale = scale
 	entry.avatar = avatar
 	entry.ring = ring
+	entry.accentBar = accentBar
 	entry.nameLabel = nameLabel
 	entry.subLabel = subLabel
 	entry.track = track
@@ -877,23 +1071,26 @@ local function visPaintLabel(entry, p, char, dist, col)
 	entry.nameLabel.Text = p.DisplayName
 	entry.subLabel.Text = dist > 0 and (dist .. " studs") or "nearby"
 	entry.ring.Color = col
+	if entry.accentBar then entry.accentBar.BackgroundColor3 = col end
 	entry.fill.Size = UDim2.fromScale(hp, 1)
-	entry.fill.BackgroundColor3 = hp > 0.6 and Color3.fromRGB(78, 229, 154) or hp > 0.3 and Color3.fromRGB(255, 170, 64) or Color3.fromRGB(255, 92, 92)
-	entry.scale.Scale = math.clamp(1 - (dist - 40) / 400, 0.62, 1)
-	local fade = math.clamp((dist - 80) / 500, 0, 0.45)
-	entry.pill.BackgroundTransparency = 0.12 + fade
-	entry.rim.Transparency = 0.86 + fade * 0.3
+	entry.fill.BackgroundColor3 = hp > 0.6 and Color3.fromRGB(90, 220, 160) or hp > 0.3 and Color3.fromRGB(255, 180, 70) or Color3.fromRGB(255, 85, 85)
+	entry.scale.Scale = math.clamp(1 - (dist - 40) / 400, 0.6, 1)
+	local fade = math.clamp((dist - 80) / 500, 0, 0.5)
+	entry.pill.BackgroundTransparency = 0.08 + fade
+	entry.rim.Transparency = 0.4 + fade * 0.4
 	entry.nameLabel.TextTransparency = fade
 	entry.subLabel.TextTransparency = fade
 	entry.avatar.ImageTransparency = fade
 	entry.avatar.BackgroundTransparency = fade
 	entry.ring.Transparency = fade
-	entry.track.BackgroundTransparency = 0.86 + fade * 0.2
+	if entry.accentBar then entry.accentBar.BackgroundTransparency = fade end
+	entry.track.BackgroundTransparency = fade
 	entry.fill.BackgroundTransparency = fade
 end
 
 local function visEnsure(p)
 	if p == LP then return end
+	if p.Team and hiddenTeams[p.Team.Name] then visDestroyEntry(p); return end
 	local char = p.Character
 	local root = visRoot(char)
 	local head = visHead(char)
@@ -1102,6 +1299,34 @@ local function setTeamColors(v)
 	if vis.mode ~= "off" then visRefresh() end
 end
 
+-- Hide teams: skip ESP/Chams for chosen teams. listTeams() feeds the panel's "Hide teams" list.
+local function setTeamHidden(name, hidden)
+	if hidden then hiddenTeams[name] = true else hiddenTeams[name] = nil end
+	if vis.mode ~= "off" then visRefresh() end
+end
+local function isTeamHidden(name)
+	return hiddenTeams[name] == true
+end
+local function listTeams()
+	local out, seen = {}, {}
+	local teamsOk, teamsSvc = pcall(function() return game:GetService("Teams") end)
+	if teamsOk and teamsSvc then
+		for _, t in ipairs(teamsSvc:GetTeams()) do
+			if not seen[t.Name] then
+				seen[t.Name] = true
+				out[#out + 1] = { name = t.Name, color = t.TeamColor.Color }
+			end
+		end
+	end
+	for _, p in ipairs(Players:GetPlayers()) do
+		if p.Team and not seen[p.Team.Name] then
+			seen[p.Team.Name] = true
+			out[#out + 1] = { name = p.Team.Name, color = p.Team.TeamColor.Color }
+		end
+	end
+	return out
+end
+
 -- Hitboxes: BoxHandleAdornment around each player
 local hitboxesOn = false
 local hitboxFolder = nil
@@ -1192,6 +1417,7 @@ end
 
 -- ======================== Hide / Unhide ========================
 local hiddenPlayers = {}
+local hushedPlayers = {}
 
 -- ======================== Mute engine ========================
 local mutedUserIds = {}
@@ -1382,7 +1608,6 @@ local function unhidePlayer(target)
 end
 
 -- ======================== Hush (mute only) ========================
-local hushedPlayers = {}
 
 local hushBound = {}
 
@@ -1534,6 +1759,12 @@ local Features = {
 	joinFriend = joinFriend,
 	setAntivoid = setAntivoid,
 	antivoidOn = function() return antivoidOn end,
+	setAntislide = setAntislide,
+	antislideOn = function() return S.antislide end,
+	setAntisit = setAntisit,
+	antisitOn = function() return S.antisit end,
+	setAntiragdoll = setAntiragdoll,
+	antiragdollOn = function() return S.antiragdoll end,
 	setEsp = setEsp,
 	espOn = function() return vis.mode == "esp" end,
 	setChams = setChams,
@@ -1542,6 +1773,9 @@ local Features = {
 	tracersOn = function() return tracersOn end,
 	setTeamColors = setTeamColors,
 	teamColorsOn = function() return useTeamColors end,
+	setTeamHidden = setTeamHidden,
+	isTeamHidden = isTeamHidden,
+	listTeams = listTeams,
 	setHitboxes = setHitboxes,
 	hitboxesOn = function() return hitboxesOn end,
 	friendPlayer = friendPlayer,

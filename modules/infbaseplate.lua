@@ -161,10 +161,19 @@ local function start()
 end
 
 -- A respawn can land on a different floor, so measure again. Turning reanimate on or off
--- swaps the character too; that is not a respawn, so the floor is kept.
+-- swaps the character too; that is not a respawn, so the floor height is kept.
 ctx.bind(LP.CharacterAdded, function()
-	if state.enabled and not reanimActive() then
-		start()
+	if not state.enabled then return end
+	if reanimActive() then return end
+	local savedTop = state.top
+	start()
+	if savedTop and not state.top then
+		setTop(savedTop)
+		local char = LP.Character
+		local root = char and char:FindFirstChild("HumanoidRootPart")
+		if root then
+			spawnTiles(root)
+		end
 	end
 end)
 

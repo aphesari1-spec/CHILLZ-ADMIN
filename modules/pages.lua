@@ -9,6 +9,16 @@ local cfg = ctx.cfg
 
 local TOGGLE_SETTERS = { fly = "setFly", noclip = "setNoclip", infjump = "setInfJump" }
 
+-- The chat-command prefix (Settings -> Chat commands). Strip spaces, keep it short, default to "!".
+local function applyPrefix(txt)
+	txt = (tostring(txt or ""):gsub("%s+", ""))
+	if txt == "" then txt = "!" end
+	if #txt > 5 then txt = string.sub(txt, 1, 5) end
+	cfg.prefix = txt
+	ctx.config.autosave()
+	ctx.notify("Prefix", "Commands now start with " .. txt, 2)
+end
+
 local function toggleOf(name, desc, key, extra)
 	return {
 		type = "toggle",
@@ -88,6 +98,30 @@ UI.registerPage({
 				keywords = "antivoid void fall save",
 				get = function() return ctx.features.antivoidOn() end,
 				set = function(v) ctx.features.setAntivoid(v) end,
+			},
+			{
+				type = "toggle",
+				name = "Anti-Slide",
+				desc = "Stops you sliding when you let go at speed",
+				keywords = "antislide slide momentum speed drift stop",
+				get = function() return ctx.S.antislide end,
+				set = function(v) ctx.features.setAntislide(v) end,
+			},
+			{
+				type = "toggle",
+				name = "Anti-Sit",
+				desc = "Stops you being seated in chairs and seats",
+				keywords = "antisit sit seat chair stand",
+				get = function() return ctx.S.antisit end,
+				set = function(v) ctx.features.setAntisit(v) end,
+			},
+			{
+				type = "toggle",
+				name = "Anti-Ragdoll",
+				desc = "Keeps you upright; blocks ragdoll and trip states",
+				keywords = "antiragdoll ragdoll trip fall limp stand",
+				get = function() return ctx.S.antiragdoll end,
+				set = function(v) ctx.features.setAntiragdoll(v) end,
 			},
 		}
 	end,
@@ -457,6 +491,28 @@ UI.registerPage({
 })
 
 UI.registerPage({
+	id = "music",
+	group = 4,
+	icon = "music",
+	title = "Music",
+	subtitle = function()
+		local M = ctx.music
+		if not M then return "Loading..." end
+		local st = M.state
+		local t = M.currentTrack()
+		if t and st.playing then
+			return (st.downloading and st.downloadProgress or t.title)
+		end
+		return #st.tracks .. " songs in queue"
+	end,
+	items = function()
+		local M = ctx.music
+		if not M then return {{ type = "label", text = "Music module not loaded." }} end
+		return {{ type = "custom", frame = M.frame }}
+	end,
+})
+
+UI.registerPage({
 	id = "voice",
 	group = 4,
 	icon = "mic",
@@ -464,39 +520,45 @@ UI.registerPage({
 	subtitle = "VC bypass and mic controls",
 	items = function()
 		local st = ctx.vcb.state
+		local statusColor = st.executed and "#5ADC A0" or (st.mode and "#F5A623" or nil)
 		return {
-			{ type = "section", name = "Version" },
+			{ type = "section", name = "Status" },
+			{
+				type = "label",
+				text = st.executed and "Bypass active" or (st.mode and "Bypassing..." or "Not active"),
+			},
+			{ type = "section", name = "Method" },
 			{
 				type = "segmented",
-				options = { "Bypass V1", "Bypass V2" },
+				options = { "V1 — Simple", "V2 — Overlay" },
 				get = function()
-					return st.version == 2 and "Bypass V2" or "Bypass V1"
+					return st.version == 2 and "V2 — Overlay" or "V1 — Simple"
 				end,
 				set = function(choice)
-					ctx.vcb.setVersion(choice == "Bypass V2" and 2 or 1)
+					ctx.vcb.setVersion(choice == "V2 — Overlay" and 2 or 1)
 				end,
 			},
 			{
 				type = "label",
 				text = st.version == 2
-					and "V2: CustomVoiceController + mute sync"
-					or "V1: Not supported on Xeno or Solara",
+					and "Replaces native mic icon with custom overlay"
+					or "Simple rejoin with floating mic pill",
 			},
 			{ type = "section", name = "Controls" },
 			{
 				type = "button",
 				name = st.status == "Idle" and "Execute Bypass" or st.status,
 				desc = "Unmute your mic, talk for 5s, then execute",
-				keywords = "microphone vcb bypass",
+				keywords = "microphone vcb bypass voice",
 				run = function()
 					ctx.vcb.execute()
 				end,
 			},
 			{
 				type = "toggle",
-				name = "Mute mic",
-				desc = "Toggle voice publish pause",
-				keywords = "microphone vcb mute",
+				name = "Mute",
+				desc = "Mute/unmute your mic through the bypass",
+				keywords = "microphone vcb mute unmute voice",
 				get = function() return st.muted end,
 				set = function(v)
 					if st.muted ~= v then
@@ -508,6 +570,8 @@ UI.registerPage({
 	end,
 })
 
+local settingsOpen = nil
+
 UI.registerPage({
 	id = "settings",
 	group = 5,
@@ -515,9 +579,105 @@ UI.registerPage({
 	title = "Settings",
 	subtitle = "Theme and config",
 	items = function()
-		return {
-			{ type = "section", name = "Appearance" },
-			{
+		local list = {}
+
+		local function openCard(name)
+			return function()
+				settingsOpen = name
+				UI.refresh()
+			end
+		end
+
+		local function goBack()
+			settingsOpen = nil
+			UI.refresh()
+		end
+
+		if settingsOpen == nil then
+			list[#list + 1] = {
+				type = "settings_grid",
+				cards = {
+					{
+						icon = "\xF0\x9F\x8E\xA8",
+						name = "Themes",
+						subtitle = function() return cfg.theme or "Default" end,
+						run = openCard("themes"),
+					},
+					{
+						icon = "\xF0\x9F\x96\xA5",
+						name = "Interface",
+						subtitle = function()
+							return "Scale " .. math.floor((cfg.uiScale or 1) * 100 + 0.5) .. "%"
+						end,
+						run = openCard("interface"),
+					},
+					{
+						icon = "\xF0\x9F\x94\x94",
+						name = "Notifications",
+						subtitle = function()
+							return cfg.notifications ~= false and "On" or "Off"
+						end,
+						run = openCard("notifications"),
+					},
+					{
+						icon = "\xF0\x9F\x8E\xAF",
+						name = "Click Teleport",
+						subtitle = function()
+							return ctx.cfg.clickKey or "Plain click"
+						end,
+						run = openCard("clicktp"),
+					},
+					{
+						icon = "\xF0\x9F\x8F\xB7",
+						name = "Nametags",
+						subtitle = function()
+							return ctx.nametags.get() and "On" or "Off"
+						end,
+						run = openCard("nametags"),
+					},
+					{
+						icon = "\xF0\x9F\x92\xAC",
+						name = "Commands",
+						subtitle = function()
+							return "Prefix: " .. (cfg.prefix or "!")
+						end,
+						run = openCard("commands"),
+					},
+					{
+						icon = "\xF0\x9F\x92\xBE",
+						name = "Config",
+						subtitle = "Save & reload",
+						run = openCard("config"),
+					},
+					{
+						icon = "\xE2\x9B\x94",
+						name = "Unload",
+						subtitle = "Remove script",
+						run = function() ctx.destroy() end,
+					},
+				},
+			}
+			return list
+		end
+
+		local titles = {
+			themes = "Themes",
+			interface = "Interface",
+			notifications = "Notifications",
+			clicktp = "Click Teleport",
+			nametags = "Nametags",
+			commands = "Chat Commands",
+			config = "Config",
+		}
+
+		list[#list + 1] = {
+			type = "settings_back",
+			name = titles[settingsOpen] or "Settings",
+			run = goBack,
+		}
+
+		if settingsOpen == "themes" then
+			list[#list + 1] = {
 				type = "choice",
 				name = "Theme",
 				desc = "Accent and surface colors",
@@ -525,39 +685,65 @@ UI.registerPage({
 				options = themeNames(),
 				get = function() return cfg.theme end,
 				set = function(v) ctx.config.applyTheme(v) end,
-			},
-			sliderOf("UI scale", "Make everything bigger or smaller", {
+			}
+		elseif settingsOpen == "interface" then
+			list[#list + 1] = sliderOf("UI scale", "Make everything bigger or smaller", {
 				min = 0.6, max = 1.6, step = 0.05, deferred = true,
 				format = function(v) return math.floor(v * 100 + 0.5) .. "%" end,
 				get = function() return cfg.uiScale or 1 end,
 				set = function(v) cfg.uiScale = v UI.layout() ctx.config.autosave() end,
-			}),
-			sliderOf("Panel width", "Share of the available width", {
+			})
+			list[#list + 1] = sliderOf("Panel width", "Share of the available width", {
 				min = 0.5, max = 1, step = 0.05, deferred = true,
 				format = function(v) return math.floor(v * 100 + 0.5) .. "%" end,
 				get = function() return cfg.panelW or 1 end,
 				set = function(v) cfg.panelW = v UI.layout() ctx.config.autosave() end,
-			}),
-			sliderOf("Panel height", "Share of the screen height", {
+			})
+			list[#list + 1] = sliderOf("Panel height", "Share of the screen height", {
 				min = 0.5, max = 1, step = 0.05, deferred = true,
 				format = function(v) return math.floor(v * 100 + 0.5) .. "%" end,
 				get = function() return cfg.panelH or 1 end,
 				set = function(v) cfg.panelH = v UI.layout() ctx.config.autosave() end,
-			}),
-			{
+			})
+			list[#list + 1] = sliderOf("Panel transparency", "Make the floating panels see-through", {
+				min = 0, max = 90, step = 5,
+				keywords = "transparent opacity glass see through",
+				format = function(v) return math.floor(v) .. "%" end,
+				get = function() return cfg.panelTransparency or 0 end,
+				set = function(v)
+					cfg.panelTransparency = v
+					ctx.config.autosave()
+					if ctx.config.fireTransparency then
+						ctx.config.fireTransparency()
+					end
+				end,
+			})
+			list[#list + 1] = {
 				type = "button",
 				name = "Reset layout",
-				desc = "Scale and panel size back to default",
+				desc = "Scale, panel size and transparency back to default",
 				keywords = "appearance size",
 				run = function()
-					cfg.uiScale, cfg.panelW, cfg.panelH = nil, nil, nil
+					cfg.uiScale, cfg.panelW, cfg.panelH, cfg.panelTransparency = nil, nil, nil, nil
 					UI.layout()
 					UI.refresh()
 					ctx.config.autosave()
 				end,
-			},
-			{ type = "section", name = "Click teleport" },
-			{
+			}
+		elseif settingsOpen == "notifications" then
+			list[#list + 1] = {
+				type = "toggle",
+				name = "Show notifications",
+				desc = "Toast popups for actions and status updates",
+				keywords = "notifications toasts alerts popups",
+				get = function() return cfg.notifications ~= false end,
+				set = function(v)
+					cfg.notifications = v
+					ctx.config.autosave()
+				end,
+			}
+		elseif settingsOpen == "clicktp" then
+			list[#list + 1] = {
 				type = "button",
 				name = "Click TP key",
 				desc = "Current: " .. (ctx.cfg.clickKey or "none, plain click") .. " · PC only · tap to change",
@@ -567,25 +753,37 @@ UI.registerPage({
 						UI.refresh()
 					end)
 				end,
-			},
-			{ type = "section", name = "Nametags" },
-			{
+			}
+		elseif settingsOpen == "nametags" then
+			list[#list + 1] = {
 				type = "toggle",
 				name = "Nametags",
 				desc = "Show a pill over players also running this script",
 				keywords = "nametag pill tag teleport",
 				get = function() return ctx.nametags.get() end,
 				set = function(v) ctx.nametags.set(v) end,
-			},
-			sliderOf("Nametag size", "Pill size, as a percentage", {
+			}
+			list[#list + 1] = sliderOf("Nametag size", "Pill size, as a percentage", {
 				min = 50, max = 200, step = 5, keywords = "nametag pill size",
 				format = function(v) return math.floor(v) .. "%" end,
 				get = function() return ctx.nametags.getSize() end,
 				set = function(v) ctx.nametags.setSize(v) end,
-			}),
-			{ type = "section", name = "Config" },
-			{ type = "label", text = "Settings save automatically a moment after you change them." },
-			{
+			})
+		elseif settingsOpen == "commands" then
+			list[#list + 1] = {
+				type = "input",
+				name = "Command prefix",
+				desc = "The symbol before a chat command. Default is !",
+				keywords = "prefix command chat symbol trigger",
+				placeholder = "!",
+				buttonText = "Set",
+				get = function() return cfg.prefix or "!" end,
+				set = function(txt) applyPrefix(txt) end,
+				buttonRun = function(txt) applyPrefix(txt) UI.refresh() end,
+			}
+		elseif settingsOpen == "config" then
+			list[#list + 1] = { type = "label", text = "Settings save automatically a moment after you change them." }
+			list[#list + 1] = {
 				type = "button",
 				name = "Save config",
 				desc = "Force an immediate save",
@@ -593,8 +791,8 @@ UI.registerPage({
 					local ok = ctx.config.save()
 					ctx.notify("Config", ok and "Saved." or "writefile unavailable.", 2)
 				end,
-			},
-			{
+			}
+			list[#list + 1] = {
 				type = "button",
 				name = "Reload config",
 				desc = "Read settings from disk",
@@ -602,18 +800,10 @@ UI.registerPage({
 					ctx.config.load()
 					ctx.notify("Config", "Reloaded.", 2)
 				end,
-			},
-			{
-				type = "button",
-				name = "Unload",
-				desc = "Remove the UI and stop all features",
-				keywords = "destroy close exit",
-				glyph = "×",
-				run = function()
-					ctx.destroy()
-				end,
-			},
-		}
+			}
+		end
+
+		return list
 	end,
 })
 
