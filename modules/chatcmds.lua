@@ -1484,10 +1484,14 @@ local function menuRow(name, entry)
 	}
 end
 
--- The Commands tab shows one category at a time, picked from a row of tabs. Rows of the other
--- categories are still returned (marked hidden) so search, Favorites and Auto Execute find them.
+-- The Commands page has a row of tabs at the top: "Main" holds the page's own toggles, and each
+-- chat command category gets its own tab. Rows of the other tabs are still returned (marked
+-- hidden) so search, Favorites and Auto Execute find them. menuItems(baseRows) takes the page's
+-- own rows and returns the whole page.
+local MAIN_TAB = "Main"
 local commandTab = nil
-local function menuItems()
+local function menuItems(baseRows)
+	baseRows = baseRows or {}
 	local byCat = {}
 	for _, name in ipairs(ORDER) do
 		local entry = COMMANDS[name]
@@ -1506,27 +1510,33 @@ local function menuItems()
 	end
 	table.sort(extra)
 	for _, cat in ipairs(extra) do table.insert(cats, cat) end
-	if #cats == 0 then return {} end
-	if not (commandTab and byCat[commandTab]) then
+
+	local tabs = { MAIN_TAB }
+	for _, cat in ipairs(cats) do table.insert(tabs, cat) end
+	local valid = function(t) return t == MAIN_TAB or byCat[t] ~= nil end
+	if not (commandTab and valid(commandTab)) then
 		commandTab = ctx.cfg.commandTab
-		if not (commandTab and byCat[commandTab]) then commandTab = cats[1] end
+		if not (commandTab and valid(commandTab)) then commandTab = MAIN_TAB end
 	end
 
 	local items = {
-		{ type = "section", name = "Chat commands" },
 		{
 			type = "tabs",
 			key = "commands",
-			options = cats,
+			options = tabs,
 			get = function() return commandTab end,
 			set = function(v)
 				commandTab = v
 				ctx.cfg.commandTab = v
 				ctx.config.autosave()
-				if ctx.ui and ctx.ui.refresh then ctx.ui.refresh(true) end
+				if ctx.ui and ctx.ui.refresh then ctx.ui.refresh() end
 			end,
 		},
 	}
+	for _, row in ipairs(baseRows) do
+		row.hidden = commandTab ~= MAIN_TAB
+		table.insert(items, row)
+	end
 	for _, cat in ipairs(cats) do
 		for _, row in ipairs(byCat[cat]) do
 			row.hidden = cat ~= commandTab
@@ -1535,6 +1545,7 @@ local function menuItems()
 	end
 	return items
 end
+
 ctx.commands = { menuItems = menuItems, run = runFromMenu, list = COMMANDS }
 
 local lastCmd -- for !r

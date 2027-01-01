@@ -139,13 +139,12 @@ UI.registerPage({
 				set = function(v) ctx.features.setAntiragdoll(v) end,
 			},
 		}
-		-- Every chat command that isn't on the menu elsewhere, added by chatcmds.lua itself.
+		-- Tabs at the top: Main (these rows) plus one per chat command category. Every chat command
+		-- that isn't on the menu elsewhere is added by chatcmds.lua itself.
 		if ctx.commands and ctx.commands.menuItems then
-			local ok, extra = pcall(ctx.commands.menuItems)
-			if ok and type(extra) == "table" then
-				for _, row in ipairs(extra) do
-					table.insert(items, row)
-				end
+			local ok, all = pcall(ctx.commands.menuItems, items)
+			if ok and type(all) == "table" then
+				return all
 			end
 		end
 		return items

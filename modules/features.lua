@@ -2160,13 +2160,18 @@ local function dereanimHere()
 	end
 end
 
+local pairDiag -- set further down, before releasePairWeld
 local function scheduleDereanim()
 	if not pair.reanimOwned then return end
 	local gen = pair.gen
 	task.delay(PAIR_REANIM_LINGER, function()
 		if pair.gen ~= gen or pair.target or pair.reanimBusy or not pair.reanimOwned then return end
 		pair.reanimOwned = false
-		if isReanimated() and ctx.reanim then dereanimHere() end
+		if isReanimated() and ctx.reanim then
+			pairDiag("before dereanimate")
+			dereanimHere()
+			pairDiag("after dereanimate")
+		end
 	end)
 end
 
@@ -2279,6 +2284,43 @@ local function startPairWeld(plr)
 	return true
 end
 
+-- Temporary detach logging (F9 console) to find why the body falls apart after letting go.
+-- Prints where the real body, its limbs and the reanimate body are at each step of the detach.
+pairDiag = function(step)
+	pcall(function()
+		local R = ctx.reanim
+		local on = isReanimated()
+		local real = on and R.get_real_character and R.get_real_character(LP) or LP.Character
+		local clone = on and R.get_clone and R.get_clone(LP)
+		local rRoot = real and real:FindFirstChild("HumanoidRootPart")
+		local cRoot = clone and clone:FindFirstChild("HumanoidRootPart")
+		local head = real and real:FindFirstChild("Head")
+		local far, farName = 0, "-"
+		if rRoot then
+			for _, d in real:GetDescendants() do
+				if d:IsA("BasePart") then
+					local m = (d.Position - rRoot.Position).Magnitude
+					if m > far then far, farName = m, d.Name end
+				end
+			end
+		end
+		local hum = real and real:FindFirstChildOfClass("Humanoid")
+		local puppet = cRoot and cRoot:FindFirstChild("PuppetRoot")
+		local rep = rRoot and gethiddenproperty and select(2, pcall(gethiddenproperty, rRoot, "PhysicsRepRootPart"))
+		warn(string.format(
+			"[PairDiag] %s | reanim=%s owned=%s glue=%s | realRoot=%s cloneRoot=%s gap=%.1f | head-root=%.1f farthest=%s %.1f | hum=%s plat=%s | puppet=%s | pin=%s",
+			step, tostring(on), tostring(pair.reanimOwned), tostring(pair.glue ~= nil),
+			rRoot and tostring(Vector3.new(math.floor(rRoot.Position.X), math.floor(rRoot.Position.Y), math.floor(rRoot.Position.Z))) or "nil",
+			cRoot and tostring(Vector3.new(math.floor(cRoot.Position.X), math.floor(cRoot.Position.Y), math.floor(cRoot.Position.Z))) or "nil",
+			(rRoot and cRoot) and (rRoot.Position - cRoot.Position).Magnitude or -1,
+			(rRoot and head) and (head.Position - rRoot.Position).Magnitude or -1,
+			farName, far,
+			hum and hum:GetState().Name or "nil", hum and tostring(hum.PlatformStand) or "-",
+			puppet and tostring(puppet.Enabled) or "none",
+			typeof(rep) == "Instance" and rep:GetFullName() or "none"))
+	end)
+end
+
 local function releasePairWeld()
 	if pair.watch then
 		pcall(function() pair.watch:Disconnect() end)
@@ -2290,7 +2332,9 @@ local function releasePairWeld()
 		local g = pair.glue
 		-- WeldEngine writes the world CFrame back before it clears the pin. Both bodies then move
 		-- to the safe spot, and only after that does the PuppetRoot weld join them again.
+		pairDiag("before detach")
 		if weldEngine then pcall(weldEngine.detach) end
+		pairDiag("after WeldEngine.detach")
 		if safe then
 			local roots = pairRoots()
 			if g and g.realRoot then roots[#roots + 1] = g.realRoot end
@@ -2298,6 +2342,13 @@ local function releasePairWeld()
 		end
 	end
 	stopReanimGlue()
+	if pair.diagArmed then
+		pair.diagArmed = false
+		pairDiag("after glue off")
+		for _, t in { 0.25, 0.6, 1, 2, 3.5 } do
+			task.delay(t, function() pairDiag(string.format("+%.2fs", t)) end)
+		end
+	end
 end
 
 local function pairSnapTo(offsetFn)
@@ -2569,6 +2620,7 @@ end
 local function finishPair()
 	local hadAction = pair.target ~= nil
 	local wasActive = pair.active
+	pair.diagArmed = wasActive and pair.welded
 	pair.gen += 1
 	pair.active = false
 	if hadAction then endPairMotion() end
