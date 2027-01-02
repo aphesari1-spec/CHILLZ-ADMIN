@@ -1267,3 +1267,225 @@ ctx.onCleanup(function()
 	fxApply()
 	if litRestore then pcall(litRestore) end
 end)
+
+-- ======================================== Combat ========================================
+category("Combat")
+
+-- Your real body: the reanimate clone is only on your screen, so anything the server should see
+-- (touch fling, fakelag) has to act on the real one.
+local function realChar()
+	local R = ctx.reanim
+	if R and R.is_reanimated and R.get_real_character then
+		local ok, on = pcall(R.is_reanimated)
+		local real = ok and on and R.get_real_character(LP)
+		if real then return real end
+	end
+	return LP.Character
+end
+local function realRoot()
+	local c = realChar()
+	return c and c:FindFirstChild("HumanoidRootPart")
+end
+
+-- Aimbot: turns your camera onto the player nearest your crosshair, inside a circle.
+T.aim = type(T.aim) == "table" and T.aim or {}
+local AIM = T.aim
+local AIM_DEFAULT = { team = true, wall = true, part = "Head", fov = 150, smooth = 0.35, predict = true, ring = true, mode = "Hold right click", trigger = false }
+for k, v in pairs(AIM_DEFAULT) do if AIM[k] == nil then AIM[k] = v end end
+
+local function aimAlive(p)
+	local char = p.Character
+	local hum = char and char:FindFirstChildOfClass("Humanoid")
+	return hum and hum.Health > 0 and char:FindFirstChild("HumanoidRootPart") ~= nil
+end
+local function aimEligible(p)
+	if p == LP or not aimAlive(p) then return false end
+	if AIM.team and LP.Team and p.Team == LP.Team then return false end
+	return true
+end
+local function aimPart(char)
+	if AIM.part == "Head" then return char:FindFirstChild("Head") or char:FindFirstChild("HumanoidRootPart") end
+	return char:FindFirstChild("UpperTorso") or char:FindFirstChild("Torso") or char:FindFirstChild("HumanoidRootPart")
+end
+local aimRay = RaycastParams.new()
+aimRay.FilterType = Enum.RaycastFilterType.Exclude
+aimRay.IgnoreWater = true
+local function aimVisible(part)
+	if not AIM.wall then return true end
+	local cam = workspace.CurrentCamera
+	local skip = { part.Parent }
+	if LP.Character then skip[#skip + 1] = LP.Character end
+	local rc = realChar()
+	if rc and rc ~= LP.Character then skip[#skip + 1] = rc end
+	aimRay.FilterDescendantsInstances = skip
+	local from = cam.CFrame.Position
+	return workspace:Raycast(from, part.Position - from, aimRay) == nil
+end
+local function aimScreenDist(part)
+	local cam = workspace.CurrentCamera
+	local p, on = cam:WorldToViewportPoint(part.Position)
+	if not on or p.Z <= 0 then return nil end
+	local c = cam.ViewportSize / 2
+	return (Vector2.new(p.X, p.Y) - c).Magnitude
+end
+local function aimValid(part)
+	if not (part and part.Parent) then return false end
+	local p = Players:GetPlayerFromCharacter(part.Parent)
+	if not (p and aimEligible(p)) then return false end
+	local d = aimScreenDist(part)
+	return d ~= nil and d <= AIM.fov and aimVisible(part)
+end
+local function aimPick()
+	local best, bestD = nil, math.huge
+	for _, p in ipairs(Players:GetPlayers()) do
+		if aimEligible(p) then
+			local part = aimPart(p.Character)
+			local d = part and aimScreenDist(part)
+			if d and d < bestD and d <= AIM.fov and aimVisible(part) then best, bestD = part, d end
+		end
+	end
+	return best
+end
+local function aimLead(part)
+	if not AIM.predict then return part.Position end
+	local v = part.AssemblyLinearVelocity
+	if v.Magnitude > 100 then v = v.Unit * 100 end
+	local ping = 0
+	pcall(function() ping = LP:GetNetworkPing() end)
+	return part.Position + v * math.clamp(ping + 1 / 60, 0, 0.3)
+end
+
+toggleCmd("aimbot", "Aimbot", "Locks your camera onto the player nearest your crosshair (hold right click, or always on)", function()
+	local holding, locked, nextShot, seen = false, nil, 0, nil
+	local conns = {}
+	local ring = newOverlay("ChillzAimRing")
+	local circle = Instance.new("Frame")
+	circle.AnchorPoint = Vector2.new(0.5, 0.5)
+	circle.Position = UDim2.fromScale(0.5, 0.5)
+	circle.BackgroundTransparency = 1
+	circle.Parent = ring
+	Instance.new("UICorner", circle).CornerRadius = UDim.new(1, 0)
+	local stroke = Instance.new("UIStroke", circle)
+	stroke.Thickness = 1.5
+	stroke.Transparency = 0.4
+	stroke.Color = ctx.C and ctx.C.accent or Color3.new(1, 1, 1)
+
+	conns[#conns + 1] = UIS.InputBegan:Connect(function(input, gp)
+		if input.UserInputType == Enum.UserInputType.MouseButton2 then holding = true end
+	end)
+	conns[#conns + 1] = UIS.InputEnded:Connect(function(input)
+		if input.UserInputType == Enum.UserInputType.MouseButton2 then holding, locked = false, nil end
+	end)
+
+	local BIND = "ChillzAimbot"
+	RunService:BindToRenderStep(BIND, Enum.RenderPriority.Camera.Value + 1, function()
+		circle.Visible = AIM.ring
+		circle.Size = UDim2.fromOffset(AIM.fov * 2, AIM.fov * 2)
+		local active = AIM.mode == "Always" or holding
+		if not active then locked = nil return end
+		if not aimValid(locked) then locked = aimPick() end
+		if not locked then return end
+		local cam = workspace.CurrentCamera
+		local pos = cam.CFrame.Position
+		local goal = CFrame.lookAt(pos, aimLead(locked))
+		local a = math.clamp(1 - AIM.smooth, 0.02, 1)
+		cam.CFrame = cam.CFrame:Lerp(goal, a)
+
+		if AIM.trigger and type(mouse1click) == "function" then
+			local now = os.clock()
+			if seen ~= locked then seen, nextShot = locked, now + 0.08 end
+			if now >= nextShot and (aimScreenDist(locked) or math.huge) < 12 then
+				nextShot = now + 0.12
+				pcall(mouse1click)
+			end
+		end
+	end)
+
+	return function()
+		pcall(function() RunService:UnbindFromRenderStep(BIND) end)
+		for _, c in ipairs(conns) do c:Disconnect() end
+		ring:Destroy()
+	end
+end)
+
+addRows("Combat", function()
+	local function tog(name, desc, key)
+		return { type = "toggle", name = name, desc = desc, keywords = "aimbot " .. name,
+			get = function() return AIM[key] end, set = function(v) AIM[key] = v; save() end }
+	end
+	return {
+		section("Aimbot"),
+		{ type = "choice", name = "Aim mode", desc = "Hold right click on PC, or always lock (use this on phones)", keywords = "aimbot mode",
+			options = { "Hold right click", "Always" }, get = function() return AIM.mode end, set = function(v) AIM.mode = v; save() end },
+		{ type = "choice", name = "Aim at", desc = "Which part to aim at", keywords = "aimbot head body",
+			options = { "Head", "Body" }, get = function() return AIM.part end, set = function(v) AIM.part = v; save() end },
+		slider("FOV circle", "How far from your crosshair a player can be (pixels)", 20, 600, 10,
+			function() return AIM.fov end, function(v) AIM.fov = v; save() end, fmt0),
+		slider("Smoothness", "0 snaps instantly, higher turns the camera slower", 0, 0.95, 0.05,
+			function() return AIM.smooth end, function(v) AIM.smooth = v; save() end, fmt2),
+		tog("Team check", "Skip players on your team", "team"),
+		tog("Wall check", "Only lock onto players you can see", "wall"),
+		tog("Prediction", "Aim ahead of moving players", "predict"),
+		tog("Show FOV circle", "Draw the circle on screen", "ring"),
+		tog("Trigger bot", "Clicks for you when locked on (needs an executor with mouse1click)", "trigger"),
+	}
+end)
+
+-- Touch fling: every physics step your body gets a huge speed for one instant, then it's set
+-- back before you see it. Anyone you walk into gets that speed passed on and flies away.
+toggleCmd("touchfling", "Touch fling", "Fling anyone you walk into", function()
+	local saved
+	local hb = RunService.Heartbeat:Connect(function()
+		local root = realRoot()
+		local hum = root and root.Parent:FindFirstChildOfClass("Humanoid")
+		if not (root and hum and hum.Health > 0) then return end
+		saved = root.AssemblyLinearVelocity
+		root.AssemblyLinearVelocity = saved * 10000 + Vector3.new(0, 10000, 0)
+	end)
+	local rs = RunService.RenderStepped:Connect(function()
+		local root = realRoot()
+		if root and saved then root.AssemblyLinearVelocity = saved; saved = nil end
+	end)
+	return function()
+		hb:Disconnect()
+		rs:Disconnect()
+		local root = realRoot()
+		if root then
+			root.AssemblyLinearVelocity = Vector3.zero
+			root.AssemblyAngularVelocity = Vector3.zero
+		end
+	end
+end)
+
+-- Fakelag: freezes your real body for a moment, then lets it go, over and over. Others see you
+-- stutter and jump ahead, like a laggy connection.
+T.fakelagMs = tonumber(T.fakelagMs) or 120
+toggleCmd("fakelag", "Fakelag", "Others see you stutter and skip, like you're lagging", function(args)
+	local n = tonumber(args)
+	if n then T.fakelagMs = math.clamp(n, 30, 1000); save() end
+	local running = true
+	task.spawn(function()
+		while running do
+			local root = realRoot()
+			if root then root.Anchored = true end
+			task.wait(T.fakelagMs / 1000)
+			if not running then break end
+			root = realRoot()
+			if root then root.Anchored = false end
+			task.wait(T.fakelagMs / 1000)
+		end
+	end)
+	return function()
+		running = false
+		local root = realRoot()
+		if root then root.Anchored = false end
+	end
+end, { args = "ms" })
+
+addRows("Combat", function()
+	return {
+		section("Fakelag"),
+		slider("Fakelag delay", "How long each freeze lasts", 30, 1000, 10,
+			function() return T.fakelagMs end, function(v) T.fakelagMs = v; save() end, function(v) return fmt0(v) .. " ms" end),
+	}
+end)
