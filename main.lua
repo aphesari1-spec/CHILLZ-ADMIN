@@ -188,6 +188,7 @@ loadModule("modules/music_sc.lua")
 loadModule("modules/music_player.lua")
 loadModule("modules/chatcmds.lua")
 loadModule("modules/tools.lua")
+loadModule("modules/general.lua")
 loadModule("modules/pages.lua")
 
 env.CHILLZ_LOADING = nil

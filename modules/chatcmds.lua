@@ -1619,26 +1619,43 @@ ctx.commands = {
 }
 
 local lastCmd -- for !r
-local function onChat(msg)
-	local P = prefix()
-	if string.sub(msg, 1, #P) ~= P then return end
-	local rest = string.sub(msg, #P + 1)
-	local cmd, args = string.match(rest, "^(%S+)%s*(.*)")
-	if not cmd then return end
+-- Runs "command args" typed without the prefix. Aliases (from !alias) swap in their command
+-- first; history feeds !cmdhistory. Chat, key binds and aliases all come through here.
+local ALIASES = {}
+local HISTORY = {}
+local function runLine(line, depth)
+	local cmd, args = string.match(line or "", "^%s*(%S+)%s*(.*)")
+	if not cmd then return false end
 	cmd = string.lower(cmd)
 	args = args ~= "" and args or nil
 	if cmd == "r" then
 		-- Repeat the last command you ran
-		if not lastCmd then ctx.notify("Repeat", "No command to repeat yet", 2); return end
+		if not lastCmd then ctx.notify("Repeat", "No command to repeat yet", 2); return false end
 		cmd, args = lastCmd.cmd, lastCmd.args
 	end
+	local alias = not COMMANDS[cmd] and ALIASES[cmd]
+	if alias and (depth or 0) < 4 then
+		return runLine(alias .. (args and (" " .. args) or ""), (depth or 0) + 1)
+	end
 	local entry = COMMANDS[cmd]
-	if not entry then return end
+	if not entry then return false end
 	lastCmd = { cmd = cmd, args = args }
+	table.insert(HISTORY, 1, cmd .. (args and (" " .. args) or ""))
+	if #HISTORY > 30 then table.remove(HISTORY) end
 	local ok, err = pcall(entry.fn, args)
 	if not ok then
 		ctx.notify("Error", tostring(err), 3)
 	end
+	return true
+end
+ctx.commands.runLine = runLine
+ctx.commands.aliases = ALIASES
+ctx.commands.history = HISTORY
+
+local function onChat(msg)
+	local P = prefix()
+	if string.sub(msg, 1, #P) ~= P then return end
+	runLine(string.sub(msg, #P + 1))
 end
 
 if LP then
