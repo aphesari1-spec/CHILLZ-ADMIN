@@ -531,24 +531,6 @@ API.set_protect = function(on)
     S.protect.seed = math.random() * 100
 end
 API.protect_on = function() return S.protect.on end
--- Universal mode ("permadeath"): for games with no ragdoll trigger. Tells the server your character
--- died without removing it, so the limbs come loose like the ragdoll and other players see your
--- emotes. Only used when the game has no ragdoll trigger; off by default.
-local function replicateSignal()
-    local rs
-    pcall(function() rs = replicatesignal end)
-    if typeof(rs) ~= "function" then
-        pcall(function()
-            local g = getgenv and getgenv()
-            if type(g) == "table" and typeof(g.replicatesignal) == "function" then rs = g.replicatesignal end
-        end)
-    end
-    return typeof(rs) == "function" and rs or nil
-end
-API.set_universal = function(on) S.universal = on and true or false end
-API.universal_on = function() return S.universal and true or false end
-API.universal_supported = function() return replicateSignal() ~= nil end
-API.universal_active = function() return S.perma ~= nil end
 API.protect_active = function() return S.protect.parked end
 API.protect_hold = function(key, on)
     S.protect.holds[key] = on and true or nil
@@ -685,8 +667,6 @@ API.reanimate = function(enable, remote, args)
         local ev, ga, gl = detectRagdoll(enable)
         if ev then remote, args, isBindable = ev, ga, gl end
     end
-    local perma = false
-    if enable and not remote and S.universal and replicateSignal() then perma = true end
     if enable then
         if S.flags.reanimated then return "Already active" end
         local realChar = charOf(player)
@@ -733,7 +713,7 @@ API.reanimate = function(enable, remote, args)
             if not wasCarried then animScript.Disabled = false end
         end
         S.carry = {welds = carryWelds, animate = animScript, active = wasCarried}
-        local body = (not remote and not perma) and realChar or clone
+        local body = (not remote) and realChar or clone
         S.animation.body = body
         table.clear(S.animation.original_motor_c0s)
         table.clear(S.animation.joints)
@@ -755,18 +735,18 @@ API.reanimate = function(enable, remote, args)
                 if g:IsA("ScreenGui") and flipped[g] then g.ResetOnSpawn = true end
             end
         end
-        if realHum and realHum.Parent and not perma then realHum.Health = realHum.MaxHealth end
-        for _, t in perma and {} or {0.1, 0.5, 1.0} do
+        if realHum and realHum.Parent then realHum.Health = realHum.MaxHealth end
+        for _, t in {0.1, 0.5, 1.0} do
             task.delay(t, function()
                 if realHum and realHum.Parent and S.flags.reanimated then
                     realHum.Health = realHum.MaxHealth
                 end
             end)
         end
-        if not perma then pcall(function() realHum:SetStateEnabled(Enum.HumanoidStateType.Dead, false) end) end
+        pcall(function() realHum:SetStateEnabled(Enum.HumanoidStateType.Dead, false) end)
         pcall(function()
             realHum.HealthChanged:Connect(function(hp)
-                if S.flags.reanimated and not perma and realHum and realHum.Parent and hp < realHum.MaxHealth then
+                if S.flags.reanimated and realHum and realHum.Parent and hp < realHum.MaxHealth then
                     realHum.Health = realHum.MaxHealth
                 end
             end)
@@ -845,7 +825,7 @@ API.reanimate = function(enable, remote, args)
                 end
             end
             if S.trickStep then pcall(S.trickStep) end
-            if not S.puppet.active and not (perma and S.perma and S.perma.pending) then
+            if not S.puppet.active then
                 local pSkip = S.pole.skip
                 local rSkip = S.reach.skip
                 local fSkip = S.free.skip
@@ -917,7 +897,7 @@ API.reanimate = function(enable, remote, args)
                 end
                 if next(S.reach.arms) and S.reach.step then S.reach.step(false) end
             end
-            if not perma and realHum and realHum.Parent and realHum.Health < realHum.MaxHealth then
+            if realHum and realHum.Parent and realHum.Health < realHum.MaxHealth then
                 realHum.Health = realHum.MaxHealth
             end
             if cloneHum and cloneHum.Parent and cloneHum.Health < cloneHum.MaxHealth then
@@ -926,11 +906,9 @@ API.reanimate = function(enable, remote, args)
         end)
         task.delay(1.5, function()
             if not S.flags.reanimated then return end
-            if not perma then
-                S.connections.died = realHum.Died:Connect(function()
-                    API.reanimate(false, remote, args)
-                end)
-            end
+            S.connections.died = realHum.Died:Connect(function()
+                API.reanimate(false, remote, args)
+            end)
             S.connections.real_char_child_removed = realChar.ChildRemoved:Connect(function(child)
                 if child == realHum or child == realHRP then API.reanimate(false, remote, args) end
             end)
@@ -955,33 +933,6 @@ API.reanimate = function(enable, remote, args)
         S.connections.noclip      = Run.Stepped:Connect(ncTick)
         if remote then
             pcall(sendRemote, remote, isBindable, unpack(args or {}))
-        elseif perma then
-            S.perma = {pending = true}
-            local waitFor = (tonumber(Players.RespawnTime) or 5) + 0.1
-            notify("Reanimate", ("Universal mode: starting in about %d seconds"):format(math.ceil(waitFor)))
-            pcall(replicateSignal(), player.ConnectDiedSignalBackend)
-            S.connections.perma_respawn = player.CharacterAdded:Connect(function(ch)
-                if ch ~= clone and S.flags.reanimated then
-                    notify("Reanimate", "The game respawned you, so universal mode stopped")
-                    API.reanimate(false, remote, args)
-                end
-            end)
-            task.delay(waitFor, function()
-                if not (S.flags.reanimated and S.perma and realChar.Parent and realHum.Parent) then return end
-                pcall(function() realHum.BreakJointsOnDeath = true end)
-                pcall(function() realHum:SetStateEnabled(Enum.HumanoidStateType.Dead, true) end)
-                pcall(function() realHum:ChangeState(Enum.HumanoidStateType.Dead) end)
-                task.wait(0.5)
-                if not (S.flags.reanimated and S.perma) then return end
-                local torso = realChar:FindFirstChild("UpperTorso") or realChar:FindFirstChild("Torso")
-                if torso and realHRP.Parent and torso.AssemblyRootPart == realHRP.AssemblyRootPart then
-                    notify("Reanimate", "Universal mode didn't work in this game. Rejoin to get your body back")
-                    API.reanimate(false, remote, args)
-                    return
-                end
-                S.perma.pending = false
-                notify("Reanimate", "Universal mode on")
-            end)
         else
             linkPuppet(realChar, clone)
         end
@@ -1025,13 +976,6 @@ API.reanimate = function(enable, remote, args)
             end
         end
         if remote then pcall(sendRemote, remote, isBindable, unpack(args or {})) end
-        local wasPerma = S.perma ~= nil
-        S.perma = nil
-        if wasPerma then
-            task.delay(0.5, function()
-                notify("Reanimate", "Universal mode off. Rejoin (or reset) to get your normal body back")
-            end)
-        end
         for key, conn in S.connections do
             if conn then conn:Disconnect(); S.connections[key] = nil end
         end

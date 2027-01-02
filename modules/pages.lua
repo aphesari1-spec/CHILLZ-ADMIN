@@ -817,25 +817,6 @@ ctx.reanimDef = {
 				end,
 			},
 			{
-				type = "toggle",
-				name = "Universal mode",
-				desc = "For games without a ragdoll: others see your emotes, but you count as dead. Needs replicatesignal",
-				keywords = "reanim universal permadeath perma every game all games",
-				get = function() return R.universal_on and R.universal_on() or false end,
-				set = function(v)
-					if not R.set_universal then return end
-					if v and R.universal_supported and not R.universal_supported() then
-						ctx.notify("Universal mode", "Your executor doesn't have replicatesignal, so this can't work", 4)
-					end
-					R.set_universal(v)
-					cfg.reanimUniversal = v or nil
-					ctx.config.autosave()
-					if v then
-						ctx.notify("Universal mode", "Used next time you reanimate, only in games without a ragdoll. Turning reanimate off needs a rejoin after", 6)
-					end
-				end,
-			},
-			{
 				type = "choice",
 				name = "Blend style",
 				desc = "Smooths transitions into animations and mimicked poses",
@@ -1443,11 +1424,6 @@ ctx.bind(Players.PlayerAdded, refreshPlayers)
 ctx.bind(Players.PlayerRemoving, function()
 	task.defer(refreshPlayers)
 end)
-
--- Universal mode remembers its setting between sessions.
-if cfg.reanimUniversal and ctx.reanim and ctx.reanim.set_universal then
-	pcall(ctx.reanim.set_universal, true)
-end
 
 -- Emote protection remembers its setting between sessions.
 if cfg.reanimProtect and ctx.reanim and ctx.reanim.set_protect then
