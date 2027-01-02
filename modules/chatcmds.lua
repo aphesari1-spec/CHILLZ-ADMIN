@@ -1461,7 +1461,15 @@ local ON_MENU_ALREADY = {
 	goto = true, view = true, unview = true, friend = true, unfriend = true, hide = true, unhide = true,
 	hush = true, unhush = true, play = true, skip = true, stop = true, cmds = true,
 }
-local CATEGORY_ORDER = { "Teleport", "Moving", "Camera", "World", "Servers", "Info", "Scripts", "Other" }
+local CATEGORY_ORDER = { "Teleport", "Moving", "Camera", "World", "Visuals", "Emotes", "Servers", "Info", "Tools", "Scripts", "Other" }
+
+-- Extra rows (sliders, lists) another module adds under a category's tab, after its commands.
+-- fn is called each time the page is built and returns a list of rows.
+local EXTRA_ROWS = {}
+local function addRows(cat, fn)
+	EXTRA_ROWS[cat] = EXTRA_ROWS[cat] or {}
+	table.insert(EXTRA_ROWS[cat], fn)
+end
 
 local function runFromMenu(name, args)
 	local entry = COMMANDS[name]
@@ -1546,6 +1554,15 @@ local function menuItems(baseRows)
 			table.insert(byCat[entry.category], menuRow(name, entry))
 		end
 	end
+	for cat, fns in pairs(EXTRA_ROWS) do
+		for _, fn in ipairs(fns) do
+			local ok, rows = pcall(fn)
+			if ok and type(rows) == "table" then
+				byCat[cat] = byCat[cat] or {}
+				for _, row in ipairs(rows) do table.insert(byCat[cat], row) end
+			end
+		end
+	end
 	local cats = {}
 	for _, cat in ipairs(CATEGORY_ORDER) do
 		if byCat[cat] then table.insert(cats, cat) end
@@ -1592,7 +1609,14 @@ local function menuItems(baseRows)
 	return items
 end
 
-ctx.commands = { menuItems = menuItems, run = runFromMenu, list = COMMANDS }
+ctx.commands = {
+	menuItems = menuItems, run = runFromMenu, list = COMMANDS,
+	-- For other modules that add commands (modules/tools.lua).
+	reg = reg, category = category, toggleCmd = toggleCmd, addRows = addRows,
+	live = function(name) return live[name] ~= nil end,
+	helpers = { usage = usage, numbers = numbers, myRoot = myRoot, place = place,
+		needPlayer = needPlayer, rootOf = rootOf, prefix = prefix, saveProps = saveProps },
+}
 
 local lastCmd -- for !r
 local function onChat(msg)
