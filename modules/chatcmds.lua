@@ -1386,6 +1386,52 @@ toggleCmd("antiafk", "Anti-AFK", "Stop the game kicking you for being idle", fun
 	return function() conn:Disconnect() end
 end)
 
+-- Scripts: well-known tools loaded from their developers' own repos, the moment you run them.
+category("Scripts")
+local SCRIPTS = {
+	{ "iy", "Infinite Yield", "Load Infinite Yield (admin commands)",
+		"https://raw.githubusercontent.com/EdgeIY/infiniteyield/master/source" },
+	{ "dex", "Dex Explorer", "Load Dex Explorer (browse the game's objects and properties)",
+		"https://raw.githubusercontent.com/infyiff/backup/main/dex.lua" },
+	{ "simplespy", "SimpleSpy", "Load SimpleSpy (watch the remotes the game fires)",
+		"https://raw.githubusercontent.com/78n/SimpleSpy/main/SimpleSpyBeta.lua" },
+	{ "cobalt", "Cobalt", "Load Cobalt (newer remote spy)",
+		"https://gitlab.com/upio/cobalt/-/releases/permalink/latest/downloads/Cobalt.luau" },
+}
+local loadingScript = {}
+for _, sc in ipairs(SCRIPTS) do
+	local name, label, desc, url = sc[1], sc[2], sc[3], sc[4]
+	reg(name, desc, function()
+		if loadingScript[name] then return end
+		local ls = loadstring or (getfenv and getfenv(0).loadstring)
+		if type(ls) ~= "function" then
+			ctx.notify(label, "Your executor can't run loadstring", 3)
+			return
+		end
+		loadingScript[name] = true
+		ctx.notify(label, "Loading...", 2)
+		task.spawn(function()
+			local ok, src = pcall(game.HttpGet, game, url)
+			if not ok or type(src) ~= "string" or #src < 100 then
+				loadingScript[name] = nil
+				ctx.notify(label, "Download failed", 3)
+				return
+			end
+			local fn, err = ls(src, "=" .. label)
+			if not fn then
+				loadingScript[name] = nil
+				ctx.notify(label, "Couldn't load: " .. tostring(err):sub(1, 80), 4)
+				return
+			end
+			local ran, rerr = pcall(fn)
+			loadingScript[name] = nil
+			if not ran then ctx.notify(label, "Error: " .. tostring(rerr):sub(1, 80), 4) end
+		end)
+	end)
+end
+-- remotespy is the usual name; it opens SimpleSpy.
+reg("remotespy", "Load a remote spy (SimpleSpy)", function() COMMANDS.simplespy.fn() end)
+
 category("Other")
 reg("cmds", "List commands; !cmds <name> explains one", function(args)
 	if args then
@@ -1415,7 +1461,7 @@ local ON_MENU_ALREADY = {
 	goto = true, view = true, unview = true, friend = true, unfriend = true, hide = true, unhide = true,
 	hush = true, unhush = true, play = true, skip = true, stop = true, cmds = true,
 }
-local CATEGORY_ORDER = { "Teleport", "Moving", "Camera", "World", "Servers", "Info", "Other" }
+local CATEGORY_ORDER = { "Teleport", "Moving", "Camera", "World", "Servers", "Info", "Scripts", "Other" }
 
 local function runFromMenu(name, args)
 	local entry = COMMANDS[name]
