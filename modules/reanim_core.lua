@@ -423,6 +423,48 @@ end
 -- Emote protection (see S.protect). set_protect turns it on or off; protect_hold(key, true) pauses
 -- it and puts the root back right away, until protect_hold(key, false). protect_active says whether
 -- the root is parked right now (false in the non-ragdoll mode, where it can't work).
+-- Someone welded to you: either their root's PhysicsRepRootPart (the hidden setting a weld uses)
+-- points at your body, or their root has stayed locked in the same spot relative to your torso
+-- for a second while you moved. Stays "welded" for 2 seconds after the last sign of it.
+local PROTECT_BOOST = 8
+local weldSeen = setmetatable({}, {__mode = "k"})
+local function ownedBy(part, realChar, clone)
+    return typeof(part) == "Instance" and (part:IsDescendantOf(realChar) or (clone and part:IsDescendantOf(clone)))
+end
+local function protectWelded(realChar, clone, torso, now)
+    local me = Players.LocalPlayer
+    local gh = typeof(gethiddenproperty) == "function" and gethiddenproperty or nil
+    local any = false
+    for _, p in Players:GetPlayers() do
+        local ch = p ~= me and p.Character
+        local root = ch and ch:FindFirstChild("HumanoidRootPart")
+        local w = weldSeen[p]
+        if root and (root.Position - torso.Position).Magnitude < 20 then
+            local welded = false
+            if gh then
+                local ok, rep = pcall(gh, root, "PhysicsRepRootPart")
+                if ok and ownedBy(rep, realChar, clone) then welded = true end
+            end
+            if not welded then
+                local rel = torso.CFrame:PointToObjectSpace(root.Position)
+                if not w or not w.rel or (rel - w.rel).Magnitude > 0.6 then
+                    w = {rel = rel, since = now, from = torso.Position, last = w and w.last}
+                    weldSeen[p] = w
+                elseif now - w.since >= 1 and (torso.Position - w.from).Magnitude > 1.5 then
+                    welded = true
+                end
+            end
+            if welded then
+                w = weldSeen[p] or {}
+                w.last = now
+                weldSeen[p] = w
+            end
+        end
+        w = weldSeen[p]
+        if w and w.last and now - w.last < 2 then any = true end
+    end
+    return any
+end
 API.set_protect = function(on)
     S.protect.on = on and true or false
     S.protect.seed = math.random() * 100
@@ -768,7 +810,22 @@ API.reanimate = function(enable, remote, args)
                     -- side) and turns slowly: a pose copied from the root is garbage, and your voice,
                     -- which comes from your root, stays steady above you. No random jumps, so nothing
                     -- still linked to the root can jerk your body around.
-                    local t = os.clock() + pr.seed
+                    -- While another player is welded to you, it moves PROTECT_BOOST times faster, so
+                    -- a copy of your pose is scrambled on nearly every frame.
+                    local now = os.clock()
+                    local dt = math.min(now - (pr.last or now), 0.1)
+                    pr.last = now
+                    if now >= (pr.scanAt or 0) then
+                        pr.scanAt = now + 0.25
+                        local was = pr.boost
+                        pr.boost = protectWelded(realChar, clone, torso, now)
+                        if pr.boost and not was and now >= (pr.toldAt or 0) then
+                            pr.toldAt = now + 15
+                            notify("Emote protection", "Someone is welded to you, speeding up")
+                        end
+                    end
+                    pr.phase = (pr.phase or 0) + dt * (pr.boost and PROTECT_BOOST or 1)
+                    local t = pr.phase + pr.seed
                     -- Fast but smooth: the wobble and spin change quickly, so a copy taken from the
                     -- root is wrong in a different way almost every frame.
                     local off = Vector3.new(
