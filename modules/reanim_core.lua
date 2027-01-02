@@ -465,6 +465,67 @@ local function protectWelded(realChar, clone, torso, now)
     end
     return any
 end
+-- Someone mimicking you: their limbs, measured from their own torso, keep matching the pose you're
+-- playing for about a second while your pose is changing (so two people idling next to each other
+-- doesn't count). Works from any distance, since mimic needs no weld.
+local POSE_PARTS = {
+    {"LeftUpperArm", "Left Arm"}, {"RightUpperArm", "Right Arm"},
+    {"LeftUpperLeg", "Left Leg"}, {"RightUpperLeg", "Right Leg"},
+    {"LeftLowerArm"}, {"RightLowerArm"}, {"Head"},
+}
+local function poseOf(ch)
+    local torso = ch and (ch:FindFirstChild("UpperTorso") or ch:FindFirstChild("Torso"))
+    if not torso then return nil end
+    local pose = {}
+    for i, names in POSE_PARTS do
+        for _, n in names do
+            local part = ch:FindFirstChild(n)
+            if part and part:IsA("BasePart") then
+                pose[i] = torso.CFrame:ToObjectSpace(part.CFrame).Rotation
+                break
+            end
+        end
+    end
+    return pose
+end
+local function poseMatch(a, b)
+    local n, good = 0, 0
+    for i, ra in a do
+        local rb = b[i]
+        if rb then
+            n += 1
+            if ra.LookVector:Dot(rb.LookVector) > 0.93 and ra.UpVector:Dot(rb.UpVector) > 0.93 then good += 1 end
+        end
+    end
+    return n >= 4 and good >= n - 1
+end
+local mimicSeen = setmetatable({}, {__mode = "k"})
+local mimicStart = {}
+local function protectMimicked(clone, now)
+    local mine = poseOf(clone)
+    if not mine then return false end
+    if not mimicStart.pose or now - mimicStart.at > 1.5 then
+        mimicStart.pose, mimicStart.at = mine, now
+    end
+    local changing = not poseMatch(mine, mimicStart.pose)
+    local me = Players.LocalPlayer
+    local any = false
+    for _, p in Players:GetPlayers() do
+        if p ~= me then
+            local m = mimicSeen[p] or {hits = 0}
+            mimicSeen[p] = m
+            local theirs = poseOf(p.Character)
+            if theirs and poseMatch(mine, theirs) then
+                if changing then m.hits += 1 end
+            else
+                m.hits = 0
+            end
+            if m.hits >= 4 then m.last = now end
+            if m.last and now - m.last < 2 then any = true end
+        end
+    end
+    return any
+end
 API.set_protect = function(on)
     S.protect.on = on and true or false
     S.protect.seed = math.random() * 100
@@ -810,7 +871,7 @@ API.reanimate = function(enable, remote, args)
                     -- side) and turns slowly: a pose copied from the root is garbage, and your voice,
                     -- which comes from your root, stays steady above you. No random jumps, so nothing
                     -- still linked to the root can jerk your body around.
-                    -- While another player is welded to you, it moves PROTECT_BOOST times faster, so
+                    -- While another player is welded to you or mimicking you, it moves PROTECT_BOOST times faster, so
                     -- a copy of your pose is scrambled on nearly every frame.
                     local now = os.clock()
                     local dt = math.min(now - (pr.last or now), 0.1)
@@ -818,10 +879,12 @@ API.reanimate = function(enable, remote, args)
                     if now >= (pr.scanAt or 0) then
                         pr.scanAt = now + 0.25
                         local was = pr.boost
-                        pr.boost = protectWelded(realChar, clone, torso, now)
+                        local welded = protectWelded(realChar, clone, torso, now)
+                        local mimicked = protectMimicked(clone, now)
+                        pr.boost = welded or mimicked
                         if pr.boost and not was and now >= (pr.toldAt or 0) then
                             pr.toldAt = now + 15
-                            notify("Emote protection", "Someone is welded to you, speeding up")
+                            notify("Emote protection", (welded and "Someone is welded to you" or "Someone is copying your pose") .. ", speeding up")
                         end
                     end
                     pr.phase = (pr.phase or 0) + dt * (pr.boost and PROTECT_BOOST or 1)
